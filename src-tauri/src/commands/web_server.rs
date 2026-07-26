@@ -237,16 +237,20 @@ pub async fn open_app_window(
                     }
                 }
 
-                let servers = app_handle.state::<ServerManager>();
-                let mut running = servers.running.lock().await;
-                if let Some(app) = running.remove(&id) {
-                    app.handle.abort();
-                }
-
                 let args: Vec<String> = std::env::args().collect();
-                if args.iter().any(|x| x == "--open-app") {
+                let is_shortcut = args.iter().any(|x| x == "--open-app");
+
+                if is_shortcut {
+                    // 快捷方式模式：关闭子窗口即退出整个程序，服务器随进程结束自然停止
+                    let servers = app_handle.state::<ServerManager>();
+                    let mut running = servers.running.lock().await;
+                    if let Some(app) = running.remove(&id) {
+                        app.handle.abort();
+                    }
                     std::process::exit(0);
                 }
+                // 卡片模式：仅执行上面的数据备份，不终止服务器；
+                // 服务器继续在后台运行，直到用户在卡片页点击“停止”或退出软件。
             });
         }
     });
