@@ -2019,6 +2019,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "dirs",
+ "http-body-util",
  "nanoid",
  "raw-window-handle",
  "serde",

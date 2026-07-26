@@ -1,8 +1,10 @@
 use std::collections::HashMap;
+use std::sync::OnceLock;
 use tokio::task::JoinHandle;
 use std::path::Path;
 use serde::{Deserialize, Serialize};
-use axum::{body::Body, http::Request, middleware::Next, response::Response};
+use axum::{body::Body, http::Request, http::{header, HeaderValue}, middleware::Next, response::Response};
+use http_body_util::BodyExt;
 
 
 pub struct RunningApp {
@@ -50,10 +52,15 @@ pub async fn spawn_server(
             Path::new(path).join(entry),
         ));
 
+    // ⚠️ axum 关键规则：`.layer()` 只作用于「在它之前已注册」的路由。
+    // fallback_service（提供全部导入应用的静态 HTML）必须放在 .layer() 之前，
+    // 否则 inject_bridge 不会作用到 HTML 上——这正是此前“脚本从未注入”的根因。
     let router = axum::Router::new()
         .route("/api/invoke", axum::routing::post(handle_http_invoke))
-        .layer(axum::middleware::from_fn(print_request_log))
-        .fallback_service(serve_dir);
+        .route("/_webbox_lan_bridge.js", axum::routing::get(serve_lan_bridge))
+        .fallback_service(serve_dir)
+        .layer(axum::middleware::from_fn(inject_bridge))
+        .layer(axum::middleware::from_fn(print_request_log));
 
     println!("[WebBox Server Info] 正在向 Tokio 提交 Axum 异步服务托管任务...");
     let handle = tokio::spawn(async move {
@@ -71,6 +78,103 @@ pub fn get_local_ip() -> Option<String> {
     let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect("8.8.8.8:80").ok()?;
     socket.local_addr().ok().map(|addr| addr.ip().to_string())
+}
+
+// ── 局域网（浏览器直接访问）WebBox 桥接 ──
+// 导入的应用被局域网/浏览器直接访问时，页面处于纯浏览器环境，没有 Tauri 运行时，
+// 因此没有 window.__TAURI_INTERNALS__，也就没有 window.WebBox 与插件注入。
+// 下列脚本在纯浏览器环境下构建一个用 fetch('/api/invoke') 作为后端的 window.WebBox
+// 桥，并自动加载已启用插件，使“局域网分享访问时也能调用插件”真正可用。
+static LAN_BRIDGE_JS: OnceLock<String> = OnceLock::new();
+
+fn get_lan_bridge_js() -> &'static str {
+    LAN_BRIDGE_JS.get_or_init(|| {
+        let icons_js = include_str!("./icons.js");
+        include_str!("./lan_bridge.js").replace("{ICONS_JS}", icons_js)
+    })
+}
+
+async fn serve_lan_bridge() -> Response<Body> {
+    let js = get_lan_bridge_js();
+    let mut resp = Response::new(Body::from(js.as_bytes().to_vec()));
+    resp.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/javascript; charset=utf-8"),
+    );
+    // 桥接脚本必须始终取最新，禁止任何缓存，避免旧版本被浏览器/SW 复用
+    resp.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store, no-cache, must-revalidate"),
+    );
+    resp
+}
+
+/// 将所有 HTML 响应的 <head> 注入桥接脚本（仅局域网/浏览器场景真正需要；
+/// Tauri WebView 内因 window.__TAURI_INTERNALS__ 存在，桥接脚本会自动跳过）。
+async fn inject_bridge(req: Request<Body>, next: Next) -> Response<Body> {
+    let response = next.run(req).await;
+    let content_type = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    if !content_type.contains("text/html") {
+        return response;
+    }
+
+    let (parts, body) = response.into_parts();
+    let collected = match body.collect().await {
+        Ok(c) => c.to_bytes(),
+        Err(_) => return Response::from_parts(parts, Body::empty()),
+    };
+    let html = String::from_utf8_lossy(&collected);
+    let injected_html = inject_bridge_tag(&html);
+    debug_assert!(injected_html.contains("__webbox_lan_bridge_inline__"));
+    let body_bytes = injected_html.into_bytes();
+    let mut new_resp = Response::new(Body::from(body_bytes.clone()));
+    *new_resp.status_mut() = parts.status;
+    *new_resp.headers_mut() = parts.headers;
+    if let Ok(len) = HeaderValue::from_str(&body_bytes.len().to_string()) {
+        new_resp.headers_mut().insert(header::CONTENT_LENGTH, len);
+    }
+    // 注入了桥接脚本的 HTML 禁止缓存：否则一旦被浏览器/SW 缓存，
+    // 后续访问不再经过服务器，会丢失注入或回放旧页面（正是“服务器关了还能打开旧页”的根源）。
+    new_resp.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store, no-cache, must-revalidate"),
+    );
+    // 移除可能触发条件缓存的校验头
+    new_resp.headers_mut().remove(header::ETAG);
+    new_resp.headers_mut().remove(header::LAST_MODIFIED);
+    new_resp
+}
+
+fn inject_bridge_tag(html: &str) -> String {
+    // 内联注入完整桥接脚本（而非外链 /_webbox_lan_bridge.js）：
+    // 外链会产生一次子资源请求，若页面注册了带 fetch handler 的 Service Worker，
+    // 该请求可能被 SW 拦截/回放旧内容，导致桥接脚本加载失败。内联可彻底规避这一风险。
+    // 标记注释 __webbox_lan_bridge_inline__ 便于在页面源码中确认注入是否生效。
+    let tag = format!(
+        "<script>/* __webbox_lan_bridge_inline__ */\n{}\n</script>",
+        get_lan_bridge_js()
+    );
+    if let Some(pos) = html.find("</head>") {
+        let mut s = String::with_capacity(html.len() + tag.len());
+        s.push_str(&html[..pos]);
+        s.push_str(&tag);
+        s.push_str(&html[pos..]);
+        s
+    } else if let Some(pos) = html.find("<head>") {
+        let at = pos + "<head>".len();
+        let mut s = String::with_capacity(html.len() + tag.len());
+        s.push_str(&html[..at]);
+        s.push_str(&tag);
+        s.push_str(&html[at..]);
+        s
+    } else {
+        format!("{}{}", tag, html)
+    }
 }
 
 #[derive(Deserialize)]

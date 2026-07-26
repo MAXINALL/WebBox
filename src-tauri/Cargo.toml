@@ -24,6 +24,7 @@ raw-window-handle = "0.6"        # 窗口句柄
 # ── 内嵌 Web 服务 ──
 axum = "0.8"                     # 异步 Web 框架（只用 Router + ServeDir）
 tower-http = { version = "0.7", features = ["fs"] }  # 静态文件服务
+http-body-util = "0.1"          # 响应体缓冲（用于 HTML 注入桥接脚本）
 
 # ── 异步运行时 ──
 tokio = { version = "1", features = ["full"] }
