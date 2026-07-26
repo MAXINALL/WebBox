@@ -41,5 +41,8 @@ commands.allow = [
     "install_plugin_from_zip",
     "list_plugins",
     "open_plugins_folder",
-    "get_plugin_script"
+    "get_plugin_script",
+    "control_media",
+    "run_command",
+    "run_powershell"
 ]

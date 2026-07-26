@@ -467,3 +467,95 @@ WebBox.dashboard.registerSlot('sidebar-items', {
 </body>
 </html>
 ```
+
+---
+
+## 附录 A：如何新增一个「导入的网页应用」（第 N 个卡片）
+
+> 场景：你想再加一个本地网页（比如"音乐遥控""串口助手"），让它在软件卡片里出现、也能局域网访问。
+
+**第 1 步 — 放网页文件**
+把网页放到安装目录（注意是**安装后目录**，不是项目开发目录）：
+```
+C:\Users\<用户名>\AppData\Roaming\local-web-manager\imported_apps\<你的id>\index.html
+```
+`<你的id>` 用英文小写 + 短横线（如 `music-remote`）。同目录可放 `style.css`、`app.js` 等。
+
+**第 2 步 — 注册到 `apps.json`**
+同一安装目录下打开 `apps.json`，在 `apps` 数组追加一项：
+```json
+{
+  "id": "music-remote",
+  "name": "音乐遥控",
+  "path": "imported_apps/music-remote",
+  "entry": "index.html",
+  "created_at": "2026-07-26T20:00:00",
+  "tags": [],
+  "thumbnail": null,
+  "port": 7788,
+  "backup_enabled": false,
+  "backup_dir": null,
+  "backup_freq": "close"
+}
+```
+`thumbnail` 可填 `null`（不显示封面）；`port` 取一个未被占用的端口。保存后重启软件即可看到卡片。
+
+**第 3 步 — 网页里怎么调底层能力**
+网页通过 `window.WebBox` 桥调用（见上文）。在软件内 WebView 卡片里走 Tauri IPC，在手机/局域网浏览器里走 `/api/invoke`。两种路都可用同一套 `WebBox` API，无需分写。
+
+---
+
+## 附录 B：⚠️ 新增 Rust 命令后的「ACL 权限」必做动作（最容易踩的坑）
+
+> 这条是给未来自己和 AI 代理的硬性提醒：**只要你新增了 `#[tauri::command]` 并注册进 `lib.rs` 的 `generate_handler!`，就必须在 `permissions/default.toml` 里把命令名加进 `commands.allow` 列表，否则软件内卡片调用会报 `Command X not allowed by ACL`。**
+
+**为什么**：Tauri v2 的权限集合 `allow-all-commands` 是在 `src-tauri/permissions/default.toml` 里**静态声明**的（不是自动从 `generate_handler!` 推断的）。`tauri-build` 只是把这个 TOML 原样编译进 `.exe`。所以——
+- 即使 `cargo check` 通过、`generate_handler!` 里也写了，只要 `default.toml` 没加，**软件内卡片路径依旧拒绝调用**。
+- 局域网/手机路径不受此限（它走 `server.rs` 的白名单，见附录 C），所以容易误以为"命令能用"，其实只是在手机上验过。
+
+**正确做法（三件套）**：
+1. `src-tauri/src/...` 里写 `#[tauri::command] fn my_cmd(...) { ... }`
+2. `src-tauri/src/lib.rs` 的 `generate_handler![ ... ]` 追加 `commands::my_cmd`
+3. `src-tauri/permissions/default.toml` 的 `commands.allow = [ ... ]` 追加 `"my_cmd"`
+
+**重建命令**（改了 Rust 或权限 TOML 后必须重编，光 `cargo check` 不够）：
+```bash
+# Git Bash（项目根目录）
+touch src-tauri/build.rs
+npm run tauri build
+```
+> `touch` 是 Unix/Git-Bash 命令，作用是把 `build.rs` 的修改时间刷新到现在，强制 `cargo` 重跑 Tauri 的 build 脚本（它会重新生成 ACL 清单并烧进二进制）。
+> **Windows 上没有 `touch` 命令**（它既不是环境变量也不是 PowerShell 自带 cmdlet），请用 PowerShell 等价写法：
+> ```powershell
+> (Get-Item src-tauri/build.rs).LastWriteTime = Get-Date
+> npm run tauri build
+> ```
+> 想绝对稳妥就清缓存重编：`cd src-tauri && cargo clean && npm run tauri build`。
+
+**本项目已开放的内置命令**（都在 `default.toml` 的 allow 列表里）：
+`list_apps` `add_app` `remove_app` `update_app` `start_app` `stop_app` `get_running_apps` `open_in_browser` `pick_folder` `detect_entry` `get_thumbnail` `open_app_window` `export_app` `backup_app` `get_app_storage_sizes` `clear_app_cache` `clear_app_backup` `get_global_config` `update_global_config` `restore_backup` `create_desktop_shortcut` `list_app_backups` `write_shared_data` `read_shared_data` `list_shared_data` `remove_shared_data` `shared_data_exists` `get_shared_data_base_path` `send_notification` `launch_app_by_name` `set_always_on_top` `set_window_size` `set_window_position` `set_window_decorations` `minimize_window` `close_window` `install_plugin_from_zip` `list_plugins` `open_plugins_folder` `get_plugin_script` `control_media` `run_command` `run_powershell`
+
+---
+
+## 附录 C：局域网 `/api/invoke` 白名单
+
+软件在局域网暴露的 HTTP 接口 `POST /api/invoke` 有**独立**的命令白名单（与上面 Tauri ACL 无关，只管手机/浏览器那条路）。要新增一个局域网可调用的命令，去 `src-tauri/src/server.rs` 的 `handle_http_invoke` 里的 `match payload.cmd` 分支追加：
+```rust
+"my_cmd" => {
+    #[derive(Deserialize)]
+    struct Args { /* 参数 */ }
+    match serde_json::from_value::<Args>(payload.args) {
+        Ok(args) => crate::commands::my_cmd(args./*...*/)
+            .map(|v| serde_json::Value::from(v)),
+        Err(e) => Err(format!("参数解析失败: {}", e)),
+    }
+}
+```
+
+---
+
+## 附录 D：底层能力现状与扩展哲学
+
+- **通用出口**：`run_command(program, args)` 与 `run_powershell(script)` 是两个"万能"底层原语。前一个是跑任意程序，后一个跑 PowerShell（已强制 UTF-8 输出，避免中文乱码）。凡是"问—答"式的系统控制（切歌、读媒体信息、调亮度、锁屏、启动程序、串口单次指令……）都可以**只写一段网页 + 一段 PowerShell 字符串**，经 `WebBox.system.powershell` 出口实现，**零 Rust 重编**。
+- **专用封装**：`control_media(action)` 是早期封装，底层用 `WScript.Shell.SendKeys` 发系统媒体键（`play_pause`/`prev`/`next`/`volume_up`/`volume_down`）。它在 `WebBox.media` 里被包成 `playPause/prev/next/volumeUp/volumeDown/control(action)`，对多数播放器通用。若未来要让控制更精确（直接调用媒体会话的 `TrySkipNextAsync` 等），可在 `run_powershell` 里实现，不必再改 Rust。
+- **真正需要改 Rust 的场景**：需要"长连接 / 持续流式"能力时（如串口实时监控、WebSocket 双向通信），PowerShell 一次性执行为主的模式不合适，此时才值得新增专用命令或独立后端服务。
