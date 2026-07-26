@@ -1,0 +1,18 @@
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  root: "src",
+  clearScreen: false,
+  server: {
+    port: 1420,
+    strictPort: true,
+    host: true,
+    watch: {
+      ignored: ["**/src-tauri/**"],
+    },
+  },
+  build: {
+    outDir: "../dist",
+    emptyOutDir: true,
+  },
+});

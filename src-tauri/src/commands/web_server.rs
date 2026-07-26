@@ -1,0 +1,422 @@
+use tauri::{State, AppHandle, Manager};
+use tokio::sync::Mutex;
+use crate::config::AppConfig;
+use crate::server::ServerManager;
+
+#[derive(serde::Serialize, Clone)]
+pub struct StartResult {
+    pub port: u16,
+    pub url: String,
+    pub lan_url: Option<String>,
+}
+
+#[derive(serde::Serialize, Clone)]
+pub struct RunningInfo {
+    pub id: String,
+    pub port: u16,
+    pub url: String,
+    pub lan_url: Option<String>,
+}
+
+#[tauri::command]
+pub async fn start_app(
+    id: String,
+    servers: State<'_, ServerManager>,
+    config: State<'_, Mutex<AppConfig>>,
+    _app_handle: AppHandle,
+) -> Result<StartResult, String> {
+    let running = servers.running.lock().await;
+    if let Some(app) = running.get(&id) {
+        let local_ip = crate::server::get_local_ip();
+        let lan_url = local_ip.map(|ip| format!("http://{}:{}", ip, app.port));
+        return Ok(StartResult {
+            port: app.port,
+            url: app.url.clone(),
+            lan_url,
+        });
+    }
+    drop(running);
+
+    let (path, entry, requested_port) = {
+        let cfg = config.lock().await;
+        let app = cfg.apps.iter().find(|a| a.id == id)
+            .ok_or_else(|| format!("找不到应用: {}", id))?;
+        (app.path.clone(), app.entry.clone(), app.port.unwrap_or(0))
+    };
+
+    let fs_path = std::path::Path::new(&path);
+    if !fs_path.exists() {
+        return Err(format!("应用目录不存在: {}", path));
+    }
+    if !fs_path.join(&entry).exists() {
+        return Err(format!("应用入口文件不存在: {}", entry));
+    }
+
+    let (port, handle) = match crate::server::spawn_server(&path, &entry, requested_port).await {
+        Ok(res) => res,
+        Err(e) => {
+            if requested_port != 0 {
+                return Err(format!("绑定应用的固定端口 {} 失败: {}。为了保证应用本地存储数据的完整性，系统已阻止此次启动，请检查该端口是否被其他程序占用，或稍后再试。", requested_port, e));
+            } else {
+                crate::server::spawn_server(&path, &entry, 0).await?
+            }
+        }
+    };
+    let url = format!("http://127.0.0.1:{}", port);
+
+    let mut running = servers.running.lock().await;
+    if let Some(app) = running.get(&id) {
+        handle.abort();
+        let local_ip = crate::server::get_local_ip();
+        let lan_url = local_ip.map(|ip| format!("http://{}:{}", ip, app.port));
+        return Ok(StartResult {
+            port: app.port,
+            url: app.url.clone(),
+            lan_url,
+        });
+    }
+
+    let mut port_changed = false;
+    {
+        let mut cfg = config.lock().await;
+        if let Some(app) = cfg.apps.iter_mut().find(|a| a.id == id) {
+            if app.port != Some(port) {
+                app.port = Some(port);
+                port_changed = true;
+            }
+        }
+        if port_changed {
+            let _ = crate::config::save_config(&cfg);
+        }
+    }
+
+    let running_app = crate::server::RunningApp {
+        id: id.clone(),
+        port,
+        url: url.clone(),
+        handle,
+    };
+
+    running.insert(id.clone(), running_app);
+
+    let local_ip = crate::server::get_local_ip();
+    let lan_url = local_ip.map(|ip| format!("http://{}:{}", ip, port));
+    Ok(StartResult { port, url, lan_url })
+}
+
+#[tauri::command]
+pub async fn stop_app(
+    id: String,
+    servers: State<'_, ServerManager>,
+    app_handle: AppHandle,
+) -> Result<(), String> {
+    let mut running = servers.running.lock().await;
+    if let Some(app) = running.remove(&id) {
+        app.handle.abort();
+    }
+
+    let window_label = format!("app_win_{}", id);
+    if let Some(win) = app_handle.get_webview_window(&window_label) {
+        let _ = win.close();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_running_apps(
+    servers: State<'_, ServerManager>,
+) -> Result<Vec<RunningInfo>, String> {
+    let running = servers.running.lock().await;
+    let list = running.values().map(|app| {
+        let local_ip = crate::server::get_local_ip();
+        let lan_url = local_ip.map(|ip| format!("http://{}:{}", ip, app.port));
+        RunningInfo {
+            id: app.id.clone(),
+            port: app.port,
+            url: app.url.clone(),
+            lan_url,
+        }
+    }).collect();
+    Ok(list)
+}
+
+#[tauri::command]
+pub async fn open_in_browser(url: String, app_handle: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app_handle.opener().open_url(url, None::<String>)
+        .map_err(|e| format!("无法打开浏览器: {}", e))
+}
+
+#[tauri::command]
+pub async fn pick_folder(app_handle: AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let folder = app_handle.dialog().file().blocking_pick_folder();
+    match folder {
+        Some(file_path) => {
+            match file_path {
+                tauri_plugin_dialog::FilePath::Path(path_buf) => {
+                    Ok(Some(path_buf.to_string_lossy().to_string()))
+                }
+                tauri_plugin_dialog::FilePath::Url(url) => {
+                    if let Ok(path_buf) = url.to_file_path() {
+                        Ok(Some(path_buf.to_string_lossy().to_string()))
+                    } else {
+                        Ok(Some(url.to_string()))
+                    }
+                }
+            }
+        }
+        None => Ok(None)
+    }
+}
+
+#[tauri::command]
+pub async fn get_thumbnail(id: String) -> Result<Option<String>, String> {
+    let thumb_path = crate::thumbnail::thumbnail_path(&id);
+    if !thumb_path.exists() {
+        return Ok(None);
+    }
+    let data = std::fs::read(&thumb_path)
+        .map_err(|e| format!("读取缩略图文件失败: {}", e))?;
+    use base64::prelude::*;
+    let b64 = BASE64_STANDARD.encode(data);
+    Ok(Some(format!("data:image/png;base64,{}", b64)))
+}
+
+#[tauri::command]
+pub async fn open_app_window(
+    id: String,
+    url: String,
+    title: String,
+    app_handle: AppHandle,
+) -> Result<(), String> {
+    let window_label = format!("app_win_{}", id);
+    
+    if let Some(win) = app_handle.get_webview_window(&window_label) {
+        let _ = win.show();
+        let _ = win.set_focus();
+        return Ok(());
+    }
+
+    let app_local_data = app_handle.path().app_local_data_dir()
+        .map_err(|e| format!("获取应用本地数据目录失败: {}", e))?;
+    let data_directory = app_local_data.join("webview_data").join(&id);
+
+    let init_script = super::system_utils::get_initialization_script();
+
+    let builder = tauri::WebviewWindowBuilder::new(
+        &app_handle,
+        &window_label,
+        tauri::WebviewUrl::External(url.parse().map_err(|e| format!("URL 解析错误: {}", e))?),
+    )
+    .title(title)
+    .inner_size(1024.0, 768.0)
+    .min_inner_size(480.0, 360.0)
+    .data_directory(data_directory)
+    .initialization_script(&init_script);
+
+    let app_win = builder.build().map_err(|e| format!("无法创建 Webview 窗口: {}", e))?;
+
+    let id_clone = id.clone();
+    let app_handle_clone = app_handle.clone();
+    app_win.on_window_event(move |event| {
+        if let tauri::WindowEvent::CloseRequested { .. } = event {
+            let app_handle = app_handle_clone.clone();
+            let id = id_clone.clone();
+            
+            tauri::async_runtime::spawn(async move {
+                let global_backup_dir = {
+                    let config_mutex = app_handle.state::<tokio::sync::Mutex<AppConfig>>();
+                    let cfg = config_mutex.lock().await;
+                    cfg.global_backup_dir.clone()
+                };
+
+                if let Some(ref b_dir) = global_backup_dir {
+                    if !b_dir.is_empty() {
+                        let _ = super::backup::backup_app_data_if_needed(&id, b_dir, &app_handle).await;
+                    }
+                }
+
+                let servers = app_handle.state::<ServerManager>();
+                let mut running = servers.running.lock().await;
+                if let Some(app) = running.remove(&id) {
+                    app.handle.abort();
+                }
+
+                let args: Vec<String> = std::env::args().collect();
+                if args.iter().any(|x| x == "--open-app") {
+                    std::process::exit(0);
+                }
+            });
+        }
+    });
+
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn export_app(
+    id: String,
+    dest_file: String,
+    config: State<'_, Mutex<AppConfig>>,
+) -> Result<(), String> {
+    let path = {
+        let cfg = config.lock().await;
+        let app = cfg.apps.iter().find(|a| a.id == id)
+            .ok_or_else(|| format!("找不到应用: {}", id))?;
+        app.path.clone()
+    };
+
+    let fs_path = std::path::Path::new(&path);
+    if !fs_path.exists() {
+        return Err("应用源文件目录不存在".to_string());
+    }
+
+    let dest_path = std::path::Path::new(&dest_file);
+    if let Some(parent) = dest_path.parent() {
+        if !parent.exists() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("创建目标路径目录失败: {}", e))?;
+        }
+    }
+
+    if dest_path.exists() {
+        std::fs::remove_file(dest_path).ok();
+    }
+
+    let script = format!(
+        "Compress-Archive -Path '{}/*' -DestinationPath '{}' -Force",
+        fs_path.to_string_lossy().replace("'", "''"),
+        dest_file.replace("'", "''")
+    );
+
+    let output = super::system_utils::run_powershell_script(&script)
+        .map_err(|e| format!("启动 powershell 导出失败: {}", e))?;
+
+    if !output.status.success() {
+        let err_msg = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("导出应用失败: {}", err_msg));
+    }
+
+    Ok(())
+}
+
+#[derive(serde::Serialize)]
+pub struct AppStorageSizes {
+    pub app_size: u64,
+    pub backup_size: u64,
+}
+
+#[tauri::command]
+pub async fn get_app_storage_sizes(
+    id: String,
+    app_handle: AppHandle,
+    config: State<'_, Mutex<AppConfig>>,
+) -> Result<AppStorageSizes, String> {
+    let global_backup_dir = {
+        let cfg = config.lock().await;
+        cfg.global_backup_dir.clone()
+    };
+
+    let app_local_data = app_handle.path().app_local_data_dir()
+        .map_err(|e| format!("获取应用本地数据目录失败: {}", e))?;
+    let webview_data_dir = app_local_data.join("webview_data").join(&id);
+
+    tokio::task::spawn_blocking(move || {
+        let app_size = if webview_data_dir.exists() {
+            super::backup::calculate_path_size(&webview_data_dir)
+        } else {
+            0
+        };
+
+        let mut backup_size = 0;
+        if let Some(ref b_dir) = global_backup_dir {
+            if !b_dir.is_empty() {
+                let backup_parent = std::path::Path::new(b_dir);
+                let prefix = format!("{}_backup_", id);
+                if let Ok(entries) = std::fs::read_dir(backup_parent) {
+                    for entry in entries.flatten() {
+                        let path = entry.path();
+                        if path.is_dir() {
+                            if let Some(file_name) = path.file_name().and_then(|n| n.to_str()) {
+                                if file_name.starts_with(&prefix) {
+                                    backup_size += super::backup::calculate_path_size(&path);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(AppStorageSizes {
+            app_size,
+            backup_size,
+        })
+    }).await.map_err(|e| format!("计算存储空间任务失败: {}", e))?
+}
+
+#[tauri::command]
+pub async fn clear_app_cache(
+    id: String,
+    app_handle: AppHandle,
+    servers: State<'_, ServerManager>,
+) -> Result<(), String> {
+    let running = servers.running.lock().await;
+    if running.contains_key(&id) {
+        return Err("应用正在运行中，无法清除缓存，请先停止应用。".to_string());
+    }
+
+    let app_local_data = app_handle.path().app_local_data_dir()
+        .map_err(|e| format!("获取应用本地数据目录失败: {}", e))?;
+    let webview_data_dir = app_local_data.join("webview_data").join(&id);
+
+    if webview_data_dir.exists() {
+        std::fs::remove_dir_all(&webview_data_dir)
+            .map_err(|e| format!("删除应用缓存数据失败（可能文件正被系统进程占用）: {}", e))?;
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn launch_app_by_name(
+    app_name: String,
+    params: Option<serde_json::Value>,
+    app_handle: AppHandle,
+) -> Result<(), String> {
+    launch_app_by_name_internal(&app_name, params, &app_handle).await
+}
+
+pub async fn launch_app_by_name_internal(
+    app_name: &str,
+    params: Option<serde_json::Value>,
+    app_handle: &AppHandle,
+) -> Result<(), String> {
+    let (target_id, target_name) = {
+        let config_mutex = app_handle.state::<tokio::sync::Mutex<AppConfig>>();
+        let cfg = config_mutex.lock().await;
+        let app = cfg.apps.iter().find(|a| a.name == app_name)
+            .ok_or_else(|| format!("未找到名称为 '{}' 的应用", app_name))?;
+        (app.id.clone(), app.name.clone())
+    };
+
+    let servers = app_handle.state::<ServerManager>();
+    let config = app_handle.state::<tokio::sync::Mutex<AppConfig>>();
+
+    let start_res = start_app(target_id.clone(), servers, config, app_handle.clone()).await?;
+
+    let mut target_url = start_res.url;
+    if let Some(params_obj) = params {
+        if let Ok(json_str) = serde_json::to_string(&params_obj) {
+            use base64::prelude::*;
+            let b64_params = BASE64_STANDARD.encode(json_str.as_bytes());
+            if target_url.contains('?') {
+                target_url.push_str(&format!("&_webbox_params={}", b64_params));
+            } else {
+                target_url.push_str(&format!("?_webbox_params={}", b64_params));
+            }
+        }
+    }
+
+    open_app_window(target_id, target_url, target_name, app_handle.clone()).await
+}

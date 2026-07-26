@@ -1,0 +1,43 @@
+import { invoke } from '@tauri-apps/api/core';
+
+export const api = {
+  // 配置 CRUD
+  listApps:      ()                       => invoke('list_apps'),
+  addApp:        (name, path, entry)      => invoke('add_app', { name, path, entry }),
+  removeApp:     (id)                     => invoke('remove_app', { id }),
+  updateApp:     (id, updates)            => invoke('update_app', { id, ...updates }),
+
+  // 服务控制
+  startApp:      (id)                     => invoke('start_app', { id }),
+  stopApp:       (id)                     => invoke('stop_app', { id }),
+  getRunning:    ()                       => invoke('get_running_apps'),
+
+  // 工具
+  openInBrowser: (url)                    => invoke('open_in_browser', { url }),
+  pickFolder:    ()                       => invoke('pick_folder'),
+  detectEntry:   (path)                   => invoke('detect_entry', { path }),
+  getThumbnail:  (id)                     => invoke('get_thumbnail', { id }),
+  openAppWindow: (id, url, title)         => invoke('open_app_window', { id, url, title }),
+  exportApp:     (id, targetPath)         => invoke('export_app', { id, targetPath }),
+  backupApp:     (id)                     => invoke('backup_app', { id }),
+
+  // 存储与全局设置
+  getAppStorageSizes: (id)                => invoke('get_app_storage_sizes', { id }),
+  clearAppCache:      (id)                => invoke('clear_app_cache', { id }),
+  clearAppBackup:     (id)                => invoke('clear_app_backup', { id }),
+  getGlobalConfig:    ()                  => invoke('get_global_config'),
+  updateGlobalConfig: (updates)           => invoke('update_global_config', updates),
+  restoreBackup:      (id, backupFolderName) => invoke('restore_backup', { id, backupFolderName }),
+  createDesktopShortcut: (id)             => invoke('create_desktop_shortcut', { id }),
+  listAppBackups:     (id)                => invoke('list_app_backups', { id }),
+
+  // 网页盒子平台 API
+  listPlugins:          ()                => invoke('list_plugins'),
+  openPluginsFolder:    ()                => invoke('open_plugins_folder'),
+  installPluginFromZip: (zipPath)         => invoke('install_plugin_from_zip', { zipPath }),
+  launchAppByName:      (appName, params) => invoke('launch_app_by_name', { appName, params }),
+  getPluginScript:      (name)            => invoke('get_plugin_script', { name }),
+
+  // 媒体模拟控制命令
+  controlMedia:         (action)          => invoke('control_media', { action }),
+};
