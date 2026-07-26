@@ -264,7 +264,7 @@ async fn handle_http_invoke(
             #[derive(Deserialize)]
             struct Args { action: String }
             match serde_json::from_value::<Args>(payload.args) {
-                Ok(args) => crate::commands::control_media(args.action)
+                Ok(args) => crate::commands::control_media(args.action).await
                     .map(|_| serde_json::Value::Null),
                 Err(e) => Err(format!("参数解析失败: {}", e)),
             }
@@ -273,7 +273,7 @@ async fn handle_http_invoke(
             #[derive(Deserialize)]
             struct Args { program: String, #[serde(default)] args: Vec<String> }
             match serde_json::from_value::<Args>(payload.args) {
-                Ok(args) => crate::commands::run_command(args.program, args.args)
+                Ok(args) => crate::commands::run_command(args.program, args.args).await
                     .map(serde_json::Value::String),
                 Err(e) => Err(format!("参数解析失败: {}", e)),
             }
@@ -282,7 +282,7 @@ async fn handle_http_invoke(
             #[derive(Deserialize)]
             struct Args { script: String }
             match serde_json::from_value::<Args>(payload.args) {
-                Ok(args) => crate::commands::run_powershell(args.script)
+                Ok(args) => crate::commands::run_powershell(args.script).await
                     .map(serde_json::Value::String),
                 Err(e) => Err(format!("参数解析失败: {}", e)),
             }

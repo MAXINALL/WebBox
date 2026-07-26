@@ -268,67 +268,122 @@ pub fn notify_dashboard_updated(app_handle: tauri::AppHandle) -> Result<(), Stri
     Ok(())
 }
 
-#[tauri::command]
-pub fn control_media(action: String) -> Result<(), String> {
-    let key = match action.as_str() {
-        "play_pause" => "[char]179",
-        "prev" => "[char]177",
-        "next" => "[char]176",
-        "volume_up" => "[char]175",
-        "volume_down" => "[char]174",
-        _ => return Err("未知的媒体控制指令".to_string()),
-    };
-    let script = format!(
-        "$wsh = New-Object -ComObject WScript.Shell; $wsh.SendKeys({})",
-        key
-    );
-    let output = run_powershell_script(&script)
-        .map_err(|e| format!("执行 PowerShell 失败: {}", e))?;
-    if !output.status.success() {
-        let err_msg = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("媒体控制失败: {}", err_msg));
+/// 在 Tauri 的阻塞线程池中执行 PowerShell，返回标准输出。
+/// 关键：绝不要在 async 命令里直接调用 Command::output()（会卡死 async 运行时，
+/// 快速连点媒体控制时整软件会假死）。必须放进 spawn_blocking。
+async fn run_powershell_blocking(script: String) -> Result<String, String> {
+    let out = tokio::task::spawn_blocking(move || {
+        let mut cmd = std::process::Command::new("powershell");
+        cmd.args(&["-NoProfile", "-Command", &script]);
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(0x08000000);
+        cmd.output().map_err(|e| format!("执行 PowerShell 失败: {}", e))
+    })
+    .await
+    .map_err(|e| format!("任务执行失败: {}", e))??;
+    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    if out.status.success() {
+        Ok(stdout)
+    } else {
+        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+        Err(format!("PowerShell 执行失败: {}{}", stdout, stderr))
     }
-    Ok(())
+}
+
+/// 构建媒体控制 PowerShell 脚本。
+/// 传输类（上/下一曲、播放暂停）走 WinRT GSMTC，不依赖窗口焦点，可靠。
+/// 音量类走 keybd_event 发系统音量键（GSMTC 不暴露会话音量）。
+fn build_media_script(action: &str) -> Result<String, String> {
+    match action {
+        "volume_up" | "volume_down" => {
+            let vk = if action == "volume_up" { "175" } else { "174" };
+            let csharp = r#"Add-Type @'
+using System.Runtime.InteropServices;
+public class MediaKey { [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, uint dwExtraInfo); }
+'@
+"#;
+            let mut s = String::from(csharp);
+            s.push_str("[MediaKey]::keybd_event(");
+            s.push_str(vk);
+            s.push_str(", 0, 0, 0); [MediaKey]::keybd_event(");
+            s.push_str(vk);
+            s.push_str(", 0, 2, 0)\nWrite-Output '{\"ok\":true}'\n");
+            Ok(s)
+        }
+        "play_pause" | "prev" | "next" => {
+            let op = match action {
+                "play_pause" => "$s.TryTogglePlayPauseAsync()",
+                "prev" => "$s.TrySkipPreviousAsync()",
+                "next" => "$s.TrySkipNextAsync()",
+                _ => unreachable!(),
+            };
+            let header = r#"$ErrorActionPreference = 'SilentlyContinue'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime | Out-Null
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+function Await($op, $t) {
+  $m = $asTaskGeneric.MakeGenericMethod($t)
+  $task = $m.Invoke($null, @($op))
+  $task.Wait(-1) | Out-Null
+  $task.Result
+}
+[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime] | Out-Null
+$mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+$s = $mgr.GetCurrentSession()
+if ($null -eq $s) { Write-Output '{"ok":false}'; return }
+"#;
+            let mut s = String::from(header);
+            s.push_str("Await (");
+            s.push_str(op);
+            s.push_str(") ([bool]) | Out-Null\nWrite-Output '{\"ok\":true}'\n");
+            Ok(s)
+        }
+        _ => Err("未知的媒体控制指令".to_string()),
+    }
+}
+
+#[tauri::command]
+pub async fn control_media(action: String) -> Result<(), String> {
+    let script = build_media_script(&action)?;
+    run_powershell_blocking(script).await.map(|_| ())
 }
 
 /// 通用命令执行原语：运行任意可执行程序并返回其输出。
 /// program 为可执行文件名/路径，args 为参数列表。
-/// 返回 stdout（若进程失败则返回包含退出码与 stderr 的错误）。
+/// 放进 spawn_blocking，避免阻塞 async 运行时。
 #[tauri::command]
-pub fn run_command(program: String, args: Vec<String>) -> Result<String, String> {
-    let mut cmd = std::process::Command::new(&program);
-    cmd.args(&args);
-    #[cfg(target_os = "windows")]
-    cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-    let output = cmd
-        .output()
-        .map_err(|e| format!("启动进程 '{}' 失败: {}", program, e))?;
-    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-    if output.status.success() {
+pub async fn run_command(program: String, args: Vec<String>) -> Result<String, String> {
+    let out = tokio::task::spawn_blocking(move || {
+        let mut cmd = std::process::Command::new(&program);
+        cmd.args(&args);
+        #[cfg(target_os = "windows")]
+        cmd.creation_flags(0x08000000);
+        cmd.output()
+            .map_err(|e| format!("启动进程 '{}' 失败: {}", program, e))
+    })
+    .await
+    .map_err(|e| format!("任务执行失败: {}", e))??;
+    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+    if out.status.success() {
         Ok(stdout)
     } else {
-        let code = output.status.code().map(|c| c.to_string()).unwrap_or_else(|| "未知".to_string());
+        let code = out
+            .status
+            .code()
+            .map(|c| c.to_string())
+            .unwrap_or_else(|| "未知".to_string());
         Err(format!("进程退出码 {}: {}{}", code, stdout, stderr))
     }
 }
 
 /// 通用 PowerShell 执行原语：执行一段 PowerShell 脚本并返回标准输出。
 /// 已强制 UTF-8 输出编码，便于读取含中文的数据（如歌曲名/歌手名）。
+/// 放进 spawn_blocking，避免阻塞 async 运行时。
 #[tauri::command]
-pub fn run_powershell(script: String) -> Result<String, String> {
-    // 强制 UTF-8，避免中文输出乱码
+pub async fn run_powershell(script: String) -> Result<String, String> {
     let full = format!(
         "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; {}",
         script
     );
-    let output = run_powershell_script(&full)
-        .map_err(|e| format!("执行 PowerShell 失败: {}", e))?;
-    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-    if output.status.success() {
-        Ok(stdout)
-    } else {
-        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-        Err(format!("PowerShell 执行失败: {}{}", stdout, stderr))
-    }
+    run_powershell_blocking(full).await
 }

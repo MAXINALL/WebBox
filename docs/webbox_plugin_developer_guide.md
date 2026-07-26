@@ -557,5 +557,6 @@ npm run tauri build
 ## 附录 D：底层能力现状与扩展哲学
 
 - **通用出口**：`run_command(program, args)` 与 `run_powershell(script)` 是两个"万能"底层原语。前一个是跑任意程序，后一个跑 PowerShell（已强制 UTF-8 输出，避免中文乱码）。凡是"问—答"式的系统控制（切歌、读媒体信息、调亮度、锁屏、启动程序、串口单次指令……）都可以**只写一段网页 + 一段 PowerShell 字符串**，经 `WebBox.system.powershell` 出口实现，**零 Rust 重编**。
-- **专用封装**：`control_media(action)` 是早期封装，底层用 `WScript.Shell.SendKeys` 发系统媒体键（`play_pause`/`prev`/`next`/`volume_up`/`volume_down`）。它在 `WebBox.media` 里被包成 `playPause/prev/next/volumeUp/volumeDown/control(action)`，对多数播放器通用。若未来要让控制更精确（直接调用媒体会话的 `TrySkipNextAsync` 等），可在 `run_powershell` 里实现，不必再改 Rust。
+- **专用封装**：`control_media(action)`（`play_pause`/`prev`/`next`/`volume_up`/`volume_down`）现在走 **WinRT GSMTC**——传输类（`prev`/`next`/`play_pause`）直接调媒体会话的 `TrySkipPreviousAsync`/`TrySkipNextAsync`/`TryTogglePlayPauseAsync`，**不依赖窗口焦点**，比旧版 `WScript.Shell.SendKeys` 可靠得多；音量类走 `keybd_event` 发系统音量键（GSMTC 不暴露会话音量）。它在 `WebBox.media` 里被包成 `playPause/prev/next/volumeUp/volumeDown/control(action)`。读封面则用 `WebBox.system.powershell` 调 `TryGetThumbnailAsync()` 转 base64（见音乐遥控页示例）。
+- **⚠️ 异步命令防卡死铁律**：`run_command` / `run_powershell` / `control_media` 内部启动子进程（`powershell.exe` 等）必须放进 `tokio::task::spawn_blocking`，**绝不能直接在 `async fn` 里调阻塞式 `Command::output()`**。直接阻塞会卡死 Tauri 的 async 运行时工作线程，快速连点媒体控制时会饿死运行时、导致**整个软件假死**（已踩过）。前端页面也应对轮询与控制调用加"在途锁"（in-flight guard）防止并发堆积。
 - **真正需要改 Rust 的场景**：需要"长连接 / 持续流式"能力时（如串口实时监控、WebSocket 双向通信），PowerShell 一次性执行为主的模式不合适，此时才值得新增专用命令或独立后端服务。
