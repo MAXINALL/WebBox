@@ -155,6 +155,18 @@ pub fn get_initialization_script() -> String {
     notify: {
       send: async (title, body) => invoke('send_notification', { title, body })
     },
+    media: {
+      playPause: async () => invoke('control_media', { action: 'play_pause' }),
+      prev: async () => invoke('control_media', { action: 'prev' }),
+      next: async () => invoke('control_media', { action: 'next' }),
+      volumeUp: async () => invoke('control_media', { action: 'volume_up' }),
+      volumeDown: async () => invoke('control_media', { action: 'volume_down' }),
+      control: async (action) => invoke('control_media', { action })
+    },
+    system: {
+      run: async (program, args) => invoke('run_command', { program, args: args || [] }),
+      powershell: async (script) => invoke('run_powershell', { script })
+    },
     window: {
       setAlwaysOnTop: async (value) => invoke('set_always_on_top', { value }),
       setSize: async (width, height) => invoke('set_window_size', { width, height }),
@@ -277,4 +289,46 @@ pub fn control_media(action: String) -> Result<(), String> {
         return Err(format!("媒体控制失败: {}", err_msg));
     }
     Ok(())
+}
+
+/// 通用命令执行原语：运行任意可执行程序并返回其输出。
+/// program 为可执行文件名/路径，args 为参数列表。
+/// 返回 stdout（若进程失败则返回包含退出码与 stderr 的错误）。
+#[tauri::command]
+pub fn run_command(program: String, args: Vec<String>) -> Result<String, String> {
+    let mut cmd = std::process::Command::new(&program);
+    cmd.args(&args);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    let output = cmd
+        .output()
+        .map_err(|e| format!("启动进程 '{}' 失败: {}", program, e))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    if output.status.success() {
+        Ok(stdout)
+    } else {
+        let code = output.status.code().map(|c| c.to_string()).unwrap_or_else(|| "未知".to_string());
+        Err(format!("进程退出码 {}: {}{}", code, stdout, stderr))
+    }
+}
+
+/// 通用 PowerShell 执行原语：执行一段 PowerShell 脚本并返回标准输出。
+/// 已强制 UTF-8 输出编码，便于读取含中文的数据（如歌曲名/歌手名）。
+#[tauri::command]
+pub fn run_powershell(script: String) -> Result<String, String> {
+    // 强制 UTF-8，避免中文输出乱码
+    let full = format!(
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; {}",
+        script
+    );
+    let output = run_powershell_script(&full)
+        .map_err(|e| format!("执行 PowerShell 失败: {}", e))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    if output.status.success() {
+        Ok(stdout)
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        Err(format!("PowerShell 执行失败: {}{}", stdout, stderr))
+    }
 }

@@ -4,7 +4,7 @@
 
 ---
 
-## 🎨 核心设计规范与视觉语言
+## 核心设计规范与视觉语言
 
 本项目遵循 **Codex 静谧极简主义 (Pure Typographic Minimalism)** 与洁白莫兰迪设计系统，旨在消除任何冗余的视觉杂音（Visual Noise）：
 
@@ -21,7 +21,7 @@
 
 ---
 
-## 🚀 后端架构与模块划分 (Rust Architecture)
+##  后端架构与模块划分 (Rust Architecture)
 
 后端基于 Tauri v2 框架，并进行了高内聚的模块化重构拆分（位于 `src-tauri/src/commands/` 目录下）：
 
@@ -42,14 +42,14 @@ src-tauri/src/
 
 ---
 
-## 🧩 插件生态与开发者支持
+## 插件生态与开发者支持
 
 - **TypeScript 类型定义**：项目根目录提供完整的 [webbox.d.ts](file:///d:/Temp/Demo/WebAppBox/webbox.d.ts)，支持插件开发中的全套 API 自动补全与静态类型校验。
 - **开发者指南**：项目根目录提供详尽的 [webbox_plugin_developer_guide.md](file:///d:/Temp/Demo/WebAppBox/webbox_plugin_developer_guide.md)，包含扩展插槽 (`recommendations` / `card-badges` / `sidebar-items` / `card-preview` / `settings`) 的开发规范与示例。
 
 ---
 
-## 🛠️ 本地开发与构建
+##  本地开发与构建
 
 ### 运行环境要求
 - **Node.js** >= 18

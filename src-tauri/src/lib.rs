@@ -104,6 +104,8 @@ pub fn run() {
             commands::get_plugin_script,
             commands::notify_dashboard_updated,
             commands::control_media,
+            commands::run_command,
+            commands::run_powershell,
         ])
 
         // ── 窗口事件拦截（最小化到托盘） ──

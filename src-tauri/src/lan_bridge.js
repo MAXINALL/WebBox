@@ -97,6 +97,20 @@
     notify: {
       send: async (title, body) => invoke('send_notification', { title, body })
     },
+    media: {
+      // 系统媒体控制：播放/暂停、上一曲、下一曲、音量
+      playPause: async () => invoke('control_media', { action: 'play_pause' }),
+      prev: async () => invoke('control_media', { action: 'prev' }),
+      next: async () => invoke('control_media', { action: 'next' }),
+      volumeUp: async () => invoke('control_media', { action: 'volume_up' }),
+      volumeDown: async () => invoke('control_media', { action: 'volume_down' }),
+      control: async (action) => invoke('control_media', { action })
+    },
+    system: {
+      // 通用命令原语：运行任意程序 / 执行 PowerShell 脚本（返回文本输出）
+      run: async (program, args) => invoke('run_command', { program, args: args || [] }),
+      powershell: async (script) => invoke('run_powershell', { script })
+    },
     window: {
       setAlwaysOnTop: async () => console.warn('[WebBox LAN] 窗口控制不可用'),
       setSize: async () => console.warn('[WebBox LAN] 窗口控制不可用'),

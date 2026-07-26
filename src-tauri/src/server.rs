@@ -269,6 +269,24 @@ async fn handle_http_invoke(
                 Err(e) => Err(format!("参数解析失败: {}", e)),
             }
         }
+        "run_command" => {
+            #[derive(Deserialize)]
+            struct Args { program: String, #[serde(default)] args: Vec<String> }
+            match serde_json::from_value::<Args>(payload.args) {
+                Ok(args) => crate::commands::run_command(args.program, args.args)
+                    .map(serde_json::Value::String),
+                Err(e) => Err(format!("参数解析失败: {}", e)),
+            }
+        }
+        "run_powershell" => {
+            #[derive(Deserialize)]
+            struct Args { script: String }
+            match serde_json::from_value::<Args>(payload.args) {
+                Ok(args) => crate::commands::run_powershell(args.script)
+                    .map(serde_json::Value::String),
+                Err(e) => Err(format!("参数解析失败: {}", e)),
+            }
+        }
         _ => Err(format!("不支持的局域网调用指令: {}", payload.cmd)),
     };
 
