@@ -557,6 +557,12 @@ npm run tauri build
 ## 附录 D：底层能力现状与扩展哲学
 
 - **通用出口**：`run_command(program, args)` 与 `run_powershell(script)` 是两个"万能"底层原语。前一个是跑任意程序，后一个跑 PowerShell（已强制 UTF-8 输出，避免中文乱码）。凡是"问—答"式的系统控制（切歌、读媒体信息、调亮度、锁屏、启动程序、串口单次指令……）都可以**只写一段网页 + 一段 PowerShell 字符串**，经 `WebBox.system.powershell` 出口实现，**零 Rust 重编**。
-- **专用封装**：`control_media(action)`（`play_pause`/`prev`/`next`/`volume_up`/`volume_down`）现在走 **WinRT GSMTC**——传输类（`prev`/`next`/`play_pause`）直接调媒体会话的 `TrySkipPreviousAsync`/`TrySkipNextAsync`/`TryTogglePlayPauseAsync`，**不依赖窗口焦点**，比旧版 `WScript.Shell.SendKeys` 可靠得多；音量类走 `keybd_event` 发系统音量键（GSMTC 不暴露会话音量）。它在 `WebBox.media` 里被包成 `playPause/prev/next/volumeUp/volumeDown/control(action)`。读封面则用 `WebBox.system.powershell` 调 `TryGetThumbnailAsync()` 转 base64（见音乐遥控页示例）。
+- **专用封装**：`control_media(action)`（`play_pause`/`prev`/`next`/`volume_up`/`volume_down`）现在走 **WinRT GSMTC**——传输类（`prev`/`next`/`play_pause`）直接调媒体会话的 `TrySkipPreviousAsync`/`TrySkipNextAsync`/`TryTogglePlayPauseAsync`，**不依赖窗口焦点**，比旧版 `WScript.Shell.SendKeys` 可靠得多；音量类走 `keybd_event` 发系统音量键（GSMTC 不暴露会话音量）。它在 `WebBox.media` 里被包成 `playPause/prev/next/volumeUp/volumeDown/control(action)`。**切歌/播放暂停按钮一律走这条 GSMTC 路径（手机局域网也走 `/api/invoke`→`control_media`，已验证可用）。**
+- **显示数据（曲名/歌手/封面/进度）的架构选择**：音乐遥控页**优先用 SPlayer 自带 WebSocket（端口 25885）直连取显示数据**。协议关键点（官方文档 `splayer.imsyy.top/socket.html`）：
+  - 连上后服务器推 `welcome`；客户端主动发 `{"type":"get-song-info"}`，回 `song-info` 里含 `cover`（**是 HTTP URL，不是 base64**）、`name`/`artist`/`album`、`currentTime`/`duration`（**秒**）、`playStatus`。
+  - 事件广播：`progress-change`（`currentTime`/`duration`，**毫秒**）、`status-change`（`status:true/false`）、`song-change`（含 `name`/`artist`/`album`/`duration` **毫秒**，但**不含封面**）、`lyric-change`。
+  - 心跳：客户端发字符串 `"PING"`，服务器回 `"PONG"`。
+  - **封面读取的正确姿势**：`song-change` 不带封面，切歌时必须再发一次 `get-song-info` 取 `cover` URL 直接 `<img src>`。**不要再走 GSMTC 的 `TryGetThumbnailAsync` 读流**（WinRT 取流极不稳，多数播放器读不到封面，已踩坑）。
+  - **WS 不可达时降级**：`song-change`/`progress-change` 等靠 WS 推送；若 WS 连不上（典型是**手机走局域网连的是手机自己的 127.0.0.1，够不到 PC 的 SPlayer**），页面自动降级到 `WebBox.system.powershell` 跑 GSMTC 脚本轮询曲名/进度——但**降级模式无封面**（GSMTC 读流不稳）。所以 PC 上封面正常，手机上封面仍缺失。
 - **⚠️ 异步命令防卡死铁律**：`run_command` / `run_powershell` / `control_media` 内部启动子进程（`powershell.exe` 等）必须放进 `tokio::task::spawn_blocking`，**绝不能直接在 `async fn` 里调阻塞式 `Command::output()`**。直接阻塞会卡死 Tauri 的 async 运行时工作线程，快速连点媒体控制时会饿死运行时、导致**整个软件假死**（已踩过）。前端页面也应对轮询与控制调用加"在途锁"（in-flight guard）防止并发堆积。
-- **真正需要改 Rust 的场景**：需要"长连接 / 持续流式"能力时（如串口实时监控、WebSocket 双向通信），PowerShell 一次性执行为主的模式不合适，此时才值得新增专用命令或独立后端服务。
+- **真正需要改 Rust 的场景**：需要"长连接 / 持续流式"能力时（如串口实时监控、WebSocket 双向通信），PowerShell 一次性执行为主的模式不合适，此时才值得新增专用命令或独立后端服务。**典型例子：想让手机局域网也显示 SPlayer 封面**——手机连不到 PC 的 `127.0.0.1:25885`，必须在后端（axum，`server.rs`）加一个 WS 代理 / REST 透传，把 PC 本地的 SPlayer WS 暴露给局域网。这属于需要改 Rust + 重编安装的场景，要不要做由用户拍板。
