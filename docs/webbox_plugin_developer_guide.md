@@ -133,6 +133,58 @@ WebBox 在主窗口或独立网页窗口载入时，会自动在 WebView 的 HTM
 *   **支持直接传递自定义 SVG**
     插槽中的 `icon` 字段不仅可以传递 `WebBox.getIcon('...')` 得到的内置图标，**更可以直接传入任何合法的 SVG HTML 字符串**（例如 `<svg viewBox="0 0 24 24">...</svg>`）。平台内部的 CSS 已经对自定义 SVG 的大小和弹性折叠做好了自适应支持。
 
+### 6. `WebBox.media` (系统媒体控制)
+
+统一封装**系统级媒体控制（Windows GSMTC）**，可读当前播放的曲名/歌手/专辑/进度/封面，也能发播放/暂停/上下曲/跳转/音量等控制指令。底层直接调系统媒体会话（非某个播放器私有接口），因此 **SPlayer、网易云、QQ 音乐、Spotify、浏览器内网页播放等任何接入系统媒体控制的播放器都能读**，且**不依赖窗口焦点**——切到别的窗口、甚至手机走局域网也一样可控可读取。
+
+> **跨平台说明**：媒体能力目前仅 Windows 可用，非 Windows 环境调用会返回"仅支持 Windows"的错误。手机/局域网访问时由 PC 后端代为执行，行为与 PC 一致。
+
+*   **`info(): Promise<MediaInfo>`**
+    读取当前媒体会话的完整状态。无活动会话时返回 `{ ok: false, title: '', ... }`（**不是报错**），页面据 `ok` 判定"未播放"即可。返回字段：
+
+    | 字段 | 类型 | 说明 |
+    | --- | --- | --- |
+    | `ok` | Boolean | 是否有活动媒体会话 |
+    | `title` | String | 曲名 |
+    | `artist` | String | 歌手/艺术家 |
+    | `album` | String | 专辑名 |
+    | `position` | Number | 当前进度（秒） |
+    | `duration` | Number | 总时长（秒） |
+    | `playing` | Boolean | 是否正在播放 |
+    | `status` | String | 播放状态（如 `Playing` / `Paused` / `Closed`） |
+    | `thumbnail` | String \| null | 专辑封面，base64 图片数据；无封面时为 `null` |
+    | `appName` | String | 提供媒体的应用名 |
+    | `shuffle` | Boolean | 是否随机播放 |
+    | `repeatMode` | Number | 循环模式：0 关 / 1 列表循环 / 2 单曲循环 |
+    | `playbackRate` | Number | 播放速率（1.0=正常） |
+    | `controls` | Object | 当前会话支持的能力：`{ play, pause, next, prev, stop, ff, rewind }` 均为 Boolean |
+
+*   **传输控制**：`play()` `pause()` `stop()` `playPause()` `prev()` `next()` `ff()` `rewind()`
+*   **带参控制**：
+    *   `seek(sec: Number)` —— 跳转到指定秒数
+    *   `setRate(rate: Number)` —— 设置倍速（如 `2.0`）
+    *   `setShuffle(on: Boolean)` —— 随机开关
+    *   `setRepeat(mode: Number)` —— 循环模式（0/1/2）
+*   **音量**：`volumeUp()` `volumeDown()` —— 发系统音量键（GSMTC 不暴露会话音量，故走系统音量）
+*   **通用入口**：`control(action: String, value?: Number)` —— 直接透传动作名与可选数值，等价于上面各方法的集合入口
+
+**最简"正在播放"小组件示例**：
+```javascript
+async function renderNowPlaying() {
+  const info = await WebBox.media.info();
+  if (!info.ok) { el.textContent = "未在播放"; return; }
+  el.innerHTML = `
+    <strong>${info.title}</strong> — ${info.artist}
+    <small>${info.appName}</small>
+  `;
+  if (info.thumbnail) {
+    coverImg.src = `data:image/*;base64,${info.thumbnail}`;
+  }
+}
+// 轮询刷新（建议间隔 ≥2s，避免频繁调用）
+setInterval(renderNowPlaying, 3000);
+```
+
 ---
 
 ## Dashboard Slots (主界面插槽机制)
@@ -533,7 +585,7 @@ npm run tauri build
 > 想绝对稳妥就清缓存重编：`cd src-tauri && cargo clean && npm run tauri build`。
 
 **本项目已开放的内置命令**（都在 `default.toml` 的 allow 列表里）：
-`list_apps` `add_app` `remove_app` `update_app` `start_app` `stop_app` `get_running_apps` `open_in_browser` `pick_folder` `detect_entry` `get_thumbnail` `open_app_window` `export_app` `backup_app` `get_app_storage_sizes` `clear_app_cache` `clear_app_backup` `get_global_config` `update_global_config` `restore_backup` `create_desktop_shortcut` `list_app_backups` `write_shared_data` `read_shared_data` `list_shared_data` `remove_shared_data` `shared_data_exists` `get_shared_data_base_path` `send_notification` `launch_app_by_name` `set_always_on_top` `set_window_size` `set_window_position` `set_window_decorations` `minimize_window` `close_window` `install_plugin_from_zip` `list_plugins` `open_plugins_folder` `get_plugin_script` `control_media` `run_command` `run_powershell`
+`list_apps` `add_app` `remove_app` `update_app` `start_app` `stop_app` `get_running_apps` `open_in_browser` `pick_folder` `detect_entry` `get_thumbnail` `open_app_window` `export_app` `backup_app` `get_app_storage_sizes` `clear_app_cache` `clear_app_backup` `get_global_config` `update_global_config` `restore_backup` `create_desktop_shortcut` `list_app_backups` `write_shared_data` `read_shared_data` `list_shared_data` `remove_shared_data` `shared_data_exists` `get_shared_data_base_path` `send_notification` `launch_app_by_name` `set_always_on_top` `set_window_size` `set_window_position` `set_window_decorations` `minimize_window` `close_window` `install_plugin_from_zip` `list_plugins` `open_plugins_folder` `get_plugin_script` `control_media` `get_media_info` `run_command` `run_powershell`
 
 ---
 
@@ -556,11 +608,8 @@ npm run tauri build
 
 ## 附录 D：底层能力现状与扩展哲学
 
-- **通用出口**：`run_command(program, args)` 与 `run_powershell(script)` 是两个"万能"底层原语。前一个是跑任意程序，后一个跑 PowerShell（已强制 UTF-8 输出，避免中文乱码）。凡是"问—答"式的系统控制（切歌、读媒体信息、调亮度、锁屏、启动程序、串口单次指令……）都可以**只写一段网页 + 一段 PowerShell 字符串**，经 `WebBox.system.powershell` 出口实现，**零 Rust 重编**。
-- **专用封装**：`control_media(action)`（`play_pause`/`prev`/`next`/`volume_up`/`volume_down`）现在走 **WinRT GSMTC**——传输类（`prev`/`next`/`play_pause`）直接调媒体会话的 `TrySkipPreviousAsync`/`TrySkipNextAsync`/`TryTogglePlayPauseAsync`，**不依赖窗口焦点**，比旧版 `WScript.Shell.SendKeys` 可靠得多；音量类走 `keybd_event` 发系统音量键（GSMTC 不暴露会话音量）。它在 `WebBox.media` 里被包成 `playPause/prev/next/volumeUp/volumeDown/control(action)`。**切歌/播放暂停按钮一律走这条 GSMTC 路径（手机局域网也走 `/api/invoke`→`control_media`，已验证可用）。**
-- **显示数据（曲名/歌手/封面/进度）的架构选择**：音乐遥控页**统一走 Windows 原生媒体接口 GSMTC**（`WebBox.system.powershell` 在 PC 上跑一段 PowerShell，读当前媒体会话并回传 JSON）。理由：GSMTC 是系统级聚合，任何接入系统媒体控制的播放器（SPlayer / 网易云 / QQ 音乐 / Spotify / 浏览器网页播放……）都能读，**通用性远强于某个播放器自带的私有接口**（如 SPlayer 的 WebSocket 只认它自己、还得开开关）。
-  - 脚本读 `GlobalSystemMediaTransportControlsSessionManager` 当前会话：曲名/歌手（`TryGetMediaPropertiesAsync`）、进度/时长（`GetTimelineProperties`，单位秒）、播放态（`GetPlaybackInfo`）、**封面**（`TryGetThumbnailAsync` → `OpenReadAsync` → `DataReader.LoadAsync` → `ReadBytes` → base64）。
-  - **封面读取的坑（已修）**：`DataReader.LoadAsync()` 返回的是 `IAsyncOperationWithProgress<uint32,uint32>`，通用 `Await` 助手只认 `IAsyncOperation`1` 会匹配失败 → 异常被 `catch` 吞成空封面。修法：另写一个认 `IAsyncOperationWithProgress`2` 的 `AwaitWP` 助手。该脚本已在 PC 上成功读出封面 base64 并直显。
-  - **手机同样能拿到（含封面），且无需改 Rust**：手机走局域网时，`WebBox.system.powershell` 实际在 **PC** 上执行 PowerShell，所以手机收到的是 PC 端 GSMTC 的完整 JSON（含封面 base64）。本质就是「手机 → LAN HTTP → PC 后端 → PowerShell(PC) → GSMTC → JSON → 手机」的二次转换。早期误以为 GSMTC 封面在手机上读不到，是混淆了 WS 私有接口的局限；GSMTC 走的是上面这条 PC 代跑管道，PC 上读得到、手机就收得到。
-- **⚠️ 异步命令防卡死铁律**：`run_command` / `run_powershell` / `control_media` 内部启动子进程（`powershell.exe` 等）必须放进 `tokio::task::spawn_blocking`，**绝不能直接在 `async fn` 里调阻塞式 `Command::output()`**。直接阻塞会卡死 Tauri 的 async 运行时工作线程，快速连点媒体控制时会饿死运行时、导致**整个软件假死**（已踩过）。前端页面也应对轮询与控制调用加"在途锁"（in-flight guard）防止并发堆积。
-- **真正需要改 Rust 的场景**：需要"长连接 / 持续流式"能力时（如串口实时监控、WebSocket 双向通信），PowerShell 一次性执行为主的模式不合适，此时才值得新增专用命令或独立后端服务。GSMTC 显示 + 控制已经能纯靠 `WebBox.system.powershell` 二次转换覆盖 PC 与手机，**不在此列**。只有当你要实时透传某个"只暴露 PC 本机 localhost、且不愿走系统接口"的私有服务给手机时，才需要在后端（axum，`server.rs`）加代理——目前音乐遥控不需要。
+- **通用出口**：`run_command(program, args)` 与 `run_powershell(script)` 是两个"万能"底层原语。前一个是跑任意程序，后一个跑 PowerShell（已强制 UTF-8 输出，避免中文乱码）。凡是"问—答"式的系统控制（调亮度、锁屏、启动程序、串口单次指令、读写注册表……）都可以**只写一段网页 + 一段 PowerShell 字符串**，经 `WebBox.system.powershell` 出口实现，**零 Rust 重编**。
+- **专用封装（媒体）**：`WebBox.media` 统一封装**媒体读取与控制**，底层直接调 Rust `windows` crate 的**系统媒体控制（GSMTC）**，**零 PowerShell**。`info()` 读当前媒体会话（曲名/歌手/专辑/进度/状态/封面 base64/控制能力），`control(action, value)`（及 `play/pause/prev/next/seek/setRate/setShuffle/setRepeat/volumeUp/volumeDown` 等便捷方法）发控制指令。传输类（`prev`/`next`/`play_pause`）直接调媒体会话的 `TrySkip*Async`，**不依赖窗口焦点**，比旧版 `WScript.Shell.SendKeys` 可靠得多；音量类走 `keybd_event` 发系统音量键（GSMTC 不暴露会话音量）。**PC 与手机走同一套 `WebBox.media` API**：手机经局域网 `POST /api/invoke` → 后端 `get_media_info`/`control_media` 代为执行，行为完全一致。
+- **为什么用 GSMTC（而非某播放器私有接口）**：GSMTC 是**系统级聚合**，任何接入系统媒体控制的播放器（SPlayer / 网易云 / QQ 音乐 / Spotify / 浏览器内网页播放……）都能被同一套接口读取与控制，**通用性远强于某个播放器自带的私有接口**（如 SPlayer 的 WebSocket 只认它自己、还得手动开开关）。因此音乐遥控页统一走 GSMTC，一个页面适配所有播放器。
+- **⚠️ 异步命令防卡死铁律**：`run_command` / `run_powershell` 内部启动子进程（`powershell.exe` 等）必须放进 `tokio::task::spawn_blocking`，**绝不能直接在 `async fn` 里调阻塞式 `Command::output()``**；`get_media_info` / `control_media` 内部对 GSMTC 的阻塞式 WinRT 调用同样包在 `spawn_blocking` 里。直接阻塞会卡死 Tauri 的 async 运行时工作线程，快速连点媒体控制时会饿死运行时、导致**整个软件假死**（已踩过）。前端页面也应对轮询与控制调用加"在途锁"（in-flight guard）防止并发堆积。
+- **真正需要改 Rust 的场景**：需要"长连接 / 持续流式"能力时（如串口实时监控、WebSocket 双向通信），PowerShell 一次性执行为主的模式不合适，此时才值得新增专用命令或独立后端服务。媒体读取 + 控制已用专用 Rust 命令（`get_media_info` / `control_media`）覆盖 PC 与手机，**不在此列**。只有当你要实时透传某个"只暴露 PC 本机 localhost、且不愿走系统接口"的私有服务给手机时，才需要在后端（axum，`server.rs`）加代理。

@@ -102,6 +102,113 @@ interface WebBoxWindow {
   close(): Promise<void>;
 }
 
+interface WebBoxMediaControls {
+  /** 是否支持“播放” */
+  play: boolean;
+  /** 是否支持“暂停” */
+  pause: boolean;
+  /** 是否支持“下一曲” */
+  next: boolean;
+  /** 是否支持“上一曲” */
+  prev: boolean;
+  /** 是否支持“停止” */
+  stop: boolean;
+  /** 是否支持“快进” */
+  ff: boolean;
+  /** 是否支持“快退” */
+  rewind: boolean;
+}
+
+interface WebBoxMediaInfo {
+  /** 是否有活动媒体会话。false 表示当前没有播放器在播放（如未播放音乐） */
+  ok: boolean;
+  /** 曲名 */
+  title: string;
+  /** 歌手/艺术家 */
+  artist: string;
+  /** 专辑名 */
+  album: string;
+  /** 当前播放进度（秒） */
+  position: number;
+  /** 总时长（秒） */
+  duration: number;
+  /** 是否正在播放 */
+  playing: boolean;
+  /** 播放状态字符串（如 Playing / Paused / Closed） */
+  status: string;
+  /** 专辑封面，base64 编码的图片数据；无封面时为 null */
+  thumbnail: string | null;
+  /** 正在提供媒体的应用名（如 Spotify、网易云音乐等） */
+  appName: string;
+  /** 是否开启随机播放 */
+  shuffle: boolean;
+  /** 循环模式：0=关闭，1=列表循环，2=单曲循环 */
+  repeatMode: number;
+  /** 当前播放速率（1.0 为正常速度） */
+  playbackRate: number;
+  /** 当前媒体会话支持的控制能力 */
+  controls: WebBoxMediaControls;
+}
+
+interface WebBoxMedia {
+  /**
+   * 读取系统当前媒体会话信息（曲名/歌手/专辑/进度/状态/封面/控制能力等）。
+   * 底层统一走 Windows 系统媒体控制（GSMTC），对任意接入系统媒体控制的播放器均有效。
+   * @returns WebBoxMediaInfo；无活动会话时返回 { ok: false, ... }
+   */
+  info(): Promise<WebBoxMediaInfo>;
+
+  /** 播放 */
+  play(): Promise<void>;
+  /** 暂停 */
+  pause(): Promise<void>;
+  /** 停止 */
+  stop(): Promise<void>;
+  /** 播放/暂停切换 */
+  playPause(): Promise<void>;
+  /** 上一曲 */
+  prev(): Promise<void>;
+  /** 下一曲 */
+  next(): Promise<void>;
+  /** 快进 */
+  ff(): Promise<void>;
+  /** 快退 */
+  rewind(): Promise<void>;
+
+  /**
+   * 跳转到指定播放位置。
+   * @param sec 目标位置（秒）
+   */
+  seek(sec: number): Promise<void>;
+  /**
+   * 设置播放速率。
+   * @param rate 速率倍数（如 1.0=正常，2.0=两倍速）
+   */
+  setRate(rate: number): Promise<void>;
+  /**
+   * 设置随机播放开关。
+   * @param on true 开启随机，false 关闭
+   */
+  setShuffle(on: boolean): Promise<void>;
+  /**
+   * 设置循环模式。
+   * @param mode 0=关闭，1=列表循环，2=单曲循环
+   */
+  setRepeat(mode: number): Promise<void>;
+
+  /** 系统音量 +1（发送系统音量键，非媒体会话音量） */
+  volumeUp(): Promise<void>;
+  /** 系统音量 -1（发送系统音量键，非媒体会话音量） */
+  volumeDown(): Promise<void>;
+
+  /**
+   * 通用控制入口，直接透传 action 与可选 value。
+   * @param action 控制动作名，如 'play' | 'pause' | 'next' | 'seek' | 'rate' | 'shuffle' | 'repeat' | 'volume_up' | 'volume_down' 等
+   * @param value 部分动作需要的数值参数（seek 为秒，rate 为倍率，shuffle 为 0/1，repeat 为 0/1/2）
+   */
+  control(action: string, value?: number): Promise<void>;
+}
+
 interface WebBoxBus {
   /**
    * 注册监听特定的跨窗口/系统事件（如 "shared-data-updated" 或 "thumbnail-updated"）。
@@ -210,6 +317,8 @@ interface WebBoxAPI {
   app: WebBoxApp;
   /** 窗口物理形态控制 */
   window: WebBoxWindow;
+  /** 系统媒体控制（读取媒体信息 / 播放控制 / 音量） */
+  media: WebBoxMedia;
   /** 主界面插槽注册中心 */
   dashboard: WebBoxDashboard;
 }
