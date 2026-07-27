@@ -117,3 +117,16 @@
   1. 呼吸环改成 `::after` 伪元素，只动画 `transform` + `opacity`（合成器直通，零重绘）。**铁律：永远不要对 box-shadow / width / filter 等 paint/layout 属性做 infinite 动画**。
   2. `styles.css` 提供 `body.webbox-anims-paused * { animation-play-state: paused !important }`；前端 `visibilitychange` 切换 + Rust 在主窗口 hide/show 四处（关闭钮、托盘菜单、托盘单击、single-instance 唤起）`win.eval()` 同步 class，双保险（WebView2 的 `document.hidden` 未必随 `hide()` 翻转，不能只信前端）。
 - **排查技巧**：任务管理器把 GPU 占用归到 `msedgewebview2.exe`；若页面全关仍烧 GPU，先怀疑"隐藏但未销毁"的 WebView（本项目主窗口常驻托盘）里的 infinite 动画 / rAF 循环。
+
+---
+
+## 8. 全站样式集体失效：CSS 变量用了却从没定义（连带 GPU 误判）
+
+- **现象**：用户反馈"界面怪怪的但说不上来"，且一直没注意到运行卡片上有状态灯；打开任务管理器才发现核显长期 50%。排查后发现不止 GPU——**大量样式根本没显示出来**。
+- **根因（与第 7 节相互独立）**：`styles.css` 里被使用却**从未定义**的 CSS 变量共 6 个：`--shadow-sm/md/lg`（被引用 16 次）、`--status-running/running-bg/stopped/error`（状态点/成功文字/局域网标签）、`--status-error-bg`、`--accent-subtle`、`--bg-main`。
+  - `box-shadow: var(--shadow-sm)` 在变量缺失时回退成初始值 `none` → **全站卡片/弹窗/悬浮态阴影全不显示**（不是"看不见"，是直接没有）。
+  - 状态类变量缺失 → `background` 回退 `transparent` → 状态点、成功提示、局域网链接标签**透明不可见**。
+  - 这层"看不见的样式"也解释了为何 GPU bug 长期没被发现：状态点动画在跑，但点本身是透明的，肉眼几乎觉察不到。
+- **修法**：在 `:root` 补齐全部令牌（状态色用 emerald `#10b981`，阴影用 iOS 风低透明度多层柔和阴影 `0 1px 2px / 0 2px 6px / 0 10px 30px`，`--accent-subtle`/`--bg-main` 用浅填充）。修完用脚本 `outputs/scan_css_vars.cjs` 复扫，0 缺失。
+- **铁律**：新增 `var(--x)` 引用时，必须同步在 `:root` 定义；可用 `outputs/scan_css_vars.cjs`（Node 脚本，收集所有 `var(--x)` 引用 vs `--x:` 定义，输出引用但未定义者）做 CI 之前的静态自检。
+- **排查技巧**：`box-shadow`/`background`/`color` 用未定义变量时静默回退初始值（不是报错），所以"样式没生效"往往不抛错、只在视觉上缺一块——这类问题靠肉眼/截图比对才能发现，静态扫变量最快。
