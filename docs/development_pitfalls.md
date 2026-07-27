@@ -104,3 +104,16 @@
 - 改了 `server.rs` / `lan_bridge.js` 后，**必须完全退出软件重编**，仅热重载前端不生效（桥是编译进后端二进制的）。
 - Service Worker 缓存会架空 HTML 注入（旧页被缓存），必要时清 CacheStorage。
 - 确认桥已加载：浏览器控制台应有 `[WebBox LAN]` 相关日志；没有则说明 `inject_bridge` 中间件未覆盖该响应——检查 axum `.layer()` 与 `.fallback_service()` 顺序（`.layer()` 只作用于它**之前**注册的路由 / fallback）。
+
+---
+
+## 7. 核显被空烧 50%：无限 CSS 动画 + WebView2 隐藏窗口不停帧（真实事故）
+
+- **现象**：只要有应用在运行（哪怕只剩后台服务器、所有页面都关了），核显 GPU 占用恒定 ~50%。
+- **根因（两层叠加）**：
+  1. 主面板 `.status-dot.running` 的 `pulse-ring` 动画对 **`box-shadow`（paint 属性）** 做无限 keyframes → 每帧强制重绘；主窗口又是 `transparent(true)` + Mica + 侧栏 `backdrop-filter: blur(20px)`，每帧重绘都拖着昂贵的模糊合成。
+  2. 主窗口"关闭"只是 `hide()` 到托盘，而 **WebView2 不会因窗口隐藏自动挂起渲染**（微软文档要求宿主显式 `CoreWebView2Controller.IsVisible=false`），隐藏后照样 60fps 空烧。
+- **修法**：
+  1. 呼吸环改成 `::after` 伪元素，只动画 `transform` + `opacity`（合成器直通，零重绘）。**铁律：永远不要对 box-shadow / width / filter 等 paint/layout 属性做 infinite 动画**。
+  2. `styles.css` 提供 `body.webbox-anims-paused * { animation-play-state: paused !important }`；前端 `visibilitychange` 切换 + Rust 在主窗口 hide/show 四处（关闭钮、托盘菜单、托盘单击、single-instance 唤起）`win.eval()` 同步 class，双保险（WebView2 的 `document.hidden` 未必随 `hide()` 翻转，不能只信前端）。
+- **排查技巧**：任务管理器把 GPU 占用归到 `msedgewebview2.exe`；若页面全关仍烧 GPU，先怀疑"隐藏但未销毁"的 WebView（本项目主窗口常驻托盘）里的 infinite 动画 / rAF 循环。
