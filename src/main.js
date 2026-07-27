@@ -3,6 +3,16 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { api } from './ipc.js';
 import { renderAppList, addAppFromPath, getActiveGroup, setFilterGroup, loadThumbnail, clearThumbnailCache, getCachedApps, getCachedRunning, escapeHtml } from './apps.js';
 
+// ── GPU 护栏：页面不可见时暂停一切 CSS 动画 ──
+// WebView2 在窗口隐藏（如最小化到托盘）时不会自动挂起渲染管线，
+// 无限循环动画会让核显持续全速合成。这里配合 styles.css 的
+// body.webbox-anims-paused 规则，把不可见期间的动画整体停帧。
+// Rust 侧在 hide()/show() 时也会通过 eval 同步该 class（双保险，
+// 因为 WebView2 的 document.hidden 未必随窗口 hide() 翻转）。
+document.addEventListener('visibilitychange', () => {
+  document.body.classList.toggle('webbox-anims-paused', document.hidden);
+});
+
 /**
  * 纯正组件化 CustomSelect 下拉选择控件（彻底淘汰原生 select 标签与后期 DOM 节点隐蔽找补逻辑）
  * @param {Array<{label: string, value: string}>} options

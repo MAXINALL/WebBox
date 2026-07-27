@@ -585,6 +585,7 @@ body {
 
 /* ===== 运行状态指示灯 ===== */
 .status-dot {
+  position: relative;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -596,13 +597,35 @@ body {
 .status-dot.running {
   background: var(--status-running);
   box-shadow: 0 0 0 3px var(--status-running-bg);
+}
+
+/* 呼吸环：独立伪元素，仅动画 transform/opacity（合成器直通，零重绘）。
+   严禁改回对 box-shadow 做 keyframes——那是 paint 属性，每帧强制全窗口重绘，
+   叠加透明窗口 + Mica + backdrop-filter 模糊后曾把核显烧到 50% 占用。 */
+.status-dot.running::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid var(--status-running);
+  opacity: 0;
+  pointer-events: none;
   animation: pulse-ring 2s var(--ease-out) infinite;
 }
 
 @keyframes pulse-ring {
-  0%   { box-shadow: 0 0 0 3px var(--status-running-bg); }
-  50%  { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.04); }
-  100% { box-shadow: 0 0 0 3px var(--status-running-bg); }
+  0%   { transform: scale(0.55); opacity: 0.4; }
+  70%  { transform: scale(1.45); opacity: 0; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+
+/* 窗口隐藏到托盘 / 页面不可见时暂停所有动画：
+   WebView2 不会因窗口隐藏自动挂起渲染，必须由我们主动停帧。
+   该 class 由 visibilitychange 监听与 Rust 侧 hide/show 钩子共同维护。 */
+body.webbox-anims-paused *,
+body.webbox-anims-paused *::before,
+body.webbox-anims-paused *::after {
+  animation-play-state: paused !important;
 }
 
 /* ===== 拖拽覆盖层 ===== */
@@ -2491,8 +2514,9 @@ input::-webkit-calendar-picker-indicator {
   cursor: not-allowed !important;
 }
 
-/* 运行状态指示灯呼吸微缩 */
+/* 运行状态指示灯呼吸微缩（呼吸环由上方 ::after 伪元素提供，勿在此重新引入 box-shadow 动画） */
 .status-dot {
+  position: relative;
   width: 6px !important;
   height: 6px !important;
   border-radius: 50%;
@@ -2504,7 +2528,6 @@ input::-webkit-calendar-picker-indicator {
 .status-dot.running {
   background: var(--status-running);
   box-shadow: 0 0 0 2px var(--status-running-bg);
-  animation: pulse-ring 2s var(--ease-out) infinite;
 }
 
 /* ===== 模态框统一化圆角矩形与极简药丸重塑 ===== */

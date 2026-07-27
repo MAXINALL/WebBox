@@ -6,6 +6,22 @@ mod server;
 mod thumbnail;
 mod commands;
 
+/// GPU 护栏：主窗口隐藏/显示时，同步暂停/恢复页面内所有 CSS 动画。
+/// 背景：WebView2 不会因窗口 hide() 自动挂起渲染（需宿主显式设 IsVisible=false），
+/// 隐藏到托盘后无限循环动画仍会以 60fps 驱动全窗口重绘 + Mica/模糊合成，
+/// 曾导致核显被空烧到 50% 占用。这里用 eval 切换 body class（配合 styles.css
+/// 的 webbox-anims-paused 规则）主动停帧；页面侧另有 visibilitychange 双保险。
+fn set_main_anims_paused(app: &tauri::AppHandle, paused: bool) {
+    if let Some(win) = app.get_webview_window("main") {
+        let js = if paused {
+            "document.body && document.body.classList.add('webbox-anims-paused');"
+        } else {
+            "document.body && document.body.classList.remove('webbox-anims-paused');"
+        };
+        let _ = win.eval(js);
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut builder = tauri::Builder::default();
@@ -48,6 +64,7 @@ pub fn run() {
                 if let Some(main_win) = app.get_webview_window("main") {
                     let _ = main_win.show();
                     let _ = main_win.set_focus();
+                    set_main_anims_paused(app, false);
                 }
             }
         }))
@@ -115,6 +132,7 @@ pub fn run() {
                 tauri::WindowEvent::CloseRequested { api, .. } => {
                     if window.label() == "main" {
                         window.hide().ok();
+                        set_main_anims_paused(window.app_handle(), true);
                         api.prevent_close();
                     }
                 }
@@ -229,6 +247,7 @@ pub fn run() {
                                 if let Some(main_win) = app.get_webview_window("main") {
                                     main_win.show().ok();
                                     main_win.set_focus().ok();
+                                    set_main_anims_paused(app, false);
                                 }
                             }
                             _ => {}
@@ -244,9 +263,11 @@ pub fn run() {
                             if let Some(main_win) = app.get_webview_window("main") {
                                 if main_win.is_visible().unwrap_or(false) {
                                     main_win.hide().ok();
+                                    set_main_anims_paused(app, true);
                                 } else {
                                     main_win.show().ok();
                                     main_win.set_focus().ok();
+                                    set_main_anims_paused(app, false);
                                 }
                             }
                         }
