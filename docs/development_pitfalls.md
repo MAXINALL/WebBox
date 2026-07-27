@@ -1,0 +1,72 @@
+# WebBox 开发避坑文档
+
+> 本文记录本项目开发过程中**真实踩过的坑、根因与修法**——属于"战争故事"，不进《开发指南》（开发指南只保留对外 API 与中性架构说明）。
+> 新增命令的 ACL 权限三件套（lib.rs `generate_handler!` + `permissions/default.toml` + `server.rs`）属于常规必做动作，见开发指南附录 B，本文不重复。
+
+---
+
+## 1. 媒体封面读不出（根因 + 修法）
+
+- **现象**：曲名 / 歌手 / 进度都能读，唯独专辑封面（Thumbnail）读不到；换两个不同播放器报同一错。
+- **根因**：最初媒体信息走 `WebBox.system.powershell` 在 PC 上跑 PowerShell 5.1 的 WinRT 投影。它对 `IRandomAccessStreamReference` 这种**"接口类型属性"**返回 `null`（字符串属性、方法调用都正常，只有流引用过不来）。这不是 Windows 版本问题（该 API 自 Win10 1809 就有）、不是播放器问题、也不是方法名拼错。
+- **修法**：媒体底层统一换成 Rust `windows` crate 直接调 GSMTC（见 `system_utils.rs` 的 `media_impl::thumbnail_base64`）：`props.Thumbnail()` → `OpenReadAsync().get()` → `GetInputStreamAt(0)` → `DataReader` 读字节 → base64。
+
+---
+
+## 2. windows crate 特性名（Cargo.toml 写法）—— 曾直接导致 `tauri build` 失败
+
+- **坑**：windows 0.58 的**特性名用下划线、不带 `Windows.` 前缀**，与代码里的命名空间（`windows::Media::Control`）写法不同。写错会在**依赖解析阶段**直接失败，报错形如：
+  ```
+  error: failed to select a version for `windows`.
+  package `local-web-manager` depends on `windows` with feature `Windows.Foundation`
+  but `windows` does not have that feature.
+  ```
+- **正确写法**（`src-tauri/Cargo.toml`）：
+  ```toml
+  windows = { version = "0.58", features = [
+      "Media_Control",
+      "Storage_Streams",
+      "Foundation",
+      "Win32_UI_Input_KeyboardAndMouse",
+  ] }
+  ```
+- **对照表**：
+  | 代码命名空间 | Cargo 特性名 |
+  | --- | --- |
+  | `windows::Media::Control` | `Media_Control` |
+  | `windows::Storage::Streams` | `Storage_Streams` |
+  | `windows::Foundation` | `Foundation` |
+  | `windows::Win32::UI::Input::KeyboardAndMouse` | `Win32_UI_Input_KeyboardAndMouse` |
+
+---
+
+## 3. windows-rs 阻塞式 WinRT 调用写法（0.58 验证）
+
+- `IAsyncOperation<T>` 阻塞取结果用 `.get()`，返回 `Result<T>`。
+- `IAsyncOperationWithProgress<T, P>`（如 `DataReader::LoadAsync`）阻塞用 `.join()`，同样返回 `Result<T>`。两者都返回 `Result`，可直接 `.ok()?` / `.unwrap()`。
+- `DataReader::ReadBytes(&mut [u8])` 是**同步**的（C# 投影为 `void`），**不要**写 `.ok()?`，用 `let _ = reader.ReadBytes(&mut bytes);` 即可。
+- `HSTRING` 转 Rust `String` 用 `.to_string()`（HSTRING 实现了 `Display`）。
+- `use windows::core::*;` 会把 `Result` 重定义为 **1 参别名**（固定 `Error`）。本模块若要用 2 参 `Result<T, String>`，需 `use std::result::Result;` 显式遮蔽，否则 `Result<MediaInfo, String>` 会被当成 1 参别名而编译失败。
+
+---
+
+## 4. 异步命令防卡死（真实事故）
+
+- **事故**：`run_command` / `run_powershell` / `control_media` 最初在 `async fn` 里直接调阻塞式 `std::process::Command::output()`（启 `powershell.exe` 约 300–800ms，GSMTC 脚本更慢）。快速连点媒体控制时，多个阻塞任务饿死 Tauri 的 async 运行时工作线程，所有经 IPC 的命令 `await` 永远不返回 → **整个软件假死**。
+- **修法**：凡在异步命令里启子进程或调阻塞式 WinRT，一律 `tokio::task::spawn_blocking` 包裹；前端页面加"在途锁"（in-flight guard）防轮询 / 控制并发堆积。
+
+---
+
+## 5. 媒体为何走系统 GSMTC 而非各播放器私有接口（选型取舍）
+
+- **选型**：GSMTC 是系统级聚合，任何接入系统媒体控制的播放器（SPlayer / 网易云 / QQ 音乐 / Spotify / 浏览器网页播放）都能被同一套接口读取与控制。
+- **反例**：SPlayer 自带 WebSocket（`ws://127.0.0.1:25885`）是私有协议，只认它自己、还得手动开开关，通用性差。
+- **手机侧**：GSMTC 走"PC 后端代跑"管道——手机经局域网 `POST /api/invoke` → 后端 `get_media_info` / `control_media` 代为执行，拿到的是 PC 端 GSMTC 的完整数据（含封面 base64），无需对接每个播放器。
+
+---
+
+## 6. 局域网桥联调排查
+
+- 改了 `server.rs` / `lan_bridge.js` 后，**必须完全退出软件重编**，仅热重载前端不生效（桥是编译进后端二进制的）。
+- Service Worker 缓存会架空 HTML 注入（旧页被缓存），必要时清 CacheStorage。
+- 确认桥已加载：浏览器控制台应有 `[WebBox LAN]` 相关日志；没有则说明 `inject_bridge` 中间件未覆盖该响应——检查 axum `.layer()` 与 `.fallback_service()` 顺序（`.layer()` 只作用于它**之前**注册的路由 / fallback）。
