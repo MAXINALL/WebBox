@@ -53,12 +53,11 @@
   reader.LoadAsync(size as u32).ok()?.get().ok()?;   // ✓ DataReaderLoadOperation 用 .get()
   ```
 - **外层函数若是 `Option`-返回（如 `thumbnail_base64`），不能对 `Result` 用 `?`**（报错 `the ? operator can only be used on Options`），要改成 `.ok()?`**：`reference.OpenReadAsync().ok()?.get().ok()?;`。
+- **外层函数错误类型是 `String`（如 `Result<T, String>`）时，windows API 的 `Result<_, windows::core::Error>` 也不能裸 `?`**（E0277：`String` 没实现 `From<windows Error>`）。要么 `.map_err(|e| e.to_string())?`，要么可选值场景直接走 `.ok()` 链缺省。
 - `DataReader::ReadBytes(&mut [u8])` 是**同步**的（C# 投影为 `void`），**不要**写 `.ok()?`，用 `let _ = reader.ReadBytes(&mut bytes);` 即可。
-- **`IReference<T>` 内部值用 `.Value()` 取（返回 `Result<T, Error>`，不是 `Option`）**。注意属性来源分两种：
-  - 多数返回 `Result<IReference<T>, Error>`（如 `PlaybackRate()`、`AutoRepeatMode()`）：先 `?`/`.ok()` 解外层 Result，再 `.Value()`。
-  - 少数**直接**返回 `IReference<T>`（如 `IsShuffleActive()`，无外层 Result）：直接 `.Value()`，不能写 `.unwrap_or(false)`（那是在 `IReference` 上调 `unwrap_or`，类型对不上，报 `expected IReference<bool>, found bool`）。
+- **`IReference<T>` 属性在 windows-rs 里统一返回 `Result<IReference<T>, Error>`**（`PlaybackRate()`、`AutoRepeatMode()`、`IsShuffleActive()` 全都是）——别被 C#/UWP 文档的裸 `IReference` 投影误导，Rust 绑定一律多包一层 `Result`。内部值再用 `.Value()` 取（返回 `Result<T, Error>`，不是 `Option`）。推荐"可选值缺省"写法统一走 `.ok().and_then(...)` 链：
   ```rust
-  let shuffle = pb.IsShuffleActive().Value().unwrap_or(false);   // ✓ 直接 .Value()
+  let shuffle = pb.IsShuffleActive().ok().and_then(|r| r.Value().ok()).unwrap_or(false);
   let rate = pb.PlaybackRate().ok().and_then(|r| r.Value().ok()).unwrap_or(1.0);
   let repeat = match pb.AutoRepeatMode() {
       Ok(m) => match m.Value() {
