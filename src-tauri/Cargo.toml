@@ -43,4 +43,11 @@ socket2 = "0.6"
 [target."cfg(target_os = \"windows\")".dependencies]
 win-screenshot = "4.0"
 window-vibrancy = "0.5.2"
+# ── Windows 原生媒体控制（GSMTC）：直接调 WinRT，规避 PowerShell 对 IRandomAccessStreamReference 投影不全的坑 ──
+windows = { version = "0.58", features = [
+    "Windows.Media.Control",
+    "Windows.Storage.Streams",
+    "Windows.Foundation",
+    "Windows.Win32.UI.Input.KeyboardAndMouse",
+] }
 

@@ -98,13 +98,26 @@
       send: async (title, body) => invoke('send_notification', { title, body })
     },
     media: {
-      // 系统媒体控制：播放/暂停、上一曲、下一曲、音量
+      // 信息：直接读 GSMTC（标题/歌手/专辑/进度/状态/封面 base64/控制能力等）
+      info: async () => invoke('get_media_info'),
+      // 传输控制
+      play: async () => invoke('control_media', { action: 'play' }),
+      pause: async () => invoke('control_media', { action: 'pause' }),
+      stop: async () => invoke('control_media', { action: 'stop' }),
       playPause: async () => invoke('control_media', { action: 'play_pause' }),
       prev: async () => invoke('control_media', { action: 'prev' }),
       next: async () => invoke('control_media', { action: 'next' }),
+      ff: async () => invoke('control_media', { action: 'ff' }),
+      rewind: async () => invoke('control_media', { action: 'rewind' }),
+      // 带参控制
+      seek: async (sec) => invoke('control_media', { action: 'seek', value: sec }),
+      setRate: async (r) => invoke('control_media', { action: 'rate', value: r }),
+      setShuffle: async (on) => invoke('control_media', { action: 'shuffle', value: on ? 1 : 0 }),
+      setRepeat: async (mode) => invoke('control_media', { action: 'repeat', value: mode }),
+      // 音量（系统音量键）
       volumeUp: async () => invoke('control_media', { action: 'volume_up' }),
       volumeDown: async () => invoke('control_media', { action: 'volume_down' }),
-      control: async (action) => invoke('control_media', { action })
+      control: async (action, value) => invoke('control_media', { action, value })
     },
     system: {
       // 通用命令原语：运行任意程序 / 执行 PowerShell 脚本（返回文本输出）

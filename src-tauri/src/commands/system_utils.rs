@@ -156,12 +156,26 @@ pub fn get_initialization_script() -> String {
       send: async (title, body) => invoke('send_notification', { title, body })
     },
     media: {
+      // 信息：直接读 GSMTC（标题/歌手/专辑/进度/状态/封面 base64/控制能力等）
+      info: async () => invoke('get_media_info'),
+      // 传输控制
+      play: async () => invoke('control_media', { action: 'play' }),
+      pause: async () => invoke('control_media', { action: 'pause' }),
+      stop: async () => invoke('control_media', { action: 'stop' }),
       playPause: async () => invoke('control_media', { action: 'play_pause' }),
       prev: async () => invoke('control_media', { action: 'prev' }),
       next: async () => invoke('control_media', { action: 'next' }),
+      ff: async () => invoke('control_media', { action: 'ff' }),
+      rewind: async () => invoke('control_media', { action: 'rewind' }),
+      // 带参控制
+      seek: async (sec) => invoke('control_media', { action: 'seek', value: sec }),
+      setRate: async (r) => invoke('control_media', { action: 'rate', value: r }),
+      setShuffle: async (on) => invoke('control_media', { action: 'shuffle', value: on ? 1 : 0 }),
+      setRepeat: async (mode) => invoke('control_media', { action: 'repeat', value: mode }),
+      // 音量（系统音量键）
       volumeUp: async () => invoke('control_media', { action: 'volume_up' }),
       volumeDown: async () => invoke('control_media', { action: 'volume_down' }),
-      control: async (action) => invoke('control_media', { action })
+      control: async (action, value) => invoke('control_media', { action, value })
     },
     system: {
       run: async (program, args) => invoke('run_command', { program, args: args || [] }),
@@ -290,61 +304,260 @@ async fn run_powershell_blocking(script: String) -> Result<String, String> {
     }
 }
 
-/// 构建媒体控制 PowerShell 脚本。
-/// 传输类（上/下一曲、播放暂停）走 WinRT GSMTC，不依赖窗口焦点，可靠。
-/// 音量类走 keybd_event 发系统音量键（GSMTC 不暴露会话音量）。
-fn build_media_script(action: &str) -> Result<String, String> {
-    match action {
-        "volume_up" | "volume_down" => {
-            let vk = if action == "volume_up" { "175" } else { "174" };
-            let csharp = r#"Add-Type @'
-using System.Runtime.InteropServices;
-public class MediaKey { [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, uint dwExtraInfo); }
-'@
-"#;
-            let mut s = String::from(csharp);
-            s.push_str("[MediaKey]::keybd_event(");
-            s.push_str(vk);
-            s.push_str(", 0, 0, 0); [MediaKey]::keybd_event(");
-            s.push_str(vk);
-            s.push_str(", 0, 2, 0)\nWrite-Output '{\"ok\":true}'\n");
-            Ok(s)
+// ============ 媒体能力（统一走 Windows GSMTC，经 windows crate 直接调用）============
+// 设计原则：媒体域全部由 Rust + windows crate 直接读/控 GSMTC，不再经 PowerShell。
+// 这样插件只需调用 WebBox.media.*，封面读取也因 windows crate 对 IRandomAccessStreamReference
+// 的完整投影而可用（PowerShell 5.1 的 WinRT 投影对接口类型属性返回 null，故封面必须走这里）。
+// 下列实现仅在 Windows 编译；非 Windows 提供报错桩，保证跨平台可编。
+
+#[cfg(target_os = "windows")]
+mod media_impl {
+    use windows::{
+        core::*,
+        Media::Control::*,
+        Storage::Streams::*,
+        Foundation::*,
+        Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYBD_EVENT_FLAGS},
+    };
+    // `use windows::core::*;` 把 `Result` 重定义为 1 参别名（Error 固定），
+    // 而本模块函数需要 2 参 `Result<T, String>`，故显式引入 std 版本以遮蔽之。
+    use std::result::Result;
+
+    const VK_VOLUME_UP: u8 = 0xAF;
+    const VK_VOLUME_DOWN: u8 = 0xAE;
+
+    fn current_session() -> windows::core::Result<GlobalSystemMediaTransportControlsSession> {
+        let mgr = GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get()?;
+        mgr.GetCurrentSession()
+    }
+
+    fn thumbnail_base64(
+        props: &GlobalSystemMediaTransportControlsSessionMediaProperties,
+    ) -> Option<String> {
+        let reference = props.Thumbnail().ok()?;
+        let stream = reference.OpenReadAsync().get().ok()?;
+        let size = stream.Size().ok()?;
+        if size == 0 {
+            return None;
         }
-        "play_pause" | "prev" | "next" => {
-            let op = match action {
-                "play_pause" => "$s.TryTogglePlayPauseAsync()",
-                "prev" => "$s.TrySkipPreviousAsync()",
-                "next" => "$s.TrySkipNextAsync()",
-                _ => unreachable!(),
-            };
-            let header = r#"$ErrorActionPreference = 'SilentlyContinue'
-Add-Type -AssemblyName System.Runtime.WindowsRuntime | Out-Null
-$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
-function Await($op, $t) {
-  $m = $asTaskGeneric.MakeGenericMethod($t)
-  $task = $m.Invoke($null, @($op))
-  $task.Wait(-1) | Out-Null
-  $task.Result
-}
-[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime] | Out-Null
-$mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
-$s = $mgr.GetCurrentSession()
-if ($null -eq $s) { Write-Output '{"ok":false}'; return }
-"#;
-            let mut s = String::from(header);
-            s.push_str("Await (");
-            s.push_str(op);
-            s.push_str(") ([bool]) | Out-Null\nWrite-Output '{\"ok\":true}'\n");
-            Ok(s)
+        let input = stream.GetInputStreamAt(0).ok()?;
+        let reader = DataReader::CreateDataReader(&input).ok()?;
+        reader.LoadAsync(size as u32).join().ok()?;
+        let mut bytes: Vec<u8> = vec![0u8; size as usize];
+        let _ = reader.ReadBytes(&mut bytes);
+        Some(base64::engine::general_purpose::STANDARD.encode(&bytes))
+    }
+
+    #[derive(serde::Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct MediaControls {
+        pub play: bool,
+        pub pause: bool,
+        pub next: bool,
+        pub prev: bool,
+        pub stop: bool,
+        pub ff: bool,
+        pub rewind: bool,
+    }
+
+    #[derive(serde::Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct MediaInfo {
+        pub ok: bool,
+        pub title: String,
+        pub artist: String,
+        pub album: String,
+        pub position: f64,
+        pub duration: f64,
+        pub playing: bool,
+        pub status: String,
+        pub thumbnail: Option<String>,
+        pub app_name: String,
+        pub shuffle: bool,
+        pub repeat_mode: i32,
+        pub playback_rate: f64,
+        pub controls: MediaControls,
+    }
+
+    pub fn get_media_info_sync() -> Result<MediaInfo, String> {
+        let session = match current_session() {
+            Ok(s) => s,
+            Err(_) => {
+                // 无活动媒体会话：返回结构化“未播放”状态而非错误，
+                // 前端据 data.ok 判定，避免把“没在放歌”误显示成红色故障。
+                return Ok(MediaInfo {
+                    ok: false,
+                    title: String::new(),
+                    artist: String::new(),
+                    album: String::new(),
+                    position: 0.0,
+                    duration: 0.0,
+                    playing: false,
+                    status: "closed".to_string(),
+                    thumbnail: None,
+                    app_name: String::new(),
+                    shuffle: false,
+                    repeat_mode: 0,
+                    playback_rate: 1.0,
+                    controls: MediaControls {
+                        play: false, pause: false, next: false, prev: false,
+                        stop: false, ff: false, rewind: false,
+                    },
+                });
+            }
+        };
+        let props = session
+            .TryGetMediaPropertiesAsync()
+            .map_err(|e| e.to_string())?
+            .get()
+            .map_err(|e| e.to_string())?;
+        let tl = session.GetTimelineProperties().map_err(|e| e.to_string())?;
+        let pb = session.GetPlaybackInfo().map_err(|e| e.to_string())?;
+
+        let playing = matches!(
+            pb.PlaybackStatus(),
+            Ok(GlobalSystemMediaTransportControlsPlaybackStatus::Playing)
+        );
+        let pos = tl.Position().map(|t| t.Duration as f64 / 10_000_000.0).unwrap_or(0.0);
+        let dur = tl.EndTime().map(|t| t.Duration as f64 / 10_000_000.0).unwrap_or(0.0);
+        let cover = thumbnail_base64(&props);
+
+        let controls = match pb.Controls() {
+            Ok(c) => MediaControls {
+                play: c.IsPlayEnabled().unwrap_or(false),
+                pause: c.IsPauseEnabled().unwrap_or(false),
+                next: c.IsNextEnabled().unwrap_or(false),
+                prev: c.IsPreviousEnabled().unwrap_or(false),
+                stop: c.IsStopEnabled().unwrap_or(false),
+                ff: c.IsFastForwardEnabled().unwrap_or(false),
+                rewind: c.IsRewindEnabled().unwrap_or(false),
+            },
+            Err(_) => MediaControls {
+                play: false,
+                pause: false,
+                next: false,
+                prev: false,
+                stop: false,
+                ff: false,
+                rewind: false,
+            },
+        };
+
+        let app_name = session
+            .SourceAppUserModelId()
+            .map(|h| h.to_string())
+            .unwrap_or_default();
+        let shuffle = pb.ShuffleActive().unwrap_or(false);
+        let repeat_mode = pb.AutoRepeatMode().map(|m| m as i32).unwrap_or(0);
+        let playback_rate = pb.PlaybackRate().unwrap_or(1.0);
+        let status = format!(
+            "{:?}",
+            pb.PlaybackStatus()
+                .unwrap_or(GlobalSystemMediaTransportControlsPlaybackStatus::Closed)
+        );
+
+        Ok(MediaInfo {
+            ok: true,
+            title: props.Title().map(|h| h.to_string()).unwrap_or_default(),
+            artist: props.Artist().map(|h| h.to_string()).unwrap_or_default(),
+            album: props.AlbumTitle().map(|h| h.to_string()).unwrap_or_default(),
+            position: pos,
+            duration: dur,
+            playing,
+            status,
+            thumbnail: cover,
+            app_name,
+            shuffle,
+            repeat_mode,
+            playback_rate,
+            controls,
+        })
+    }
+
+    // 运行一个“返回 bool 表示成功”的 GSMTC 异步操作，归一化为 Result<(), String>。
+    fn run_op(op: IAsyncOperation<bool>) -> Result<(), String> {
+        op.get()
+            .map(|_| ())
+            .map_err(|e| format!("媒体操作失败: {}", e))
+    }
+
+    pub fn control_media_sync(action: &str, value: Option<f64>) -> Result<(), String> {
+        let session = current_session().map_err(|e| format!("无媒体会话: {}", e))?;
+        match action {
+            "play" => run_op(session.TryPlayAsync()),
+            "pause" => run_op(session.TryPauseAsync()),
+            "stop" => run_op(session.TryStopAsync()),
+            "play_pause" => run_op(session.TryTogglePlayPauseAsync()),
+            "next" => run_op(session.TrySkipNextAsync()),
+            "prev" => run_op(session.TrySkipPreviousAsync()),
+            "ff" => run_op(session.TryFastForwardAsync()),
+            "rewind" => run_op(session.TryRewindAsync()),
+            "seek" => {
+                let ticks = (value.unwrap_or(0.0) * 10_000_000.0) as i64;
+                run_op(session.TryChangePlaybackPositionAsync(ticks))
+            }
+            "rate" => run_op(session.TryChangePlaybackRateAsync(value.unwrap_or(1.0))),
+            "shuffle" => run_op(session.TryChangeShuffleActiveAsync(value.unwrap_or(0.0) != 0.0)),
+            "repeat" => {
+                let mode = match value.unwrap_or(0.0) as i32 {
+                    1 => MediaPlaybackAutoRepeatMode::List,
+                    2 => MediaPlaybackAutoRepeatMode::Track,
+                    _ => MediaPlaybackAutoRepeatMode::None,
+                };
+                run_op(session.TryChangeAutoRepeatModeAsync(mode))
+            }
+            "volume_up" => {
+                unsafe {
+                    keybd_event(VK_VOLUME_UP, 0, KEYBD_EVENT_FLAGS(0), std::ptr::null_mut());
+                    keybd_event(VK_VOLUME_UP, 0, KEYBD_EVENT_FLAGS(2), std::ptr::null_mut());
+                }
+                Ok(())
+            }
+            "volume_down" => {
+                unsafe {
+                    keybd_event(VK_VOLUME_DOWN, 0, KEYBD_EVENT_FLAGS(0), std::ptr::null_mut());
+                    keybd_event(VK_VOLUME_DOWN, 0, KEYBD_EVENT_FLAGS(2), std::ptr::null_mut());
+                }
+                Ok(())
+            }
+            _ => Err("未知媒体操作".into()),
         }
-        _ => Err("未知的媒体控制指令".to_string()),
     }
 }
 
+#[cfg(target_os = "windows")]
 #[tauri::command]
-pub async fn control_media(action: String) -> Result<(), String> {
-    let script = build_media_script(&action)?;
-    run_powershell_blocking(script).await.map(|_| ())
+pub async fn get_media_info() -> Result<media_impl::MediaInfo, String> {
+    tokio::task::spawn_blocking(media_impl::get_media_info_sync)
+        .await
+        .map_err(|e| format!("任务执行失败: {}", e))?
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+pub async fn get_media_info() -> Result<(), String> {
+    Err("媒体控制仅支持 Windows".into())
+}
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+pub async fn control_media(
+    action: String,
+    #[serde(default)] value: Option<f64>,
+) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || media_impl::control_media_sync(&action, value))
+        .await
+        .map_err(|e| format!("任务执行失败: {}", e))?
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+pub async fn control_media(
+    action: String,
+    #[serde(default)] value: Option<f64>,
+) -> Result<(), String> {
+    let _ = (action, value);
+    Err("媒体控制仅支持 Windows".into())
 }
 
 /// 通用命令执行原语：运行任意可执行程序并返回其输出。

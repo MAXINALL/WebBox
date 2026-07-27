@@ -43,6 +43,7 @@ commands.allow = [
     "open_plugins_folder",
     "get_plugin_script",
     "control_media",
+    "get_media_info",
     "run_command",
     "run_powershell"
 ]

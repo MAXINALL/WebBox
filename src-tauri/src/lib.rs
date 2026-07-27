@@ -104,6 +104,7 @@ pub fn run() {
             commands::get_plugin_script,
             commands::notify_dashboard_updated,
             commands::control_media,
+            commands::get_media_info,
             commands::run_command,
             commands::run_powershell,
         ])

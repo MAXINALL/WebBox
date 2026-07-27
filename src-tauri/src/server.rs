@@ -262,12 +262,16 @@ async fn handle_http_invoke(
         }
         "control_media" => {
             #[derive(Deserialize)]
-            struct Args { action: String }
+            struct Args { action: String, #[serde(default)] value: Option<f64> }
             match serde_json::from_value::<Args>(payload.args) {
-                Ok(args) => crate::commands::control_media(args.action).await
+                Ok(args) => crate::commands::control_media(args.action, args.value).await
                     .map(|_| serde_json::Value::Null),
                 Err(e) => Err(format!("参数解析失败: {}", e)),
             }
+        }
+        "get_media_info" => {
+            crate::commands::get_media_info().await
+                .map(|info| serde_json::to_value(&info).unwrap_or(serde_json::Value::Null))
         }
         "run_command" => {
             #[derive(Deserialize)]
