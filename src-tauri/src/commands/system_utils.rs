@@ -316,10 +316,8 @@ mod media_impl {
         Media::Control::*,
         Media::MediaPlaybackAutoRepeatMode,
         Storage::Streams::*,
-        core::IAsyncOperation,
-        Win32::UI::Input::KeyboardAndMouse::{
-            keybd_event, VK_VOLUME_UP, VK_VOLUME_DOWN, KEYBD_EVENT_FLAGS,
-        },
+        Foundation::IAsyncOperation,
+        Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYBD_EVENT_FLAGS},
     };
     // `windows::core::Result` 是 1 参别名（Error 固定），本模块需要 2 参 `Result<T, String>`，
     // 故显式引入 std 版本以遮蔽之。
@@ -339,14 +337,14 @@ mod media_impl {
         props: &GlobalSystemMediaTransportControlsSessionMediaProperties,
     ) -> Option<String> {
         let reference = props.Thumbnail().ok()?;
-        let stream = reference.OpenReadAsync()?.get().ok()?;
+        let stream = reference.OpenReadAsync().ok()?.get().ok()?;
         let size = stream.Size().ok()?;
         if size == 0 {
             return None;
         }
         let input = stream.GetInputStreamAt(0).ok()?;
         let reader = DataReader::CreateDataReader(&input).ok()?;
-        reader.LoadAsync(size as u32)?.join().ok()?;
+        reader.LoadAsync(size as u32).ok()?.get().ok()?;
         let mut bytes: Vec<u8> = vec![0u8; size as usize];
         let _ = reader.ReadBytes(&mut bytes);
         Some(base64::engine::general_purpose::STANDARD.encode(&bytes))
@@ -451,7 +449,7 @@ mod media_impl {
             .SourceAppUserModelId()
             .map(|h| h.to_string())
             .unwrap_or_default();
-        let shuffle = pb.IsShuffleActive().unwrap_or(false);
+        let shuffle = pb.IsShuffleActive().Value().unwrap_or(false);
         let repeat_mode = match pb.AutoRepeatMode() {
             Ok(ref_mode) => match ref_mode.Value() {
                 Ok(MediaPlaybackAutoRepeatMode::List) => 2,

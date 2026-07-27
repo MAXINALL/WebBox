@@ -48,13 +48,17 @@
   // let mgr = Manager::RequestAsync().get()?;      // ✗ 错：在 Result 上直接 .get()
   ```
 - `IAsyncOperation<T>` 阻塞取结果用 `.get()`，返回 `Result<T>`。
-- `IAsyncOperationWithProgress<T, P>`（如 `DataReader::LoadAsync`）阻塞用 `.join()`，返回 `Result<T>`：
+- **`DataReader::LoadAsync` 返回的是 `DataReaderLoadOperation`，它实现 `IAsyncOperation<uint32_t>`（不是 `IAsyncOperationWithProgress`）**，所以**也是 `.get()`，不是 `.join()`**——`.join()` 在该类型上不存在，会报 `no method named join found for struct DataReaderLoadOperation`：
   ```rust
-  reader.LoadAsync(size as u32)?.join().ok()?;      // ✓ 先 ? 再 join
+  reader.LoadAsync(size as u32).ok()?.get().ok()?;   // ✓ DataReaderLoadOperation 用 .get()
   ```
+- **外层函数若是 `Option`-返回（如 `thumbnail_base64`），不能对 `Result` 用 `?`**（报错 `the ? operator can only be used on Options`），要改成 `.ok()?`**：`reference.OpenReadAsync().ok()?.get().ok()?;`。
 - `DataReader::ReadBytes(&mut [u8])` 是**同步**的（C# 投影为 `void`），**不要**写 `.ok()?`，用 `let _ = reader.ReadBytes(&mut bytes);` 即可。
-- **`IReference<T>`（可选值属性）在 0.58 仍是 `Result<IReference<T>, Error>`，内部值要调 `.Value()` 取**——它**不是 `Option`**，不能写 `.unwrap_or(1.0)`（类型对不上）。例如：
+- **`IReference<T>` 内部值用 `.Value()` 取（返回 `Result<T, Error>`，不是 `Option`）**。注意属性来源分两种：
+  - 多数返回 `Result<IReference<T>, Error>`（如 `PlaybackRate()`、`AutoRepeatMode()`）：先 `?`/`.ok()` 解外层 Result，再 `.Value()`。
+  - 少数**直接**返回 `IReference<T>`（如 `IsShuffleActive()`，无外层 Result）：直接 `.Value()`，不能写 `.unwrap_or(false)`（那是在 `IReference` 上调 `unwrap_or`，类型对不上，报 `expected IReference<bool>, found bool`）。
   ```rust
+  let shuffle = pb.IsShuffleActive().Value().unwrap_or(false);   // ✓ 直接 .Value()
   let rate = pb.PlaybackRate().ok().and_then(|r| r.Value().ok()).unwrap_or(1.0);
   let repeat = match pb.AutoRepeatMode() {
       Ok(m) => match m.Value() {
