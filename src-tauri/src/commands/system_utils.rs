@@ -449,7 +449,7 @@ mod media_impl {
             .SourceAppUserModelId()
             .map(|h| h.to_string())
             .unwrap_or_default();
-        let shuffle = pb.IsShuffleActive().Value().unwrap_or(false);
+        let shuffle = pb.IsShuffleActive()?.Value().unwrap_or(false);
         let repeat_mode = match pb.AutoRepeatMode() {
             Ok(ref_mode) => match ref_mode.Value() {
                 Ok(MediaPlaybackAutoRepeatMode::List) => 2,
