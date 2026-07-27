@@ -313,21 +313,25 @@ async fn run_powershell_blocking(script: String) -> Result<String, String> {
 #[cfg(target_os = "windows")]
 mod media_impl {
     use windows::{
-        core::*,
         Media::Control::*,
+        Media::MediaPlaybackAutoRepeatMode,
         Storage::Streams::*,
-        Foundation::*,
-        Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYBD_EVENT_FLAGS},
+        core::IAsyncOperation,
+        Win32::UI::Input::KeyboardAndMouse::{
+            keybd_event, VK_VOLUME_UP, VK_VOLUME_DOWN, KEYBD_EVENT_FLAGS,
+        },
     };
-    // `use windows::core::*;` 把 `Result` 重定义为 1 参别名（Error 固定），
-    // 而本模块函数需要 2 参 `Result<T, String>`，故显式引入 std 版本以遮蔽之。
+    // `windows::core::Result` 是 1 参别名（Error 固定），本模块需要 2 参 `Result<T, String>`，
+    // 故显式引入 std 版本以遮蔽之。
     use std::result::Result;
+    // base64 0.22 的 `encode` 由 `Engine` trait 提供，需显式引入 trait 才能调用。
+    use base64::Engine;
 
     const VK_VOLUME_UP: u8 = 0xAF;
     const VK_VOLUME_DOWN: u8 = 0xAE;
 
     fn current_session() -> windows::core::Result<GlobalSystemMediaTransportControlsSession> {
-        let mgr = GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get()?;
+        let mgr = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()?.get()?;
         mgr.GetCurrentSession()
     }
 
@@ -335,14 +339,14 @@ mod media_impl {
         props: &GlobalSystemMediaTransportControlsSessionMediaProperties,
     ) -> Option<String> {
         let reference = props.Thumbnail().ok()?;
-        let stream = reference.OpenReadAsync().get().ok()?;
+        let stream = reference.OpenReadAsync()?.get().ok()?;
         let size = stream.Size().ok()?;
         if size == 0 {
             return None;
         }
         let input = stream.GetInputStreamAt(0).ok()?;
         let reader = DataReader::CreateDataReader(&input).ok()?;
-        reader.LoadAsync(size as u32).join().ok()?;
+        reader.LoadAsync(size as u32)?.join().ok()?;
         let mut bytes: Vec<u8> = vec![0u8; size as usize];
         let _ = reader.ReadBytes(&mut bytes);
         Some(base64::engine::general_purpose::STANDARD.encode(&bytes))
@@ -416,7 +420,7 @@ mod media_impl {
 
         let playing = matches!(
             pb.PlaybackStatus(),
-            Ok(GlobalSystemMediaTransportControlsPlaybackStatus::Playing)
+            Ok(GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
         );
         let pos = tl.Position().map(|t| t.Duration as f64 / 10_000_000.0).unwrap_or(0.0);
         let dur = tl.EndTime().map(|t| t.Duration as f64 / 10_000_000.0).unwrap_or(0.0);
@@ -447,13 +451,24 @@ mod media_impl {
             .SourceAppUserModelId()
             .map(|h| h.to_string())
             .unwrap_or_default();
-        let shuffle = pb.ShuffleActive().unwrap_or(false);
-        let repeat_mode = pb.AutoRepeatMode().map(|m| m as i32).unwrap_or(0);
-        let playback_rate = pb.PlaybackRate().unwrap_or(1.0);
+        let shuffle = pb.IsShuffleActive().unwrap_or(false);
+        let repeat_mode = match pb.AutoRepeatMode() {
+            Ok(ref_mode) => match ref_mode.Value() {
+                Ok(MediaPlaybackAutoRepeatMode::List) => 2,
+                Ok(MediaPlaybackAutoRepeatMode::Track) => 1,
+                _ => 0,
+            },
+            Err(_) => 0,
+        };
+        let playback_rate = pb
+            .PlaybackRate()
+            .ok()
+            .and_then(|r| r.Value().ok())
+            .unwrap_or(1.0);
         let status = format!(
             "{:?}",
             pb.PlaybackStatus()
-                .unwrap_or(GlobalSystemMediaTransportControlsPlaybackStatus::Closed)
+                .unwrap_or(GlobalSystemMediaTransportControlsSessionPlaybackStatus::Closed)
         );
 
         Ok(MediaInfo {
@@ -475,8 +490,10 @@ mod media_impl {
     }
 
     // 运行一个“返回 bool 表示成功”的 GSMTC 异步操作，归一化为 Result<(), String>。
-    fn run_op(op: IAsyncOperation<bool>) -> Result<(), String> {
-        op.get()
+    // 入参是 `Try*Async()` 的原始返回值 `Result<IAsyncOperation<bool>, Error>`。
+    fn run_op(op: windows::core::Result<IAsyncOperation<bool>>) -> Result<(), String> {
+        op.map_err(|e| e.to_string())?
+            .get()
             .map(|_| ())
             .map_err(|e| format!("媒体操作失败: {}", e))
     }
@@ -508,15 +525,15 @@ mod media_impl {
             }
             "volume_up" => {
                 unsafe {
-                    keybd_event(VK_VOLUME_UP, 0, KEYBD_EVENT_FLAGS(0), std::ptr::null_mut());
-                    keybd_event(VK_VOLUME_UP, 0, KEYBD_EVENT_FLAGS(2), std::ptr::null_mut());
+                    keybd_event(VK_VOLUME_UP, 0, KEYBD_EVENT_FLAGS(0), 0);
+                    keybd_event(VK_VOLUME_UP, 0, KEYBD_EVENT_FLAGS(2), 0);
                 }
                 Ok(())
             }
             "volume_down" => {
                 unsafe {
-                    keybd_event(VK_VOLUME_DOWN, 0, KEYBD_EVENT_FLAGS(0), std::ptr::null_mut());
-                    keybd_event(VK_VOLUME_DOWN, 0, KEYBD_EVENT_FLAGS(2), std::ptr::null_mut());
+                    keybd_event(VK_VOLUME_DOWN, 0, KEYBD_EVENT_FLAGS(0), 0);
+                    keybd_event(VK_VOLUME_DOWN, 0, KEYBD_EVENT_FLAGS(2), 0);
                 }
                 Ok(())
             }
@@ -543,7 +560,7 @@ pub async fn get_media_info() -> Result<(), String> {
 #[tauri::command]
 pub async fn control_media(
     action: String,
-    #[serde(default)] value: Option<f64>,
+    value: Option<f64>,
 ) -> Result<(), String> {
     tokio::task::spawn_blocking(move || media_impl::control_media_sync(&action, value))
         .await
@@ -554,7 +571,7 @@ pub async fn control_media(
 #[tauri::command]
 pub async fn control_media(
     action: String,
-    #[serde(default)] value: Option<f64>,
+    value: Option<f64>,
 ) -> Result<(), String> {
     let _ = (action, value);
     Err("媒体控制仅支持 Windows".into())

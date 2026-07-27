@@ -40,13 +40,44 @@
 
 ---
 
-## 3. windows-rs 阻塞式 WinRT 调用写法（0.58 验证）
+## 3. windows-rs 阻塞式 WinRT 调用写法（0.58 实测，曾引发 30 个编译错误）
 
+- **异步工厂方法返回的是 `Result<IAsyncOperation<T>, Error>`，不是 `IAsyncOperation`**。例如 `GlobalSystemMediaTransportControlsSessionManager::RequestAsync()`、`props.Thumbnail().OpenReadAsync()`、`session.TryPlayAsync()` 等，都返回 `Result<…, Error>`。必须**先 `?` 解开 Result，再 `.get()` 阻塞取结果**：
+  ```rust
+  let mgr = Manager::RequestAsync()?.get()?;        // ✓ 正确
+  // let mgr = Manager::RequestAsync().get()?;      // ✗ 错：在 Result 上直接 .get()
+  ```
 - `IAsyncOperation<T>` 阻塞取结果用 `.get()`，返回 `Result<T>`。
-- `IAsyncOperationWithProgress<T, P>`（如 `DataReader::LoadAsync`）阻塞用 `.join()`，同样返回 `Result<T>`。两者都返回 `Result`，可直接 `.ok()?` / `.unwrap()`。
+- `IAsyncOperationWithProgress<T, P>`（如 `DataReader::LoadAsync`）阻塞用 `.join()`，返回 `Result<T>`：
+  ```rust
+  reader.LoadAsync(size as u32)?.join().ok()?;      // ✓ 先 ? 再 join
+  ```
 - `DataReader::ReadBytes(&mut [u8])` 是**同步**的（C# 投影为 `void`），**不要**写 `.ok()?`，用 `let _ = reader.ReadBytes(&mut bytes);` 即可。
+- **`IReference<T>`（可选值属性）在 0.58 仍是 `Result<IReference<T>, Error>`，内部值要调 `.Value()` 取**——它**不是 `Option`**，不能写 `.unwrap_or(1.0)`（类型对不上）。例如：
+  ```rust
+  let rate = pb.PlaybackRate().ok().and_then(|r| r.Value().ok()).unwrap_or(1.0);
+  let repeat = match pb.AutoRepeatMode() {
+      Ok(m) => match m.Value() {
+          Ok(MediaPlaybackAutoRepeatMode::List) => 2,
+          Ok(MediaPlaybackAutoRepeatMode::Track) => 1,
+          _ => 0,
+      },
+      Err(_) => 0,
+  };
+  ```
 - `HSTRING` 转 Rust `String` 用 `.to_string()`（HSTRING 实现了 `Display`）。
 - `use windows::core::*;` 会把 `Result` 重定义为 **1 参别名**（固定 `Error`）。本模块若要用 2 参 `Result<T, String>`，需 `use std::result::Result;` 显式遮蔽，否则 `Result<MediaInfo, String>` 会被当成 1 参别名而编译失败。
+
+---
+
+## 7. windows-rs 0.58 命名 / 签名坑（编译报错对照）
+
+- **`GlobalSystemMediaTransportControlsSessionPlaybackStatus`（带 `Session`）** 才是会话播放状态类型；漏写 `Session` 会变成另一个不存在的类型，报错 `cannot find type GlobalSystemMediaTransportControlsPlaybackStatus`。`playing` 判定与 `status` 回退都用 `…SessionPlaybackStatus::Playing/Closed`。
+- **`MediaPlaybackAutoRepeatMode` 在 `windows::Media`（顶层），不在 `windows::Media::Control`**。只 `use windows::Media::Control::*;` 不会带出它，必须显式 `use windows::Media::MediaPlaybackAutoRepeatMode;`，否则 `cannot find type MediaPlaybackAutoRepeatMode`。其变体：`None=0 / Track=1 / List=2`（注意 List=2）。
+- **属性方法名带 `Is` 前缀**：播放信息里的 `ShuffleActive()` 实际是 `IsShuffleActive()`。
+- **`keybd_event` 最后一参 `dwextrainfo: usize`**，不是 `*mut c_void`。传 `0`，**不要** `std::ptr::null_mut()`，否则 `expected usize, found *mut _`。
+- **`base64` 0.22 的 `encode` 由 `Engine` trait 提供**，需 `use base64::Engine;` 才能 `STANDARD.encode(&bytes)`，否则 `no method named encode found for struct GeneralPurpose`。
+- **Tauri 命令的 `Option<T>` 参数本身即可选**，无需 `#[serde(default)]`。若写 `#[serde(default)]` 且 `serde` crate 以模块名进入作用域，会报 `cannot find attribute serde in this scope`（serde 被当成 crate 而非属性）。直接删掉该属性即可。
 
 ---
 
