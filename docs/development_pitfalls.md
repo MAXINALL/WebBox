@@ -130,3 +130,22 @@
 - **修法**：在 `:root` 补齐全部令牌（状态色用 emerald `#10b981`，阴影用 iOS 风低透明度多层柔和阴影 `0 1px 2px / 0 2px 6px / 0 10px 30px`，`--accent-subtle`/`--bg-main` 用浅填充）。修完用脚本 `outputs/scan_css_vars.cjs` 复扫，0 缺失。
 - **铁律**：新增 `var(--x)` 引用时，必须同步在 `:root` 定义；可用 `outputs/scan_css_vars.cjs`（Node 脚本，收集所有 `var(--x)` 引用 vs `--x:` 定义，输出引用但未定义者）做 CI 之前的静态自检。
 - **排查技巧**：`box-shadow`/`background`/`color` 用未定义变量时静默回退初始值（不是报错），所以"样式没生效"往往不抛错、只在视觉上缺一块——这类问题靠肉眼/截图比对才能发现，静态扫变量最快。
+
+---
+
+## 9. GPU 每 2s 周期性飙 50%：opacity:0 的全屏 backdrop-filter 仍在参与合成（真实事故，第 7 节修复后的残留）
+
+- **现象**：第 7 节修完后（呼吸环已改 transform/opacity），主页 GPU 仍每 1-2 秒飙到 50%+ 再回落 ~20%；同一窗口同样前台大小，有时 30%、有时 50%+，且感觉"越放越高"。
+- **根因（三个独立杀手叠加）**：
+  1. **隐形全屏模糊层（节拍元凶）**：`.drop-overlay`（拖拽覆盖层）是 `position:fixed; inset:0; backdrop-filter:blur(8px)`，平时仅 `opacity:0; pointer-events:none`。**opacity:0 不会把元素摘出渲染树，backdrop-filter 照常参与合成**。它 z-index 1000 罩在呼吸环上方，呼吸环每动一帧（2s 周期中前 1.4s）合成器就要全视口重新模糊一遍——与"每 2s 飙升→回落"节拍完全一致。
+  2. **零视觉收益的常驻 blur（基线元凶）**：侧边栏与设置侧边栏 `blur(20px)`——身后是透明 body，Mica 是 DWM 画的，backdrop-filter 模糊不到任何网页内容，纯烧；卡片毛玻璃图标 `blur(12px)` 垫在平滑渐变上视觉无差；"显示为"子菜单 blur 被不透明纯白背景完全遮挡。
+  3. **广播风暴（波动/渐涨元凶）**：任何运行中应用每次 `fs.write` 都广播 `webbox://dashboard-updated` → `renderDashboardSlots()` 全量重渲染（侧栏 innerHTML 重建 + 遍历卡片重建小组件），无防抖、无并发保护、窗口隐藏也照跑；运行应用越多重渲染越密，又砸在 blur 层上放大。
+- **修法**：
+  1. `.drop-overlay` 加 `visibility:hidden`（配 `transition: visibility 0s linear 250ms` 保留淡出）——visibility:hidden 才真正跳过渲染；`.active` 时恢复 visible。
+  2. 摘除上述所有零收益 backdrop-filter（各处已留"严禁加回"注释）；`modal-overlay` 的 blur 保留（默认 display:none，零闲置成本且打开时效果可见）。
+  3. 广播入口加 300ms 防抖 + `document.hidden` 时挂起（恢复可见补一次）+ `renderDashboardSlots` 渲染中重入只置标记、结束后补跑。
+- **铁律**：
+  - **全屏/大面积 backdrop-filter 元素，隐藏必须用 `visibility:hidden` 或 `display:none`，仅 `opacity:0` 等于没藏**。
+  - **加 backdrop-filter 前先问：它身后到底有什么可模糊的？** 透明 body / 纯色 / 平滑渐变 / 不透明背景之上的 blur 全是零收益纯烧。
+  - 高频事件驱动的全量 DOM 重渲染必须防抖 + 可见性门控。
+- **排查技巧**：GPU 占用有稳定周期（如 2s）时，先找同周期的 infinite 动画，再沿 z 轴向上找罩在它上方的 backdrop-filter/filter 层——动画本身便宜，贵的是它逼着上层模糊每帧重算。
