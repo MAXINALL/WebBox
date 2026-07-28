@@ -397,7 +397,8 @@ body {
   border: none !important; /* 无边框设计 */
   border-radius: 16px !important; /* 升级圆角 */
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important; /* 微妙底影 */
-  overflow: hidden;
+  /* overflow: hidden 已移除：否则 .card-more-menu 向上弹出时会被卡片上边界裁剪。
+     圆角裁剪改由 .card-thumbnail / .card-body 各自负责。 */
   display: flex;
   flex-direction: column;
   opacity: 0;
@@ -446,6 +447,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  border-radius: 16px 16px 0 0; /* 父卡片已取消 overflow:hidden，缩略图自己负责上圆角 */
 }
 
 /* 标题旁边的极简分类标签 */
