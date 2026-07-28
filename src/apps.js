@@ -855,7 +855,8 @@ function onCardPointerMove(e) {
   }
 
   const card = dragStart.card;
-  card.style.transform = `translate(${dx}px, ${dy}px) scale(1.03)`;
+  // 跟随指针：仅用独立 translate 属性（即时、无过渡，避免拖尾延迟）
+  card.style.translate = `${dx}px ${dy}px`;
   updatePlaceholder(e.clientX, e.clientY);
 }
 
@@ -863,6 +864,7 @@ function beginDrag() {
   const card = dragStart.card;
   const rect = card.getBoundingClientRect();
   dragStart.moved = true;
+  dragStart.phIndex = -1;
 
   // 收起所有已展开的「更多」菜单，避免随卡飞行
   document.querySelectorAll('.card-more-dropdown.show').forEach(d => d.classList.remove('show'));
@@ -886,6 +888,8 @@ function beginDrag() {
   card.style.top = rect.top + 'px';
   card.style.zIndex = '9999';
   card.style.pointerEvents = 'none';
+  // 提起动画：通过独立 scale 属性 + .dragging 的 spring 过渡实现（仅 transform/opacity，符合 GPU 铁律）
+  card.style.scale = '1.03';
 
   dragLock = true;
 
@@ -908,19 +912,54 @@ function updatePlaceholder(x, y) {
   if (!container || !ph) return;
   // 被拖卡已移出容器，这里拿到的是剩余卡片
   const siblings = Array.from(container.querySelectorAll('.app-card'));
-  let inserted = false;
-  for (const sib of siblings) {
-    const r = sib.getBoundingClientRect();
+
+  // 计算目标插入索引（行优先：指针在卡片中线上方，或同行且左侧 → 插到它前面）
+  let targetIndex = siblings.length;
+  for (let i = 0; i < siblings.length; i++) {
+    const r = siblings[i].getBoundingClientRect();
     const midY = r.top + r.height / 2;
     const midX = r.left + r.width / 2;
-    // 行优先：指针在卡片中线上方，或同行且左侧 → 插到它前面
     if (y < midY || (Math.abs(y - midY) <= r.height / 2 && x < midX)) {
-      container.insertBefore(ph, sib);
-      inserted = true;
+      targetIndex = i;
       break;
     }
   }
-  if (!inserted) container.appendChild(ph);
+
+  // 落点未变化则跳过，避免每帧无意义重排/动画
+  if (targetIndex === dragStart.phIndex) return;
+  dragStart.phIndex = targetIndex;
+
+  // FLIP：先记录所有受影响元素（兄弟姐妹 + 占位符）的起始位置
+  const moving = siblings.concat(ph);
+  const firstRects = new Map();
+  moving.forEach(el => firstRects.set(el, el.getBoundingClientRect()));
+
+  // 移动占位符到目标位置（触发重排）
+  if (targetIndex >= siblings.length) {
+    container.appendChild(ph);
+  } else {
+    container.insertBefore(ph, siblings[targetIndex]);
+  }
+
+  // FLIP：测量终态 → 反向位移 → 下一帧过渡到自然位置（仅 transform，符合 GPU 铁律）
+  moving.forEach(el => {
+    const first = firstRects.get(el);
+    const last = el.getBoundingClientRect();
+    const dx = first.left - last.left;
+    const dy = first.top - last.top;
+    if (dx === 0 && dy === 0) return;
+    el.style.transition = 'none';
+    el.style.transform = `translate(${dx}px, ${dy}px)`;
+    requestAnimationFrame(() => {
+      el.style.transition = 'transform 220ms cubic-bezier(0.2, 0, 0, 1)';
+      el.style.transform = '';
+    });
+    // 定时清理内联样式，避免后续叠加；超时必定触发，无监听器泄漏
+    setTimeout(() => {
+      el.style.transition = '';
+      el.style.transform = '';
+    }, 260);
+  });
 }
 
 function onCardPointerUp() {
@@ -943,21 +982,36 @@ function endDrag(persist) {
   const card = start.card;
   const ph = start.placeholder;
 
-  // 落定：卡片回到占位符所在位置
+  // 落定动画（FLIP 反向）：从当前跟随位置平滑滑入占位符槽位，再缩放归位
   if (ph && ph.parentNode) {
+    const from = card.getBoundingClientRect();
     ph.parentNode.insertBefore(card, ph);
     ph.remove();
+    card.classList.remove('dragging');
+    card.style.position = '';
+    card.style.margin = '';
+    card.style.width = '';
+    card.style.height = '';
+    card.style.left = '';
+    card.style.top = '';
+    card.style.zIndex = '';
+    card.style.pointerEvents = '';
+    card.style.translate = '';
+    card.style.scale = '';
+    const to = card.getBoundingClientRect();
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    card.style.transition = 'none';
+    card.style.transform = `translate(${dx}px, ${dy}px) scale(1.03)`;
+    requestAnimationFrame(() => {
+      card.style.transition = 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)';
+      card.style.transform = '';
+    });
+    setTimeout(() => {
+      card.style.transition = '';
+      card.style.transform = '';
+    }, 320);
   }
-  card.classList.remove('dragging');
-  card.style.position = '';
-  card.style.margin = '';
-  card.style.width = '';
-  card.style.height = '';
-  card.style.left = '';
-  card.style.top = '';
-  card.style.zIndex = '';
-  card.style.pointerEvents = '';
-  card.style.transform = '';
 
   dragLock = false;
   // 给浏览器派发 click 的机会；超时后强制解除抑制，避免误伤后续正常点击

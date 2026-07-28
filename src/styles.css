@@ -419,13 +419,13 @@ body {
   transition-duration: 80ms;
 }
 
-/* 拖动排序态：仅使用 transform/opacity 与阴影，符合 GPU 合成铁律 */
+/* 拖动排序态：提起放大用独立 scale 属性做 spring，跟随用独立 translate 属性(无过渡)；仅 transform/opacity + 阴影，符合 GPU 合成铁律 */
 .app-card.dragging {
   z-index: 9999;
-  transform: scale(1.03);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18) !important;
   cursor: grabbing;
-  transition: box-shadow var(--duration-fast) var(--ease-out);
+  transition: scale 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
+              box-shadow var(--duration-fast) var(--ease-out);
   will-change: transform;
 }
 
