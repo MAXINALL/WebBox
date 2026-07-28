@@ -80,6 +80,7 @@ pub fn run() {
             commands::list_apps,
             commands::add_app,
             commands::remove_app,
+            commands::reorder_apps,
             commands::update_app,
             commands::start_app,
             commands::stop_app,

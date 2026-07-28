@@ -272,3 +272,39 @@ pub async fn update_global_config(
     crate::config::save_config(&cfg)?;
     Ok(())
 }
+
+#[tauri::command]
+pub async fn reorder_apps(
+    ordered_ids: Vec<String>,
+    config: State<'_, Mutex<AppConfig>>,
+) -> Result<(), String> {
+    let cfg = config.lock().await;
+
+    // 建立 id -> AppMeta 映射，按给定顺序重排
+    let map: std::collections::HashMap<String, AppMeta> =
+        cfg.apps.iter().map(|a| (a.id.clone(), a.clone())).collect();
+
+    let mut new_apps: Vec<AppMeta> = Vec::with_capacity(cfg.apps.len());
+    for id in ordered_ids.iter() {
+        if let Some(app) = map.get(id) {
+            new_apps.push(app.clone());
+        }
+    }
+    // 兜底：ordered_ids 未覆盖到的 app（理论上不应出现）按原顺序追加，避免丢失
+    for app in cfg.apps.iter() {
+        if !ordered_ids.contains(&app.id) {
+            new_apps.push(app.clone());
+        }
+    }
+
+    // 克隆出拥有所有权的配置，供阻塞任务使用（MutexGuard 不能逃逸到 'static 闭包）
+    let owned_cfg = (*cfg).clone();
+    drop(cfg);
+
+    // 阻塞 IO 放入 spawn_blocking（异步命令铁律）
+    tokio::task::spawn_blocking(move || crate::config::save_config(&owned_cfg))
+        .await
+        .map_err(|e| format!("保存排序任务失败: {}", e))??;
+
+    Ok(())
+}

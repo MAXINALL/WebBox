@@ -6,6 +6,7 @@ export const api = {
   addApp:        (name, path, entry)      => invoke('add_app', { name, path, entry }),
   removeApp:     (id)                     => invoke('remove_app', { id }),
   updateApp:     (id, updates)            => invoke('update_app', { id, ...updates }),
+  reorderApps:   (orderedIds)             => invoke('reorder_apps', { ordered_ids: orderedIds }),
 
   // 服务控制
   startApp:      (id)                     => invoke('start_app', { id }),

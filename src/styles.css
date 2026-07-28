@@ -393,6 +393,7 @@ body {
 /* ===== 卡片组件 ===== */
 .app-card {
   position: relative;
+  touch-action: none; /* 允许卡片自身接管指针拖动，避免触摸时触发页面滚动 */
   background: var(--bg-surface);
   border: none !important; /* 无边框设计 */
   border-radius: 16px !important; /* 升级圆角 */
@@ -416,6 +417,24 @@ body {
 .app-card:active {
   transform: scale(0.985);
   transition-duration: 80ms;
+}
+
+/* 拖动排序态：仅使用 transform/opacity 与阴影，符合 GPU 合成铁律 */
+.app-card.dragging {
+  z-index: 9999;
+  transform: scale(1.03);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18) !important;
+  cursor: grabbing;
+  transition: box-shadow var(--duration-fast) var(--ease-out);
+  will-change: transform;
+}
+
+/* 拖动落点占位符 */
+.card-placeholder {
+  border: 2px dashed #c7c7cc;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.03);
+  box-sizing: border-box;
 }
 
 @keyframes card-enter {

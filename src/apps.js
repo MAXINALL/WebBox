@@ -14,6 +14,12 @@ export function escapeHtml(str) {
 let cachedApps = [];
 let cachedRunning = [];
 
+// 卡片拖动排序相关状态
+let dragStart = null;
+let dragLock = false;
+let suppressClickOnce = false;
+const DRAG_THRESHOLD = 6;
+
 const MORANDI_GRADIENTS = [
   'linear-gradient(135deg, #e3f2fd 0%, #efebe9 100%)', // 柔雾灰蓝
   'linear-gradient(135deg, #f5f5f5 0%, #e0f2f1 100%)', // 莫兰迪青白
@@ -212,6 +218,7 @@ export async function addAppFromPath(path) {
 }
 
 export function renderAppList(apps, runningList) {
+  if (dragLock) return; // 拖动排序进行中，禁止重建卡片以免丢失被拖元素
   cachedApps = apps;
   cachedRunning = runningList;
   
@@ -564,6 +571,9 @@ function bindCardEvents(card, app, runningInfo) {
       alert(`导出项目失败: ${error}`);
     }
   });
+
+  // 长按/拖动排序：整卡可拖动，按钮点击不受影响（位移阈值区分拖动与点击）
+  card.addEventListener('pointerdown', onCardPointerDown);
 }
 
 function openAppSettings(app) {
@@ -811,3 +821,170 @@ document.addEventListener('click', () => {
     d.classList.remove('show');
   });
 });
+
+// ───────────────────────── 卡片拖动排序（手机小组件式） ─────────────────────────
+// 设计：整卡可长按/拖动；按位移阈值(>6px)区分拖动与点击；松手按落点插入排序并持久化。
+function onCardPointerDown(e) {
+  // 「更多」菜单按钮不触发拖动，交由其自身逻辑处理
+  if (e.target.closest('.card-more-dropdown') || e.target.closest('.btn-more-trigger')) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return; // 仅响应左键/触摸/笔
+
+  const card = e.currentTarget;
+  dragStart = {
+    card,
+    x: e.clientX,
+    y: e.clientY,
+    pointerId: e.pointerId,
+    moved: false,
+    placeholder: null,
+  };
+
+  window.addEventListener('pointermove', onCardPointerMove);
+  window.addEventListener('pointerup', onCardPointerUp);
+  window.addEventListener('pointercancel', onCardPointerCancel);
+}
+
+function onCardPointerMove(e) {
+  if (!dragStart) return;
+  const dx = e.clientX - dragStart.x;
+  const dy = e.clientY - dragStart.y;
+
+  if (!dragStart.moved) {
+    if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+    beginDrag();
+  }
+
+  const card = dragStart.card;
+  card.style.transform = `translate(${dx}px, ${dy}px) scale(1.03)`;
+  updatePlaceholder(e.clientX, e.clientY);
+}
+
+function beginDrag() {
+  const card = dragStart.card;
+  const rect = card.getBoundingClientRect();
+  dragStart.moved = true;
+
+  // 收起所有已展开的「更多」菜单，避免随卡飞行
+  document.querySelectorAll('.card-more-dropdown.show').forEach(d => d.classList.remove('show'));
+
+  // 占位符：保留落点槽位
+  const ph = document.createElement('div');
+  ph.className = 'card-placeholder';
+  ph.style.width = rect.width + 'px';
+  ph.style.height = rect.height + 'px';
+  card.parentNode.insertBefore(ph, card);
+  dragStart.placeholder = ph;
+
+  // 卡片脱离文档流，fixed 跟随指针（其余卡片自动补位，形成实时重排反馈）
+  document.body.appendChild(card);
+  card.classList.add('dragging');
+  card.style.position = 'fixed';
+  card.style.margin = '0';
+  card.style.width = rect.width + 'px';
+  card.style.height = rect.height + 'px';
+  card.style.left = rect.left + 'px';
+  card.style.top = rect.top + 'px';
+  card.style.zIndex = '9999';
+  card.style.pointerEvents = 'none';
+
+  dragLock = true;
+
+  // 进入拖动后抑制后续误触发的 click（尤其被拖卡上的启动/按钮）
+  suppressClickOnce = true;
+  document.addEventListener('click', suppressClickHandler, true);
+}
+
+function suppressClickHandler(e) {
+  if (!suppressClickOnce) return;
+  e.stopPropagation();
+  e.preventDefault();
+  suppressClickOnce = false;
+  document.removeEventListener('click', suppressClickHandler, true);
+}
+
+function updatePlaceholder(x, y) {
+  const container = document.getElementById('app-list');
+  const ph = dragStart.placeholder;
+  if (!container || !ph) return;
+  // 被拖卡已移出容器，这里拿到的是剩余卡片
+  const siblings = Array.from(container.querySelectorAll('.app-card'));
+  let inserted = false;
+  for (const sib of siblings) {
+    const r = sib.getBoundingClientRect();
+    const midY = r.top + r.height / 2;
+    const midX = r.left + r.width / 2;
+    // 行优先：指针在卡片中线上方，或同行且左侧 → 插到它前面
+    if (y < midY || (Math.abs(y - midY) <= r.height / 2 && x < midX)) {
+      container.insertBefore(ph, sib);
+      inserted = true;
+      break;
+    }
+  }
+  if (!inserted) container.appendChild(ph);
+}
+
+function onCardPointerUp() {
+  endDrag(true);
+}
+
+function onCardPointerCancel() {
+  endDrag(true);
+}
+
+function endDrag(persist) {
+  window.removeEventListener('pointermove', onCardPointerMove);
+  window.removeEventListener('pointerup', onCardPointerUp);
+  window.removeEventListener('pointercancel', onCardPointerCancel);
+
+  const start = dragStart;
+  dragStart = null;
+  if (!start || !start.moved) return;
+
+  const card = start.card;
+  const ph = start.placeholder;
+
+  // 落定：卡片回到占位符所在位置
+  if (ph && ph.parentNode) {
+    ph.parentNode.insertBefore(card, ph);
+    ph.remove();
+  }
+  card.classList.remove('dragging');
+  card.style.position = '';
+  card.style.margin = '';
+  card.style.width = '';
+  card.style.height = '';
+  card.style.left = '';
+  card.style.top = '';
+  card.style.zIndex = '';
+  card.style.pointerEvents = '';
+  card.style.transform = '';
+
+  dragLock = false;
+  // 给浏览器派发 click 的机会；超时后强制解除抑制，避免误伤后续正常点击
+  setTimeout(() => {
+    suppressClickOnce = false;
+    document.removeEventListener('click', suppressClickHandler, true);
+  }, 0);
+
+  if (!persist) return;
+
+  // 计算当前展示集合的新顺序，并合并回全局 cachedApps（保持其它筛选项原位）
+  const container = document.getElementById('app-list');
+  const newFilteredIds = Array.from(container.querySelectorAll('.app-card')).map(c => c.getAttribute('data-app-id'));
+  applyNewOrder(newFilteredIds);
+
+  const fullIds = cachedApps.map(a => a.id);
+  api.reorderApps(fullIds).catch(err => console.error('保存卡片排序失败:', err));
+}
+
+function applyNewOrder(newFilteredIds) {
+  const set = new Set(newFilteredIds);
+  const iter = newFilteredIds[Symbol.iterator]();
+  cachedApps = cachedApps.map(app => {
+    if (set.has(app.id)) {
+      const id = iter.next().value;
+      return cachedApps.find(a => a.id === id) || app;
+    }
+    return app;
+  });
+}

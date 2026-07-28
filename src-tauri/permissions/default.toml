@@ -45,5 +45,6 @@ commands.allow = [
     "control_media",
     "get_media_info",
     "run_command",
-    "run_powershell"
+    "run_powershell",
+    "reorder_apps"
 ]
