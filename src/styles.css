@@ -162,8 +162,8 @@ body {
   height: 100vh;
   flex-shrink: 0;
   background: rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  /* GPU 铁律：此处严禁 backdrop-filter——身后是透明 body，Mica 由 DWM 绘制，
+     blur 模糊不到任何网页内容，纯烧核显零视觉收益（曾贡献 20% 基线占用）。 */
   border-right: none;
   padding: 24px 16px;
   display: flex;
@@ -478,8 +478,8 @@ body {
   height: 54px;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.35); /* 极雅毛玻璃 */
-  backdrop-filter: blur(12px) saturate(120%);
-  -webkit-backdrop-filter: blur(12px) saturate(120%);
+  /* GPU 铁律：不加 backdrop-filter——底下是平滑纯色渐变，模糊平滑渐变
+     视觉上与不模糊完全一致，但每张卡片各要一条实时 blur 管线。 */
   border: 1.5px solid rgba(255, 255, 255, 0.4);
   display: flex;
   align-items: center;
@@ -657,12 +657,21 @@ body.webbox-anims-paused *::after {
   justify-content: center;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--duration-normal) var(--ease-out);
+  /* GPU 铁律：必须 visibility:hidden 彻底摘出渲染树。
+     仅 opacity:0 时 backdrop-filter 照常参与合成——这个全屏隐形模糊层
+     罩在呼吸环上方，曾导致呼吸环每动一帧就强制全视口重新模糊，
+     核显每 2s 周期性飙到 50%。visibility 延迟切换以保留淡出动画。 */
+  visibility: hidden;
+  transition: opacity var(--duration-normal) var(--ease-out),
+              visibility 0s linear var(--duration-normal);
 }
 
 .drop-overlay.active {
   opacity: 1;
   pointer-events: auto;
+  visibility: visible;
+  transition: opacity var(--duration-normal) var(--ease-out),
+              visibility 0s;
 }
 
 .drop-overlay-content {
@@ -1402,8 +1411,7 @@ body.webbox-anims-paused *::after {
 .global-settings-sidebar {
   width: 220px !important;
   background: rgba(255, 255, 255, 0.03) !important; /* 露出 Mica 材质 */
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  /* GPU 铁律：同主侧边栏，身后是透明 body，backdrop-filter 零视觉收益，严禁加回。 */
   border-right: none;
   padding: 24px 16px !important;
   display: flex;
@@ -2468,8 +2476,8 @@ input::-webkit-calendar-picker-indicator {
   transform: translateX(-6px) scale(0.96); /* 向左侧微移滑出 */
   transform-origin: bottom right;
   transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
-  backdrop-filter: blur(12px) saturate(120%);
-  -webkit-backdrop-filter: blur(12px) saturate(120%);
+  /* GPU 铁律：背景是不透明纯白（--bg-elevated !important），
+     backdrop-filter 被完全遮挡看不见，纯浪费，严禁加回。 */
 }
 
 .show-as-submenu::after {

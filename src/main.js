@@ -146,12 +146,38 @@ export function createCustomSelectComponent({ options, value, onChange, containe
   };
 }
 
-// 全局无感秒级自动局部刷新：接收数据变动或打卡更新广播
-try {
-  listen('webbox://dashboard-updated', () => {
+// 全局无感秒级自动局部刷新：接收数据变动或打卡更新广播。
+// GPU 护栏：广播可能由任意运行中应用的每次 fs.write 触发（高频、无节拍保证），
+// 直接全量重渲染会形成"广播风暴"——重渲染越密核显越烧，且窗口隐藏时也在空转。
+// 这里统一做三件事：防抖合并（300ms 内多次广播只渲染一次）、
+// 隐藏时挂起（恢复可见后补一次）、避免与上一次渲染重叠。
+let dashRefreshTimer = null;
+let dashRefreshPendingWhileHidden = false;
+
+function requestDashboardRefresh() {
+  if (document.hidden) {
+    dashRefreshPendingWhileHidden = true;
+    return;
+  }
+  if (dashRefreshTimer) clearTimeout(dashRefreshTimer);
+  dashRefreshTimer = setTimeout(() => {
+    dashRefreshTimer = null;
     if (window.renderDashboardSlots) {
       window.renderDashboardSlots();
     }
+  }, 300);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && dashRefreshPendingWhileHidden) {
+    dashRefreshPendingWhileHidden = false;
+    requestDashboardRefresh();
+  }
+});
+
+try {
+  listen('webbox://dashboard-updated', () => {
+    requestDashboardRefresh();
   });
 } catch(e) {}
 
@@ -680,7 +706,30 @@ async function saveAppPreviewSettings(appId, mode) {
   }
 }
 
+// 并发保护：函数内部有大量 await（插件 getCards/getPreviews 等），
+// 重叠执行会交错清空/重建同一批 DOM，造成无谓的重排重绘叠加。
+// 渲染中若再被调用，只标记一次"待重渲染"，当前轮结束后补跑。
+let _dashRendering = false;
+let _dashRerunQueued = false;
+
 async function renderDashboardSlots() {
+  if (_dashRendering) {
+    _dashRerunQueued = true;
+    return;
+  }
+  _dashRendering = true;
+  try {
+    await renderDashboardSlotsInner();
+  } finally {
+    _dashRendering = false;
+    if (_dashRerunQueued) {
+      _dashRerunQueued = false;
+      renderDashboardSlots();
+    }
+  }
+}
+
+async function renderDashboardSlotsInner() {
   await loadAppPreviewSettings();
   const focusSection = document.getElementById('sidebar-focus-section');
   const focusNav = document.getElementById('sidebar-focus-nav');
