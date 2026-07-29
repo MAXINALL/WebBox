@@ -175,7 +175,9 @@ pub fn get_initialization_script() -> String {
       // 音量（系统音量键）
       volumeUp: async () => invoke('control_media', { action: 'volume_up' }),
       volumeDown: async () => invoke('control_media', { action: 'volume_down' }),
-      control: async (action, value) => invoke('control_media', { action, value })
+      control: async (action, value) => invoke('control_media', { action, value }),
+      getSessions: async () => invoke('get_media_sessions'),
+      setActiveSession: async (appId) => invoke('set_active_media_session', { appId })
     },
     plugin: (pluginName) => new Proxy({}, {
       get: (_t, command) => {

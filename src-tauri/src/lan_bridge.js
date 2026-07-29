@@ -117,7 +117,9 @@
       // 音量（系统音量键）
       volumeUp: async () => invoke('control_media', { action: 'volume_up' }),
       volumeDown: async () => invoke('control_media', { action: 'volume_down' }),
-      control: async (action, value) => invoke('control_media', { action, value })
+      control: async (action, value) => invoke('control_media', { action, value }),
+      getSessions: async () => invoke('get_media_sessions'),
+      setActiveSession: async (appId) => invoke('set_active_media_session', { appId })
     },
     // 插件宿主命令代理：网页只能按 (插件名, 命令名, 参数) 触发插件已声明的受控命令，
     // 与桌面 WebView 注入的 WebBox.plugin 对称。底层脚本/程序由插件 manifest 声明，网页无法指定。
