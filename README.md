@@ -40,6 +40,10 @@ src-tauri/src/
 │   └── system_utils.rs      # Windows 原生系统通知、桌面快捷方式与底层初始化 Bridge 脚本
 ```
 
+### ⚠️ 特殊架构设计说明
+
+* **主窗口按需静默构建**：`src-tauri/tauri.conf.json` 中配置的 `app.windows` 数组被特意保持留空（`"windows": []`）。这是因为本软件需要支持快捷方式的 `--open-app` 静默模式参数分支（逻辑在 `src-tauri/src/lib.rs` 的窗口构建流程中实现），主窗口完全是在 Rust 后端代码中动态判断并进行构建的，而非配置遗漏。
+
 ---
 
 ## 插件生态与开发者支持

@@ -179,9 +179,6 @@ export async function addAppFromPath(path) {
           window.refreshGroupBar(cachedApps);
         }
         
-        // 清除该应用的缩略图缓存，确保下次加载时重新拉取
-        clearThumbnailCache(existingApp.id);
-        
         // 给出明确的成功反馈
         const msg = wasRunning
           ? `已成功覆盖更新「${existingApp.name}」。\n应用已停止，请重新启动以加载新内容。`
@@ -259,46 +256,6 @@ export function checkEmptyState() {
   }
 }
 window.checkEmptyState = checkEmptyState;
-
-export async function loadThumbnail(imgEl, appId) {
-  if (!imgEl) return;
-  try {
-    if (thumbnailCache.has(appId)) {
-      const cachedData = thumbnailCache.get(appId);
-      if (cachedData) {
-        imgEl.src = cachedData;
-        imgEl.style.display = 'block';
-        const placeholder = imgEl.parentElement.querySelector('.card-thumbnail-placeholder');
-        if (placeholder) placeholder.style.display = 'none';
-      } else {
-        imgEl.style.display = 'none';
-        const placeholder = imgEl.parentElement.querySelector('.card-thumbnail-placeholder');
-        if (placeholder) placeholder.style.display = 'flex';
-      }
-      return;
-    }
-
-    const data = await api.getThumbnail(appId);
-    thumbnailCache.set(appId, data);
-
-    if (data) {
-      imgEl.src = data;
-      imgEl.style.display = 'block';
-      const placeholder = imgEl.parentElement.querySelector('.card-thumbnail-placeholder');
-      if (placeholder) {
-        placeholder.style.display = 'none';
-      }
-    } else {
-      imgEl.style.display = 'none';
-      const placeholder = imgEl.parentElement.querySelector('.card-thumbnail-placeholder');
-      if (placeholder) {
-        placeholder.style.display = 'flex';
-      }
-    }
-  } catch (e) {
-    console.error('加载缩略图失败:', e);
-  }
-}
 
 function appendAppCard(app, runningInfo, index = 0) {
   const card = document.createElement('div');
@@ -804,13 +761,8 @@ export function setFilterGroup(group) {
   renderAppList(cachedApps, cachedRunning);
 }
 
-// Export getActiveGroup and thumbnail utility
+// Export getActiveGroup utility
 export function getActiveGroup() { return activeGroup; }
-
-const thumbnailCache = new Map();
-export function clearThumbnailCache(appId) {
-  thumbnailCache.delete(appId);
-}
 
 export function getCachedApps() { return cachedApps; }
 export function getCachedRunning() { return cachedRunning; }

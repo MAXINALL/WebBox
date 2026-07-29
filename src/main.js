@@ -1,7 +1,7 @@
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { api } from './ipc.js';
-import { renderAppList, addAppFromPath, getActiveGroup, setFilterGroup, loadThumbnail, clearThumbnailCache, getCachedApps, getCachedRunning, escapeHtml } from './apps.js';
+import { renderAppList, addAppFromPath, getActiveGroup, setFilterGroup, getCachedApps, getCachedRunning, escapeHtml } from './apps.js';
 
 // ── GPU 护栏：页面不可见时暂停一切 CSS 动画 ──
 // WebView2 在窗口隐藏（如最小化到托盘）时不会自动挂起渲染管线，
@@ -1761,17 +1761,7 @@ async function init() {
     }
   });
 
-  // 4. 监听截图完成通知，实时增量刷新卡片缩略图
-  await listen('thumbnail-updated', (event) => {
-    const appId = event.payload;
-    if (appId) {
-      const imgEl = document.querySelector(`img[data-app-id="${appId}"]`);
-      if (imgEl) {
-        clearThumbnailCache(appId);
-        loadThumbnail(imgEl, appId);
-      }
-    }
-  });
+
 
   // 5. 监听共享数据更新通知，实时重新渲染插件槽位
   await listen('shared-data-updated', (event) => {

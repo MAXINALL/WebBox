@@ -585,7 +585,7 @@ npm run tauri build
 > 想绝对稳妥就清缓存重编：`cd src-tauri && cargo clean && npm run tauri build`。
 
 **本项目已开放的内置命令**（都在 `default.toml` 的 allow 列表里）：
-`list_apps` `add_app` `remove_app` `update_app` `start_app` `stop_app` `get_running_apps` `open_in_browser` `pick_folder` `detect_entry` `get_thumbnail` `open_app_window` `export_app` `backup_app` `get_app_storage_sizes` `clear_app_cache` `clear_app_backup` `get_global_config` `update_global_config` `restore_backup` `create_desktop_shortcut` `list_app_backups` `write_shared_data` `read_shared_data` `list_shared_data` `remove_shared_data` `shared_data_exists` `get_shared_data_base_path` `send_notification` `launch_app_by_name` `set_always_on_top` `set_window_size` `set_window_position` `set_window_decorations` `minimize_window` `close_window` `install_plugin_from_zip` `list_plugins` `open_plugins_folder` `get_plugin_script` `control_media` `get_media_info` `run_command` `run_powershell`
+`list_apps` `add_app` `remove_app` `update_app` `start_app` `stop_app` `get_running_apps` `open_in_browser` `pick_folder` `detect_entry` `get_thumbnail` `open_app_window` `export_app` `backup_app` `get_app_storage_sizes` `clear_app_cache` `clear_app_backup` `get_global_config` `update_global_config` `restore_backup` `create_desktop_shortcut` `list_app_backups` `write_shared_data` `read_shared_data` `list_shared_data` `remove_shared_data` `shared_data_exists` `get_shared_data_base_path` `send_notification` `launch_app_by_name` `set_always_on_top` `set_window_size` `set_window_position` `set_window_decorations` `minimize_window` `close_window` `install_plugin_from_zip` `list_plugins` `open_plugins_folder` `get_plugin_script` `control_media` `get_media_info` `invoke_plugin_command`
 
 ---
 
@@ -608,8 +608,32 @@ npm run tauri build
 
 ## 附录 D：底层能力现状与扩展哲学
 
-- **通用出口**：`run_command(program, args)` 与 `run_powershell(script)` 是两个"万能"底层原语。前一个是跑任意程序，后一个跑 PowerShell（已强制 UTF-8 输出，避免中文乱码）。凡是"问—答"式的系统控制（调亮度、锁屏、启动程序、串口单次指令、读写注册表……）都可以**只写一段网页 + 一段 PowerShell 字符串**，经 `WebBox.system.powershell` 出口实现，**零 Rust 重编**。
+- **声明式宿主命令注册 (hostCommands)**：系统已彻底下架直接运行任意 shell 命令与进程的万能底层原语（原 `run_command` 和 `run_powershell` 均已移除）。凡是需要调用系统能力的插件，必须在 `manifest.json` 中配置 `hostCommands` 段进行声明式注册。网页端只能通过 `window.WebBox.plugin('<plugin_name>').<command-name>(params)`（或底层的 `invoke_plugin_command`）触发这些受控命令，零 Rust 重编，确保安全边界。
+  配置示例（`manifest.json`）：
+  ```json
+  {
+    "hostCommands": [
+      {
+        "name": "echo",
+        "runtime": "powershell",
+        "script": "echo.ps1",
+        "params": {
+          "text": {
+            "type": "string",
+            "required": true
+          }
+        }
+      }
+    ]
+  }
+  ```
+  前端调用示例：
+  ```javascript
+  const res = await window.WebBox.plugin('my-plugin').echo({ text: 'hello' });
+  console.log(res); // 打印返回数据
+  ```
+  底层在执行时会执行参数类型/长度白名单校验、防路径穿越校验，并经由 `WEBBOX_PARAMS` 环境变量将参数以结构化 JSON 传递给脚本，彻底消除脚本文本拼接注入风险。
 - **专用封装（媒体）**：`WebBox.media` 统一封装**媒体读取与控制**，底层直接调 Rust `windows` crate 的**系统媒体控制（GSMTC）**，**零 PowerShell**。`info()` 读当前媒体会话（曲名/歌手/专辑/进度/状态/封面 base64/控制能力），`control(action, value)`（及 `play/pause/prev/next/seek/setRate/setShuffle/setRepeat/volumeUp/volumeDown` 等便捷方法）发控制指令。传输类（`prev`/`next`/`play_pause`）直接调媒体会话的 `TrySkip*Async`，**不依赖窗口焦点**；音量类走 `keybd_event` 发系统音量键（GSMTC 不暴露会话音量）。**PC 与手机走同一套 `WebBox.media` API**：手机经局域网 `POST /api/invoke` → 后端 `get_media_info`/`control_media` 代为执行，行为完全一致。
 - **媒体为何走系统 GSMTC 而非各播放器私有接口**：GSMTC 是系统级聚合，任何接入系统媒体控制的播放器都能被同一套接口读取与控制，通用性最强（具体选型取舍与踩坑见《避坑文档》）。
-- **⚠️ 异步命令防卡死铁律**：`run_command` / `run_powershell` 内部启动子进程（`powershell.exe` 等）必须放进 `tokio::task::spawn_blocking`，**绝不能在 `async fn` 里直接调用阻塞式 `Command::output()`**；`get_media_info` / `control_media` 内部对 GSMTC 的阻塞式 WinRT 调用同样包在 `spawn_blocking` 里。直接阻塞会卡死 Tauri 的 async 运行时工作线程，导致命令无法返回。前端页面也应对轮询与控制调用加"在途锁"（in-flight guard）防止并发堆积。
-- **真正需要改 Rust 的场景**：需要"长连接 / 持续流式"能力时（如串口实时监控、WebSocket 双向通信），PowerShell 一次性执行为主的模式不合适，此时才值得新增专用命令或独立后端服务。媒体读取 + 控制已用专用 Rust 命令（`get_media_info` / `control_media`）覆盖 PC 与手机，**不在此列**。只有当你要实时透传某个"只暴露 PC 本机 localhost、且不愿走系统接口"的私有服务给手机时，才需要在后端（axum，`server.rs`）加代理。
+- **⚠️ 异步命令防卡死铁律**：后端调用宿主命令（PowerShell 脚本或外部程序）或 `get_media_info` / `control_media` 时，必须以异步管道或 `tokio::task::spawn_blocking` 的非阻塞方式执行，**绝不能在 `async fn` 里直接调用阻塞式的 `Command::output()`**，以免卡死 Tauri 的异步运行时工作线程。前端页面同样应对频繁的控制调用加“在途锁”（in-flight guard）防止并发请求堆积。
+- **真正需要改 Rust 的场景**：需要"长连接 / 持续流式"能力时（如串口实时监控、WebSocket 双向通信），PowerShell 且声明式宿主命令一次性执行为主的模式不合适，此时才值得新增专用命令或独立后端服务。媒体读取 + 控制已用专用 Rust 命令（`get_media_info` / `control_media`）覆盖 PC 与手机，**不在此列**。只有当你要实时透传某个"只暴露 PC 本机 localhost、且不愿走系统接口"的私有服务给手机时，才需要在后端（axum，`server.rs`）加代理。

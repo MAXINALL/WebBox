@@ -21,42 +21,45 @@
 ### 1.1 设计美学哲学 (Codex 莫兰迪风格)
 - **色彩调性**：全盘采用低饱和、沉稳高雅的 Codex 莫兰迪色系（暖灰、乳白、低彩度淡黄、炭黑）。严禁使用高饱和度纯红、纯蓝、纯绿。
 - **圆角体系**：
-  - 窗口/卡片大容器：`12px` / `16px`
-  - 文本框与内嵌组：`8px`
-  - 主操作按钮/标签：`20px` 胶囊圆角
+  - 窗口/卡片大容器：`var(--radius-lg)` (12px) / `var(--radius-codex-card)` (14px)
+  - 文本框与内嵌组：`var(--radius-md)` (8px)
   - 标题栏控制按钮：`0px` 直角铺满（依赖操作系统 HWND 窗口边缘原生裁剪）
-- **字体族**：`Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`
+- **字体族**：`var(--font-sans)`（即 `-apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif`）
 
 ### 1.2 全局 CSS 变量定义 (Design Tokens)
 ```css
 :root {
-  /* 基础背景层级 */
-  --bg-app: #f4f4f5;              /* 软件全局底层背景色 (纯净暖灰) */
-  --bg-sidebar: #eaeaea;          /* 侧边栏背景色 */
-  --bg-surface: #ffffff;          /* 内容卡片/弹窗主表面背景 */
-  --bg-card-highlight: #FAF6F0;   /* 应用卡片视觉顶部预览区背景 (暖调浅米黄) */
+  /* 背景层级 */
+  --bg-base:       #fafafa;     /* 页面底色 — 清爽微灰 */
+  --bg-surface:    #ffffff;     /* 卡片/面板 — 纯白 */
+  --bg-elevated:   #ffffff;     /* 悬浮/弹窗 — 纯白 */
+  --bg-hover:      #fafafa;     /* 悬停态背景 */
+  --bg-active:     #f4f4f5;     /* 按下态背景 */
 
-  /* 文字颜色体系 */
-  --text-primary: #18181b;        /* 主要文字/标题 (莫兰迪深黑) */
-  --text-secondary: #71717a;      /* 次要描述/标签文字 (中灰) */
-  --text-muted: #a1a1aa;          /* 弱化占位符文字 */
+  /* 纯粹超浅纯暖灰按钮背景 */
+  --bg-btn-grey:   #f4f4f5;
+  --bg-btn-grey-hover: #e4e4e7;
 
-  /* 边框与分割线 */
-  --border-default: #e4e4e7;      /* 默认浅灰边框 */
-  --border-subtle: #f4f4f5;       /* 极浅分割线 */
+  /* 极浅边框令牌 */
+  --border-default:     #e4e4e7;
+  --border-hover:       #d4d4d8;
+  --border-focus:       #2563eb;
 
-  /* 状态色与 Accent (莫兰迪调和色) */
-  --accent-primary: #18181b;       /* 核心按键背景 */
-  --accent-primary-hover: #27272a; /* 核心按键 Hover */
-  --badge-warning-bg: #fee2e2;     /* 今日未练/警示 Badge 背景 (浅粉) */
-  --badge-warning-text: #dc2626;   /* 警示文字 */
-  --badge-success-bg: #d1fae5;     /* 已完成 Badge 背景 (浅绿) */
-  --badge-success-text: #059669;   /* 成功文字 */
+  /* 文字 */
+  --text-primary:    #18181b;   /* 主文字 — 清爽近黑 */
+  --text-secondary:  #71717a;   /* 副文字/弱化子项 — 标准中灰 */
+  --text-muted:      #a1a1aa;   /* 提示文字 — 浅灰 */
+  --text-inverse:    #ffffff;
 
-  /* 阴影体系 */
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-  --shadow-modal: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  /* 强调色 */
+  --accent:          #2563eb;
+  --accent-hover:    #1d4ed8;
+  --accent-light:    rgba(37, 99, 235, 0.08);
+
+  /* 状态色 */
+  --status-running:     #10b981;   /* 运行中 — 实心绿点、呼吸环、成功文字 */
+  --status-running-bg:  rgba(16, 185, 129, 0.12);  /* 极淡绿晕、局域网标签底 */
+  --status-stopped:     #a1a1aa;   /* 已停止 — 灰点 */
 }
 ```
 
@@ -129,15 +132,14 @@ async function updateMaximizeIcon() {
 
 ### 4.2 卡片区域拆解
 1. **顶部视觉展示区 (Card Hero Area)**：
-   - 高度：`140px`
-   - 背景色：`var(--bg-card-highlight)` (#FAF6F0) 或调和灰色。
-   - 居中放置 48x48px 应用图标或默认 SVG 占位图。
-   - 左上角绝对定位状态 Badge（如“今日未练”浅红胶囊块）。
+   - 高度：比例固定为 `16:10`（使用 `aspect-ratio: 16 / 10` 宽画幅）。
+   - 背景色：莫兰迪渐变色（`background: linear-gradient(...)`）或调和灰色。
+   - 居中放置 48x48px 玻璃质感应用图标。
 2. **底部操作与信息区 (Card Footer)**：
    - Padding: `12px 16px`
    - 应用名称（`font-weight: 600; font-size: 14px;`）与分类 Tag（如“健康”浅灰胶囊）。
    - 右侧操作按钮组：
-     - **【启动】按钮**：莫兰迪深黑胶囊按钮（`background: #18181b; color: #fff; padding: 6px 16px; border-radius: 20px; font-size: 12px;`）。运行中状态变为无边框纯暖灰。
+     - **【启动】按钮**：莫兰迪灰底描边按钮（`background: var(--bg-btn-grey); border: 1px solid var(--border-default); border-radius: var(--radius-md);`）。运行中状态背景变为淡绿色，文字点亮为绿色（`color: var(--status-running); background: var(--status-running-bg);`）。
      - **【三点收纳】按钮**：圆形三点 SVG 图标按钮，点击展开下拉菜单。
 
 ### 4.3 三点下拉菜单规范 (Dropdown Rules)
@@ -327,8 +329,8 @@ input::-webkit-calendar-picker-indicator {
 }
 
 body {
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background-color: var(--bg-app);
+  font-family: var(--font-sans);
+  background-color: var(--bg-base);
   color: var(--text-primary);
   overflow: hidden;
   user-select: none;

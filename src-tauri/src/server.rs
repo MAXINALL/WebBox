@@ -190,9 +190,35 @@ struct InvokeResponse {
     error: Option<String>,
 }
 
+/// 局域网（HTTP API）允许调用的后端指令白名单。
+/// 本清单须与 `lib.rs` 中的 Tauri IPC 命令白名单（generate_handler! 内注册的命令）保持安全逻辑一致。
+/// 注意：并非所有本地命令都允许局域网直接触达。
+const LAN_ALLOWED_COMMANDS: &[&str] = &[
+    "list_plugins",
+    "get_plugin_script",
+    "write_shared_data",
+    "read_shared_data",
+    "list_shared_data",
+    "remove_shared_data",
+    "shared_data_exists",
+    "send_notification",
+    "control_media",
+    "get_media_info",
+    "invoke_plugin_command",
+];
+
 async fn handle_http_invoke(
     axum::Json(payload): axum::Json<InvokeRequest>,
 ) -> axum::Json<InvokeResponse> {
+    // 局域网白名单单源查表拦截，防止安全旁路
+    if !LAN_ALLOWED_COMMANDS.contains(&payload.cmd.as_str()) {
+        return axum::Json(InvokeResponse {
+            success: false,
+            data: None,
+            error: Some(format!("不支持的局域网调用指令: {}", payload.cmd)),
+        });
+    }
+
     let result: Result<serde_json::Value, String> = match payload.cmd.as_str() {
         "list_plugins" => {
             crate::commands::list_plugins()
