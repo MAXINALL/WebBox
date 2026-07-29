@@ -444,7 +444,7 @@ mod media_impl {
 
         let app_name = session
             .SourceAppUserModelId()
-            .map(|h| h.to_string())
+            .map(|h| clean_app_name(&h.to_string()))
             .unwrap_or_default();
         let shuffle = pb
             .IsShuffleActive()
