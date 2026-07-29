@@ -111,7 +111,7 @@
         <!-- 内容滚动视图区 -->
         <section class="content-area">
           <!-- 主视图包裹层 -->
-          <div id="main-apps-view" style="display: flex; flex-direction: column; gap: 20px; width: 100%; height: 100%;">
+          <div id="main-apps-view" class="view-flex-col" style="height: 100%;">
             <!-- 空状态 -->
             <div id="empty-state" class="empty-state" style="display: none;">
               <svg class="empty-state-icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -125,7 +125,7 @@
             <div id="app-list" class="app-grid"></div>
           </div>
 
-          <div id="settings-view" class="tab-content-hidden" style="display: flex; flex-direction: column; gap: 20px; width: 100%;">
+          <div id="settings-view" class="tab-content-hidden view-flex-col">
             
             <!-- 1. 常规设置 Tab (1:1 Codex 全局基类) -->
             <div id="tab-content-general" class="tab-content">
@@ -341,14 +341,14 @@
             </div>
             
             <!-- 就地展开的备份还原选择区 -->
-            <div id="settings-restore-expand-area" style="display: none; margin-top: 8px; padding: 10px; background: rgba(0, 0, 0, 0.015); border-radius: 8px; flex-direction: column; gap: 8px; border: none !important;">
+            <div id="settings-restore-expand-area" class="settings-restore-area" style="display: none;">
               <div style="font-size: 11px; color: var(--text-secondary);">请选择要还原的历史版本：</div>
               <div style="width: 100%;">
                 <select id="settings-restore-select" class="form-select" style="width: 100%;"></select>
               </div>
               <div style="display: flex; justify-content: flex-end; gap: 8px; width: 100%;">
-                <button id="btn-settings-restore-confirm" class="btn-primary" style="padding: 0 14px !important; font-size: 12px !important; height: 30px !important;">确定恢复</button>
-                <button id="btn-settings-restore-cancel" class="btn-secondary" style="padding: 0 14px !important; font-size: 12px !important; height: 30px !important;">取消</button>
+                <button id="btn-settings-restore-confirm" class="btn-primary btn-compact">确定恢复</button>
+                <button id="btn-settings-restore-cancel" class="btn-secondary btn-compact">取消</button>
               </div>
             </div>
           </div>

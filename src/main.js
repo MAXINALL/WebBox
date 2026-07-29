@@ -959,6 +959,7 @@ async function renderDashboardSlotsInner() {
       // “图标”选项
       const iconItem = document.createElement('div');
       iconItem.className = 'submenu-item' + (currentMode === 'icon' ? ' active' : '');
+      iconItem.setAttribute('tabindex', '0');
       iconItem.textContent = '图标';
       iconItem.addEventListener('click', async (e) => {
         e.stopPropagation();
@@ -970,6 +971,7 @@ async function renderDashboardSlotsInner() {
       appWidgets.forEach(widget => {
         const item = document.createElement('div');
         item.className = 'submenu-item' + (currentMode === widget.id ? ' active' : '');
+        item.setAttribute('tabindex', '0');
         item.textContent = widget.name;
         item.addEventListener('click', async (e) => {
           e.stopPropagation();

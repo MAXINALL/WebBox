@@ -56,6 +56,14 @@
   --font-sans:   -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
   --font-mono:   'JetBrains Mono', 'SF Mono', monospace;
 
+  /* 字号 Scale 令牌 (R4) */
+  --font-size-xs:   10px;
+  --font-size-sm:   11px;
+  --font-size-md:   12px;
+  --font-size-base: 13px;
+  --font-size-lg:   14px;
+  --font-size-xl:   15px;
+
   /* 动效 */
   --ease-out:        cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in:         cubic-bezier(0.55, 0, 1, 0.45);
@@ -97,24 +105,23 @@ body {
 /* ===== 按钮组件 ===== */
 /* 主按钮 / Codex 暖灰全局按钮 */
 .btn-primary {
-  background: var(--bg-btn-grey) !important;
-  color: var(--text-primary) !important;
-  border: 1px solid var(--border-default) !important;
-  border-radius: var(--radius-md) !important;
+  background: var(--bg-btn-grey);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
   padding: 8px 16px;
-  font-size: 13px;
+  font-size: var(--font-size-base);
   font-weight: 500;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  box-shadow: none !important;
+  box-shadow: none;
   transition: all var(--duration-fast) var(--ease-out);
 }
 
 .btn-primary:hover {
-  /* 基态 background 带 !important，hover 需同级才能生效；用灰 hover 令牌而非蓝色 accent，保持暖灰基调 */
-  background: var(--bg-btn-grey-hover) !important;
+  background: var(--bg-btn-grey-hover);
   transform: translateY(-1px);
 }
 
@@ -214,9 +221,9 @@ body {
 }
 
 .sidebar-header {
-  font-size: 12px;
+  font-size: var(--font-size-md);
   font-weight: 500;
-  color: #8e8e93;
+  color: var(--text-secondary);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -232,9 +239,9 @@ body {
 }
 
 .sidebar-group-title {
-  font-size: 12px;
+  font-size: var(--font-size-md);
   font-weight: 500;
-  color: #8e8e93;
+  color: var(--text-secondary);
   letter-spacing: 0.02em;
   padding: 12px 8px 4px 8px;
 }
@@ -252,7 +259,7 @@ body {
   max-width: 115px;
   display: inline-block;
   font-weight: 500; /* 原 450：Microsoft YaHei 无此字重会舍入 400，中文半粗失效，统一为 500 */
-  color: #0f172a;
+  color: var(--text-primary);
 }
 
 .sidebar-btn.completed-item {
@@ -260,8 +267,8 @@ body {
 }
 
 .sidebar-empty-hint {
-  font-size: 12px;
-  color: #9ca3af;
+  font-size: var(--font-size-md);
+  color: var(--text-muted);
   padding: 4px 8px;
   font-weight: 400;
 }
@@ -288,8 +295,8 @@ body {
   background: transparent;
   border: var(--border-width) solid transparent;
   text-align: left;
-  color: #0f172a;
-  font-size: 13px;
+  color: var(--text-primary);
+  font-size: var(--font-size-base);
   font-weight: 500; /* 原 450：Microsoft YaHei 无此字重会舍入 400，中文半粗失效，统一为 500 */
   padding: 7px 10px;
   border-radius: var(--radius-sm);
@@ -302,8 +309,8 @@ body {
 }
 
 .sidebar-btn {
-  color: #0f172a;
-  font-size: 13px;
+  color: var(--text-primary);
+  font-size: var(--font-size-base);
   font-weight: 500; /* 原 450：Microsoft YaHei 无此字重会舍入 400，中文半粗失效，统一为 500 */
   display: flex;
   align-items: center;
@@ -402,9 +409,9 @@ body {
   position: relative;
   touch-action: none; /* 允许卡片自身接管指针拖动，避免触摸时触发页面滚动 */
   background: var(--bg-surface);
-  border: none !important; /* 无边框设计 */
-  border-radius: 16px !important; /* 升级圆角 */
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important; /* 微妙底影 */
+  border: none; /* 无边框设计 */
+  border-radius: 16px; /* 升级圆角 */
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04); /* 微妙底影 */
   /* overflow: hidden 已移除：否则 .card-more-menu 向上弹出时会被卡片上边界裁剪。
      圆角裁剪改由 .card-thumbnail / .card-body 各自负责。 */
   display: flex;
@@ -418,7 +425,7 @@ body {
 
 .app-card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
 }
 
 .app-card:active {
@@ -438,7 +445,7 @@ body {
 
 /* 拖动落点占位符 */
 .card-placeholder {
-  border: 2px dashed #c7c7cc;
+  border: 2px dashed var(--border-hover);
   border-radius: 16px;
   background: rgba(0, 0, 0, 0.03);
   box-sizing: border-box;
@@ -479,10 +486,10 @@ body {
 /* 标题旁边的极简分类标签 */
 .card-title-container .card-badge {
   position: static !important;
-  background: rgba(0, 0, 0, 0.04) !important;
+  background: rgba(0, 0, 0, 0.06) !important;
   border: none !important;
-  color: var(--text-secondary) !important;
-  font-size: 10px !important;
+  color: var(--text-primary) !important;
+  font-size: var(--font-size-xs) !important;
   font-weight: 500 !important;
   padding: 2px 8px !important;
   border-radius: 10px !important;
@@ -496,7 +503,7 @@ body {
 }
 
 .card-title-container .card-badge:hover {
-  background: rgba(0, 0, 0, 0.08) !important;
+  background: rgba(0, 0, 0, 0.12) !important;
   color: var(--text-primary) !important;
   transform: none !important;
 }
@@ -1851,23 +1858,23 @@ input::-webkit-calendar-picker-indicator {
 
 /* 模仿图6：精致高对比圆角矩形输入框 */
 #settings-view .form-input {
-  border-radius: 8px !important;
-  padding: 8px 14px !important;
+  border-radius: var(--radius-md);
+  padding: 8px 14px;
   background: var(--bg-surface);
-  border: 1px solid var(--border-default) !important; /* 默认浅灰色边框 */
+  border: 1px solid var(--border-default); /* 默认浅灰色边框 */
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--font-size-base);
   outline: none;
   transition: all var(--duration-fast) var(--ease-out);
 }
 
 #settings-view .form-input:hover {
-  border-color: var(--border-hover) !important;
+  border-color: var(--border-hover);
 }
 
 #settings-view .form-input:focus {
-  border-color: rgba(0, 0, 0, 0.75) !important; /* 选中/聚焦时才是深黑色 */
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05) !important;
+  border-color: rgba(0, 0, 0, 0.75); /* 选中/聚焦时才是深黑色 */
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05);
 }
 
 /* 模仿图4：美化设置内部的次要按钮（多按钮并排放置时）为灰色药丸，消除蓝色描边 */
@@ -2357,7 +2364,7 @@ input::-webkit-calendar-picker-indicator {
   display: flex;
   align-items: center;
   justify-content: flex-end; /* 右对齐，消除按钮过长问题 */
-  gap: 8px !important;
+  gap: 8px;
   margin-top: auto;
   width: 100%;
 }
@@ -2365,38 +2372,38 @@ input::-webkit-calendar-picker-indicator {
 /* 按钮样式全局高度和对齐统合，彻底规避文字行高不一致与边框高度差 Bug */
 .card-actions button {
   display: inline-flex; /* 去除 !important 允许行内 style="display: none;" 覆盖隐藏 */
-  align-items: center !important;
-  justify-content: center !important;
-  height: 32px !important;
-  border: none !important;
-  box-sizing: border-box !important;
-  font-family: inherit !important;
-  font-size: 12px !important;
-  line-height: 1 !important;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  border: none;
+  box-sizing: border-box;
+  font-family: inherit;
+  font-size: var(--font-size-md);
+  line-height: 1;
   cursor: pointer;
 }
 
 /* 仅向文本按钮添加 padding，精准排除圆形三点触发按钮 */
 .card-actions button:not(.btn-more-trigger) {
-  padding: 0 16px !important;
+  padding: 0 16px;
 }
 
 .card-actions .btn-start {
-  border-radius: 20px !important;
+  border-radius: 20px;
   font-weight: 600;
 }
 
 .card-actions .btn-open {
-  border-radius: 20px !important;
+  border-radius: 20px;
   font-weight: 600;
-  background: rgba(0, 0, 0, 0.04) !important;
-  color: var(--text-secondary) !important;
-  transition: all var(--duration-fast) var(--ease-out) !important;
+  background: rgba(0, 0, 0, 0.04);
+  color: var(--text-secondary);
+  transition: all var(--duration-fast) var(--ease-out);
 }
 
 .card-actions .btn-open:hover {
-  background: rgba(0, 0, 0, 0.08) !important;
-  color: var(--text-primary) !important;
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--text-primary);
 }
 
 /* 三点下拉菜单容器 */
@@ -2444,7 +2451,8 @@ input::-webkit-calendar-picker-indicator {
   transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
 }
 
-.card-more-dropdown.show .card-more-menu {
+.card-more-dropdown.show .card-more-menu,
+.card-more-dropdown:focus-within .card-more-menu {
   display: flex;
   opacity: 1;
   transform: translateY(0) scale(1);
@@ -2518,7 +2526,8 @@ input::-webkit-calendar-picker-indicator {
   background: transparent;
 }
 
-.show-as-trigger:hover .show-as-submenu {
+.show-as-trigger:hover .show-as-submenu,
+.show-as-trigger:focus-within .show-as-submenu {
   display: flex;
   opacity: 1;
   transform: translateX(-2px) scale(1);
@@ -2716,11 +2725,11 @@ input::-webkit-calendar-picker-indicator {
   padding: 4px 10px;
   border-radius: 16px;
   border: 1px solid var(--accent);
-  font-size: 13px;
+  font-size: var(--font-size-base);
   outline: none;
   width: 110px;
   background: #ffffff;
-  color: #0f172a;
+  color: var(--text-primary);
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
 }
 
@@ -2739,9 +2748,9 @@ input::-webkit-calendar-picker-indicator {
 
 #tab-content-plugins .settings-group-section-title {
   margin: 10px 0 6px 0 !important;
-  font-size: 12px !important;
+  font-size: var(--font-size-md) !important;
   font-weight: 500 !important;
-  color: #8e8e93 !important;
+  color: var(--text-secondary) !important;
 }
 
 /* Codex 风格已安装插件列表 (100% 全局令牌继承) */
@@ -2811,5 +2820,30 @@ input::-webkit-calendar-picker-indicator {
   align-items: center;
   gap: 10px;
 }
+
+/* ===== 待办清单 R3 抽取的内联样式类 ===== */
+.view-flex-col {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+}
+
+.settings-restore-area {
+  margin-top: 8px;
+  padding: 10px;
+  background: rgba(0, 0, 0, 0.015);
+  border-radius: 8px;
+  flex-direction: column;
+  gap: 8px;
+  border: none !important;
+}
+
+.btn-compact {
+  padding: 0 14px !important;
+  font-size: 12px !important;
+  height: 30px !important;
+}
+
 
 
