@@ -1,0 +1,17 @@
+{
+  "name": "tauri-skills",
+  "displayName": "Tauri v2 开发技能集",
+  "version": "1.0.0",
+  "description": "Tauri v2 cross-platform desktop and mobile app development skills (52 skills: setup, config, window, IPC, security, build, and official plugin integrations).",
+  "descriptionZh": "Tauri v2 跨平台桌面与移动应用开发技能集（52 个技能：脚手架、配置、窗口、IPC、安全、构建及官方插件集成）。",
+  "author": {
+    "name": "PartMe.AI",
+    "email": "partmeai@gmail.com"
+  },
+  "homepage": "https://github.com/full-stack-skills/tauri-skills",
+  "repository": "https://github.com/full-stack-skills/tauri-skills",
+  "keywords": ["qoder-plugin", "skill", "tauri", "rust", "desktop"],
+  "category": "developer-tools",
+  "tags": ["skill", "tauri"],
+  "skills": "./skills/"
+}
