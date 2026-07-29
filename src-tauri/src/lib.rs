@@ -123,6 +123,8 @@ pub fn run() {
             commands::notify_dashboard_updated,
             commands::control_media,
             commands::get_media_info,
+            commands::get_media_sessions,
+            commands::set_active_media_session,
             commands::invoke_plugin_command,
         ])
 

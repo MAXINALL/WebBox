@@ -204,6 +204,8 @@ const LAN_ALLOWED_COMMANDS: &[&str] = &[
     "send_notification",
     "control_media",
     "get_media_info",
+    "get_media_sessions",
+    "set_active_media_session",
     "invoke_plugin_command",
     "get_shared_data_base_path",
 ];
@@ -305,6 +307,19 @@ async fn handle_http_invoke(
             struct Args { plugin: String, command: String, #[serde(default)] params: serde_json::Value }
             match serde_json::from_value::<Args>(payload.args) {
                 Ok(a) => crate::commands::run_plugin_host_command(a.plugin, a.command, a.params).await,
+                Err(e) => Err(format!("参数解析失败: {}", e)),
+            }
+        }
+        "get_media_sessions" => {
+            crate::commands::get_media_sessions().await
+                .map(|list| serde_json::to_value(&list).unwrap_or(serde_json::Value::Null))
+        }
+        "set_active_media_session" => {
+            #[derive(Deserialize)]
+            struct Args { #[serde(rename = "appId")] app_id: Option<String> }
+            match serde_json::from_value::<Args>(payload.args) {
+                Ok(args) => crate::commands::set_active_media_session(args.app_id).await
+                    .map(|_| serde_json::Value::Null),
                 Err(e) => Err(format!("参数解析失败: {}", e)),
             }
         }

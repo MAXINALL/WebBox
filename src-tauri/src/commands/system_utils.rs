@@ -308,8 +308,23 @@ mod media_impl {
     const VK_VOLUME_UP: u8 = 0xAF;
     const VK_VOLUME_DOWN: u8 = 0xAE;
 
+    static TARGET_APP_ID: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
     fn current_session() -> windows::core::Result<GlobalSystemMediaTransportControlsSession> {
         let mgr = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()?.get()?;
+        if let Some(target) = TARGET_APP_ID.read().ok().and_then(|guard| guard.clone()) {
+            if let Ok(sessions) = mgr.GetSessions() {
+                for i in 0..sessions.Size().unwrap_or(0) {
+                    if let Ok(s) = sessions.GetAt(i) {
+                        if let Ok(id) = s.SourceAppUserModelId() {
+                            if id.to_string() == target {
+                                return Ok(s);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         mgr.GetCurrentSession()
     }
 
@@ -522,6 +537,74 @@ mod media_impl {
             _ => Err("未知媒体操作".into()),
         }
     }
+
+    pub fn clean_app_name(id: &str) -> String {
+        // 1. 去掉 !App 等入口标识
+        let mut name = id.split('!').next().unwrap_or(id);
+        // 2. 去掉 UWP 的哈希后缀（如 _8wekyb3d8bbwe）
+        if let Some(pos) = name.rfind('_') {
+            let tail = &name[pos+1..];
+            if tail.len() == 13 && tail.chars().all(|c| c.is_alphanumeric()) {
+                name = &name[..pos];
+            }
+        }
+        // 3. 去掉 .exe 结尾
+        if name.to_lowercase().ends_with(".exe") {
+            name = &name[..name.len() - 4];
+        }
+        // 4. 如果是 com. 开头，去掉 com.
+        let mut name_str = name.to_string();
+        if name_str.starts_with("com.") {
+            name_str = name_str["com.".len()..].to_string();
+        }
+        // 5. 常见多媒体软件友好映射
+        let lower = name_str.to_lowercase();
+        if lower.contains("netease.cloudmusic") || lower.contains("cloudmusic") {
+            "网易云音乐".to_string()
+        } else if lower.contains("qqmusic") {
+            "QQ音乐".to_string()
+        } else if lower.contains("spotify") {
+            "Spotify".to_string()
+        } else if lower.contains("zunemusic") {
+            "Windows 媒体播放器".to_string()
+        } else if lower.contains("chrome") {
+            "谷歌浏览器".to_string()
+        } else if lower.contains("msedge") {
+            "微软Edge浏览器".to_string()
+        } else if lower.contains("firefox") {
+            "火狐浏览器".to_string()
+        } else {
+            name_str
+        }
+    }
+
+    pub fn get_media_sessions_sync() -> Result<Vec<(String, String)>, String> {
+        let mgr = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
+            .map_err(|e| e.to_string())?
+            .get()
+            .map_err(|e| e.to_string())?;
+        let sessions = mgr.GetSessions().map_err(|e| e.to_string())?;
+        let mut list = Vec::new();
+        for i in 0..sessions.Size().unwrap_or(0) {
+            if let Ok(s) = sessions.GetAt(i) {
+                if let Ok(id) = s.SourceAppUserModelId() {
+                    let raw_id = id.to_string();
+                    let clean = clean_app_name(&raw_id);
+                    list.push((raw_id, clean));
+                }
+            }
+        }
+        Ok(list)
+    }
+
+    pub fn set_active_media_session_sync(app_id: Option<String>) -> Result<(), String> {
+        if let Ok(mut guard) = TARGET_APP_ID.write() {
+            *guard = app_id;
+            Ok(())
+        } else {
+            Err("写入全局会话锁失败".to_string())
+        }
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -561,3 +644,32 @@ pub async fn control_media(
 
 // 说明：底层命令原语 run_command / run_powershell 已移除，
 // 网页不再能直接执行任意命令；改由插件宿主命令（见 commands::plugin_host）声明式暴露。
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+pub async fn get_media_sessions() -> Result<Vec<(String, String)>, String> {
+    tokio::task::spawn_blocking(media_impl::get_media_sessions_sync)
+        .await
+        .map_err(|e| format!("任务执行失败: {}", e))?
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+pub async fn get_media_sessions() -> Result<Vec<(String, String)>, String> {
+    Err("仅支持 Windows".into())
+}
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+pub async fn set_active_media_session(app_id: Option<String>) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || media_impl::set_active_media_session_sync(app_id))
+        .await
+        .map_err(|e| format!("任务执行失败: {}", e))?
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+pub async fn set_active_media_session(app_id: Option<String>) -> Result<(), String> {
+    let _ = app_id;
+    Err("仅支持 Windows".into())
+}
