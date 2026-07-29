@@ -17,6 +17,7 @@
 
 use std::collections::HashMap;
 use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use serde::Deserialize;
@@ -162,13 +163,8 @@ fn validate_one(key: &str, rule: &ParamRule, v: &serde_json::Value) -> Result<()
     Ok(())
 }
 
-/// 宿主命令执行核心（自由函数）：桌面 IPC 命令与局域网 `/api/invoke` 分支共用。
-pub async fn run_plugin_host_command(
-    plugin: String,
-    command: String,
-    params: serde_json::Value,
-) -> Result<serde_json::Value, String> {
-    // 插件名防穿越：只允许纯目录名。
+/// 插件名防穿越校验：只允许纯目录名（非空且不含 `..` `/` `\` `:`）。
+fn check_plugin_name(plugin: &str) -> Result<(), String> {
     if plugin.is_empty()
         || plugin.contains("..")
         || plugin.contains('/')
@@ -177,6 +173,51 @@ pub async fn run_plugin_host_command(
     {
         return Err("非法插件名".into());
     }
+    Ok(())
+}
+
+/// 解析并校验 PowerShell 脚本路径：拒绝穿越字符，canonicalize 后必须仍落在插件目录内。
+fn resolve_script_path(
+    plugin_dir: &Path,
+    plugin_dir_canon: &Path,
+    script_rel: &str,
+) -> Result<PathBuf, String> {
+    if script_rel.contains("..")
+        || script_rel.contains(':')
+        || script_rel.starts_with('/')
+        || script_rel.starts_with('\\')
+    {
+        return Err("非法脚本路径".into());
+    }
+    let resolved = plugin_dir
+        .join(script_rel)
+        .canonicalize()
+        .map_err(|e| format!("解析脚本路径失败: {}", e))?;
+    if !resolved.starts_with(plugin_dir_canon) {
+        return Err("脚本路径越出插件目录".into());
+    }
+    Ok(resolved)
+}
+
+/// 命令 stdout 优先按 JSON 解析，失败则原样返回字符串。
+fn parse_command_output(output: String) -> serde_json::Value {
+    let trimmed = output.trim();
+    if !trimmed.is_empty() {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(trimmed) {
+            return v;
+        }
+    }
+    serde_json::Value::String(output)
+}
+
+/// 宿主命令执行核心（自由函数）：桌面 IPC 命令与局域网 `/api/invoke` 分支共用。
+pub async fn run_plugin_host_command(
+    plugin: String,
+    command: String,
+    params: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    // 插件名防穿越：只允许纯目录名。
+    check_plugin_name(&plugin)?;
     if is_plugin_disabled(&plugin) {
         return Err(format!("插件已禁用: {}", plugin));
     }
@@ -212,20 +253,7 @@ pub async fn run_plugin_host_command(
             let script_rel = def
                 .script
                 .ok_or_else(|| "powershell 命令缺少 script 字段".to_string())?;
-            if script_rel.contains("..")
-                || script_rel.contains(':')
-                || script_rel.starts_with('/')
-                || script_rel.starts_with('\\')
-            {
-                return Err("非法脚本路径".into());
-            }
-            let resolved = plugin_dir
-                .join(&script_rel)
-                .canonicalize()
-                .map_err(|e| format!("解析脚本路径失败: {}", e))?;
-            if !resolved.starts_with(&plugin_dir_canon) {
-                return Err("脚本路径越出插件目录".into());
-            }
+            let resolved = resolve_script_path(&plugin_dir, &plugin_dir_canon, &script_rel)?;
             let script_str = resolved.to_string_lossy().to_string();
             let pj = params_json.clone();
             tokio::task::spawn_blocking(move || exec_powershell(&script_str, &pj))
@@ -246,13 +274,7 @@ pub async fn run_plugin_host_command(
     };
 
     // 输出优先按 JSON 解析，失败则原样返回字符串。
-    let trimmed = output.trim();
-    if !trimmed.is_empty() {
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(trimmed) {
-            return Ok(v);
-        }
-    }
-    Ok(serde_json::Value::String(output))
+    Ok(parse_command_output(output))
 }
 
 /// 桌面 IPC 命令入口。
@@ -334,5 +356,167 @@ fn finalize_output(out: std::process::Output) -> Result<String, String> {
             .map(|c| c.to_string())
             .unwrap_or_else(|| "未知".to_string());
         Err(format!("命令失败(code={}): {}{}", code, stdout, stderr))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn rule(ty: Option<&str>, required: bool) -> ParamRule {
+        ParamRule {
+            ty: ty.map(|s| s.to_string()),
+            required,
+            max_len: None,
+            min: None,
+            max: None,
+            allowed: None,
+        }
+    }
+
+    // U1：插件名拒绝穿越字符
+    #[test]
+    fn plugin_name_rejects_traversal() {
+        for bad in ["", "..", "a/b", r"a\b", "c:", "../evil", r"..\evil"] {
+            assert!(check_plugin_name(bad).is_err(), "应拒绝插件名: {:?}", bad);
+        }
+    }
+
+    // U2：合法插件名通过
+    #[test]
+    fn plugin_name_accepts_plain() {
+        assert!(check_plugin_name("music-widgets").is_ok());
+        assert!(check_plugin_name("plugin_123").is_ok());
+    }
+
+    // U3：拒绝未声明参数键
+    #[test]
+    fn params_reject_undeclared_key() {
+        let schema = HashMap::new();
+        let err = validate_params(&schema, &json!({ "x": 1 })).unwrap_err();
+        assert!(err.contains("未声明的参数"), "{}", err);
+    }
+
+    // U4：缺失必填参数
+    #[test]
+    fn params_missing_required() {
+        let mut schema = HashMap::new();
+        schema.insert("a".to_string(), rule(Some("string"), true));
+        let err = validate_params(&schema, &json!({})).unwrap_err();
+        assert!(err.contains("缺少必填"), "{}", err);
+    }
+
+    // U5：类型不符
+    #[test]
+    fn params_type_mismatch() {
+        let mut schema = HashMap::new();
+        schema.insert("n".to_string(), rule(Some("number"), false));
+        let err = validate_params(&schema, &json!({ "n": "abc" })).unwrap_err();
+        assert!(err.contains("类型"), "{}", err);
+    }
+
+    // U6：超过最大长度
+    #[test]
+    fn params_maxlen_exceeded() {
+        let mut r = rule(Some("string"), false);
+        r.max_len = Some(3);
+        let mut schema = HashMap::new();
+        schema.insert("s".to_string(), r);
+        let err = validate_params(&schema, &json!({ "s": "abcd" })).unwrap_err();
+        assert!(err.contains("最大长度"), "{}", err);
+    }
+
+    // U7：数值越界（min/max）
+    #[test]
+    fn params_min_max_range() {
+        let mut r = rule(Some("number"), false);
+        r.min = Some(0.0);
+        r.max = Some(100.0);
+        let mut schema = HashMap::new();
+        schema.insert("v".to_string(), r);
+        let e_hi = validate_params(&schema, &json!({ "v": 200 })).unwrap_err();
+        assert!(e_hi.contains("大于最大值"), "{}", e_hi);
+        let e_lo = validate_params(&schema, &json!({ "v": -1 })).unwrap_err();
+        assert!(e_lo.contains("小于最小值"), "{}", e_lo);
+    }
+
+    // U8：枚举 allowed
+    #[test]
+    fn params_allowed_enum() {
+        let mut r = rule(Some("string"), false);
+        r.allowed = Some(vec![json!("a"), json!("b")]);
+        let mut schema = HashMap::new();
+        schema.insert("mode".to_string(), r);
+        let err = validate_params(&schema, &json!({ "mode": "c" })).unwrap_err();
+        assert!(err.contains("允许取值"), "{}", err);
+        assert!(validate_params(&schema, &json!({ "mode": "a" })).is_ok());
+    }
+
+    // U9：无必填时 params=null 放行
+    #[test]
+    fn params_null_ok_when_no_required() {
+        let mut schema = HashMap::new();
+        schema.insert("opt".to_string(), rule(Some("string"), false));
+        assert!(validate_params(&schema, &serde_json::Value::Null).is_ok());
+    }
+
+    // U10：合法组合通过
+    #[test]
+    fn params_valid_passes() {
+        let mut r_s = rule(Some("string"), true);
+        r_s.max_len = Some(10);
+        let mut r_n = rule(Some("number"), false);
+        r_n.min = Some(0.0);
+        r_n.max = Some(100.0);
+        let mut schema = HashMap::new();
+        schema.insert("text".to_string(), r_s);
+        schema.insert("vol".to_string(), r_n);
+        assert!(validate_params(&schema, &json!({ "text": "hi", "vol": 50 })).is_ok());
+    }
+
+    // U11：脚本路径拒绝越界/穿越（字符级，无需真实文件）
+    #[test]
+    fn script_path_rejects_escape() {
+        let dir = std::env::temp_dir();
+        let canon = dir.canonicalize().unwrap();
+        for bad in ["../evil.ps1", "a/../../evil.ps1", "/abs.ps1", r"\abs.ps1", "c:evil.ps1"] {
+            assert!(
+                resolve_script_path(&dir, &canon, bad).is_err(),
+                "应拒绝脚本路径: {:?}",
+                bad
+            );
+        }
+    }
+
+    // U12：插件目录内的合法脚本通过，且解析结果以插件目录为前缀
+    #[test]
+    fn script_path_accepts_inside() {
+        let base = std::env::temp_dir().join(format!("webbox_test_{}", std::process::id()));
+        let scripts = base.join("scripts");
+        std::fs::create_dir_all(&scripts).unwrap();
+        std::fs::write(scripts.join("ok.ps1"), "# test").unwrap();
+        let canon = base.canonicalize().unwrap();
+        let resolved = resolve_script_path(&base, &canon, "scripts/ok.ps1").unwrap();
+        assert!(resolved.starts_with(&canon), "解析路径应落在插件目录内");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    // U13：输出 JSON 优先解析、文本回退
+    #[test]
+    fn parse_output_json_and_text() {
+        let json_str = serde_json::to_string(&json!({ "a": 1 })).unwrap();
+        assert_eq!(parse_command_output(json_str), json!({ "a": 1 }));
+        assert_eq!(parse_command_output("hello world".to_string()), json!("hello world"));
+        assert_eq!(parse_command_output(String::new()), json!(""));
+    }
+
+    // 附加：bool 类型校验
+    #[test]
+    fn params_bool_type() {
+        let mut schema = HashMap::new();
+        schema.insert("flag".to_string(), rule(Some("bool"), false));
+        assert!(validate_params(&schema, &json!({ "flag": true })).is_ok());
+        assert!(validate_params(&schema, &json!({ "flag": "yes" })).is_err());
     }
 }
