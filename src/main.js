@@ -1360,7 +1360,10 @@ function setupEventListenersSynchronously() {
   };
 
   updateMaximizeIcon();
+  // DOM resize 在系统级窗口操作（Win+↑、拖拽贴边、Aero Snap）下不一定触发，
+  // 补听 Tauri 原生 resize 事件确保最大化图标与真实窗口状态同步。
   window.addEventListener('resize', updateMaximizeIcon);
+  appWindow.onResized(() => updateMaximizeIcon());
 
   if (titlebarMin) titlebarMin.addEventListener('click', () => appWindow.minimize());
   if (titlebarMax) {

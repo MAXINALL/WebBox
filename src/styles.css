@@ -88,6 +88,12 @@ body {
   height: 100%;
 }
 
+/* 键盘可达性：仅键盘 Tab 聚焦时显示焦点环，鼠标点击不触发 */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* ===== 按钮组件 ===== */
 /* 主按钮 / Codex 暖灰全局按钮 */
 .btn-primary {
@@ -107,7 +113,8 @@ body {
 }
 
 .btn-primary:hover {
-  background: var(--accent-hover);
+  /* 基态 background 带 !important，hover 需同级才能生效；用灰 hover 令牌而非蓝色 accent，保持暖灰基调 */
+  background: var(--bg-btn-grey-hover) !important;
   transform: translateY(-1px);
 }
 
@@ -244,7 +251,7 @@ body {
   text-overflow: ellipsis;
   max-width: 115px;
   display: inline-block;
-  font-weight: 450;
+  font-weight: 500; /* 原 450：Microsoft YaHei 无此字重会舍入 400，中文半粗失效，统一为 500 */
   color: #0f172a;
 }
 
@@ -283,7 +290,7 @@ body {
   text-align: left;
   color: #0f172a;
   font-size: 13px;
-  font-weight: 450;
+  font-weight: 500; /* 原 450：Microsoft YaHei 无此字重会舍入 400，中文半粗失效，统一为 500 */
   padding: 7px 10px;
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -297,7 +304,7 @@ body {
 .sidebar-btn {
   color: #0f172a;
   font-size: 13px;
-  font-weight: 450;
+  font-weight: 500; /* 原 450：Microsoft YaHei 无此字重会舍入 400，中文半粗失效，统一为 500 */
   display: flex;
   align-items: center;
 }
@@ -1566,7 +1573,7 @@ select.form-select,
   padding: 6px 32px 6px 14px !important;
   border-radius: 8px !important;
   font-size: 13px !important;
-  font-weight: 450 !important;
+  font-weight: 500 !important; /* 原 450：同上，YaHei 下失效 */
   color: var(--text-primary) !important;
   font-family: var(--font-sans) !important;
   cursor: pointer !important;
@@ -2143,7 +2150,7 @@ input::-webkit-calendar-picker-indicator {
   padding: 6px 16px;
   border-radius: var(--radius-md);
   font-size: 13px;
-  font-weight: 450;
+  font-weight: 500; /* 原 450：Microsoft YaHei 无此字重会舍入 400，中文半粗失效，统一为 500 */
   color: var(--text-primary);
   cursor: pointer;
   font-family: var(--font-sans);
@@ -2222,7 +2229,7 @@ input::-webkit-calendar-picker-indicator {
   border-radius: 6px;
   font-size: 12px;
   font-family: "Segoe UI", "Microsoft YaHei", sans-serif !important;
-  font-weight: 450;
+  font-weight: 500; /* 原 450：Microsoft YaHei 无此字重会舍入 400，中文半粗失效，统一为 500 */
   color: var(--text-primary);
 }
 
@@ -2657,7 +2664,7 @@ input::-webkit-calendar-picker-indicator {
   color: var(--text-primary);
   border-radius: 20px;
   font-size: 13px;
-  font-weight: 450;
+  font-weight: 500; /* 原 450：Microsoft YaHei 无此字重会舍入 400，中文半粗失效，统一为 500 */
   border: none;
   transition: all 0.15s ease;
 }
@@ -2694,7 +2701,7 @@ input::-webkit-calendar-picker-indicator {
   color: var(--text-primary);
   border-radius: 20px;
   font-size: 13px;
-  font-weight: 450;
+  font-weight: 500; /* 原 450：Microsoft YaHei 无此字重会舍入 400，中文半粗失效，统一为 500 */
   border: none;
   cursor: pointer;
   transition: all 0.15s ease;
