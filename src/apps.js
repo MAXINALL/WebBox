@@ -800,8 +800,15 @@ document.addEventListener('click', () => {
 function onCardPointerDown(e) {
   // 已有拖动会话时忽略后续指针（多指触控防护，避免状态被覆盖）
   if (dragStart) return;
-  // 「更多」菜单按钮不触发拖动，交由其自身逻辑处理
-  if (e.target.closest('.card-more-dropdown') || e.target.closest('.btn-more-trigger')) return;
+  // 排除按钮、小组件操作项及 Badge 交互，交由它们自身逻辑处理
+  if (
+    e.target.closest('button') ||
+    e.target.closest('.card-more-dropdown') ||
+    e.target.closest('[data-mw-act]') ||
+    e.target.closest('.card-badge')
+  ) {
+    return;
+  }
   if (e.pointerType === 'mouse' && e.button !== 0) return; // 仅响应左键/触摸/笔
 
   const card = e.currentTarget;
