@@ -44,7 +44,6 @@ commands.allow = [
     "get_plugin_script",
     "control_media",
     "get_media_info",
-    "run_command",
-    "run_powershell",
+    "invoke_plugin_command",
     "reorder_apps"
 ]

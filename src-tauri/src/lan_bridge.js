@@ -119,11 +119,14 @@
       volumeDown: async () => invoke('control_media', { action: 'volume_down' }),
       control: async (action, value) => invoke('control_media', { action, value })
     },
-    system: {
-      // 通用命令原语：运行任意程序 / 执行 PowerShell 脚本（返回文本输出）
-      run: async (program, args) => invoke('run_command', { program, args: args || [] }),
-      powershell: async (script) => invoke('run_powershell', { script })
-    },
+    // 插件宿主命令代理：网页只能按 (插件名, 命令名, 参数) 触发插件已声明的受控命令，
+    // 与桌面 WebView 注入的 WebBox.plugin 对称。底层脚本/程序由插件 manifest 声明，网页无法指定。
+    plugin: (pluginName) => new Proxy({}, {
+      get: (_t, command) => {
+        if (typeof command !== 'string' || command === 'then') return undefined;
+        return (params) => invoke('invoke_plugin_command', { plugin: pluginName, command, params: params || {} });
+      }
+    }),
     window: {
       setAlwaysOnTop: async () => console.warn('[WebBox LAN] 窗口控制不可用'),
       setSize: async () => console.warn('[WebBox LAN] 窗口控制不可用'),

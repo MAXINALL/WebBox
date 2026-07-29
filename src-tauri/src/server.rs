@@ -273,21 +273,11 @@ async fn handle_http_invoke(
             crate::commands::get_media_info().await
                 .map(|info| serde_json::to_value(&info).unwrap_or(serde_json::Value::Null))
         }
-        "run_command" => {
+        "invoke_plugin_command" => {
             #[derive(Deserialize)]
-            struct Args { program: String, #[serde(default)] args: Vec<String> }
+            struct Args { plugin: String, command: String, #[serde(default)] params: serde_json::Value }
             match serde_json::from_value::<Args>(payload.args) {
-                Ok(args) => crate::commands::run_command(args.program, args.args).await
-                    .map(serde_json::Value::String),
-                Err(e) => Err(format!("参数解析失败: {}", e)),
-            }
-        }
-        "run_powershell" => {
-            #[derive(Deserialize)]
-            struct Args { script: String }
-            match serde_json::from_value::<Args>(payload.args) {
-                Ok(args) => crate::commands::run_powershell(args.script).await
-                    .map(serde_json::Value::String),
+                Ok(a) => crate::commands::run_plugin_host_command(a.plugin, a.command, a.params).await,
                 Err(e) => Err(format!("参数解析失败: {}", e)),
             }
         }

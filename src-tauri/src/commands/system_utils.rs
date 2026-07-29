@@ -177,10 +177,12 @@ pub fn get_initialization_script() -> String {
       volumeDown: async () => invoke('control_media', { action: 'volume_down' }),
       control: async (action, value) => invoke('control_media', { action, value })
     },
-    system: {
-      run: async (program, args) => invoke('run_command', { program, args: args || [] }),
-      powershell: async (script) => invoke('run_powershell', { script })
-    },
+    plugin: (pluginName) => new Proxy({}, {
+      get: (_t, command) => {
+        if (typeof command !== 'string' || command === 'then') return undefined;
+        return (params) => invoke('invoke_plugin_command', { plugin: pluginName, command, params: params || {} });
+      }
+    }),
     window: {
       setAlwaysOnTop: async (value) => invoke('set_always_on_top', { value }),
       setSize: async (width, height) => invoke('set_window_size', { width, height }),
@@ -280,28 +282,6 @@ pub fn notify_dashboard_updated(app_handle: tauri::AppHandle) -> Result<(), Stri
     use tauri::Emitter;
     let _ = app_handle.emit("webbox://dashboard-updated", ());
     Ok(())
-}
-
-/// 在 Tauri 的阻塞线程池中执行 PowerShell，返回标准输出。
-/// 关键：绝不要在 async 命令里直接调用 Command::output()（会卡死 async 运行时，
-/// 快速连点媒体控制时整软件会假死）。必须放进 spawn_blocking。
-async fn run_powershell_blocking(script: String) -> Result<String, String> {
-    let out = tokio::task::spawn_blocking(move || {
-        let mut cmd = std::process::Command::new("powershell");
-        cmd.args(&["-NoProfile", "-Command", &script]);
-        #[cfg(target_os = "windows")]
-        cmd.creation_flags(0x08000000);
-        cmd.output().map_err(|e| format!("执行 PowerShell 失败: {}", e))
-    })
-    .await
-    .map_err(|e| format!("任务执行失败: {}", e))??;
-    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-    if out.status.success() {
-        Ok(stdout)
-    } else {
-        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-        Err(format!("PowerShell 执行失败: {}{}", stdout, stderr))
-    }
 }
 
 // ============ 媒体能力（统一走 Windows GSMTC，经 windows crate 直接调用）============
@@ -579,43 +559,5 @@ pub async fn control_media(
     Err("媒体控制仅支持 Windows".into())
 }
 
-/// 通用命令执行原语：运行任意可执行程序并返回其输出。
-/// program 为可执行文件名/路径，args 为参数列表。
-/// 放进 spawn_blocking，避免阻塞 async 运行时。
-#[tauri::command]
-pub async fn run_command(program: String, args: Vec<String>) -> Result<String, String> {
-    let out = tokio::task::spawn_blocking(move || {
-        let mut cmd = std::process::Command::new(&program);
-        cmd.args(&args);
-        #[cfg(target_os = "windows")]
-        cmd.creation_flags(0x08000000);
-        cmd.output()
-            .map_err(|e| format!("启动进程 '{}' 失败: {}", program, e))
-    })
-    .await
-    .map_err(|e| format!("任务执行失败: {}", e))??;
-    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-    if out.status.success() {
-        Ok(stdout)
-    } else {
-        let code = out
-            .status
-            .code()
-            .map(|c| c.to_string())
-            .unwrap_or_else(|| "未知".to_string());
-        Err(format!("进程退出码 {}: {}{}", code, stdout, stderr))
-    }
-}
-
-/// 通用 PowerShell 执行原语：执行一段 PowerShell 脚本并返回标准输出。
-/// 已强制 UTF-8 输出编码，便于读取含中文的数据（如歌曲名/歌手名）。
-/// 放进 spawn_blocking，避免阻塞 async 运行时。
-#[tauri::command]
-pub async fn run_powershell(script: String) -> Result<String, String> {
-    let full = format!(
-        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; {}",
-        script
-    );
-    run_powershell_blocking(full).await
-}
+// 说明：底层命令原语 run_command / run_powershell 已移除，
+// 网页不再能直接执行任意命令；改由插件宿主命令（见 commands::plugin_host）声明式暴露。

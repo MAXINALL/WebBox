@@ -321,6 +321,18 @@ interface WebBoxAPI {
   media: WebBoxMedia;
   /** 主界面插槽注册中心 */
   dashboard: WebBoxDashboard;
+
+  /**
+   * 调用插件声明的宿主命令（Host-Command）。返回一个以命令名为键的代理对象，
+   * 每个命令是一个 `(params?) => Promise<any>` 函数。命令必须由目标插件在其
+   * `manifest.json` 的 `hostCommands` 段声明并已启用；参数按插件声明的 schema 校验。
+   *
+   * @param pluginName 目标插件名（与插件目录名一致）
+   * @example
+   *   // 假设 my-plugin 声明了名为 speak 的宿主命令
+   *   await WebBox.plugin('my-plugin').speak({ text: '你好' });
+   */
+  plugin(pluginName: string): Record<string, (params?: Record<string, any>) => Promise<any>>;
 }
 
 declare global {

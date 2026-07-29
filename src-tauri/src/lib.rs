@@ -123,8 +123,7 @@ pub fn run() {
             commands::notify_dashboard_updated,
             commands::control_media,
             commands::get_media_info,
-            commands::run_command,
-            commands::run_powershell,
+            commands::invoke_plugin_command,
         ])
 
         // ── 窗口事件拦截（最小化到托盘） ──
