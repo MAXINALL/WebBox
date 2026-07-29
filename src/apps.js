@@ -825,11 +825,15 @@ document.addEventListener('click', () => {
 // ───────────────────────── 卡片拖动排序（手机小组件式） ─────────────────────────
 // 设计：整卡可长按/拖动；按位移阈值(>6px)区分拖动与点击；松手按落点插入排序并持久化。
 function onCardPointerDown(e) {
+  // 已有拖动会话时忽略后续指针（多指触控防护，避免状态被覆盖）
+  if (dragStart) return;
   // 「更多」菜单按钮不触发拖动，交由其自身逻辑处理
   if (e.target.closest('.card-more-dropdown') || e.target.closest('.btn-more-trigger')) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return; // 仅响应左键/触摸/笔
 
   const card = e.currentTarget;
+  // 捕获指针：保证窗口外释放时也能收到 pointerup，避免拖动态卡死
+  try { card.setPointerCapture(e.pointerId); } catch (_) { /* 指针已失活时忽略 */ }
   dragStart = {
     card,
     x: e.clientX,
@@ -845,7 +849,7 @@ function onCardPointerDown(e) {
 }
 
 function onCardPointerMove(e) {
-  if (!dragStart) return;
+  if (!dragStart || e.pointerId !== dragStart.pointerId) return;
   const dx = e.clientX - dragStart.x;
   const dy = e.clientY - dragStart.y;
 
@@ -862,6 +866,8 @@ function onCardPointerMove(e) {
 
 function beginDrag() {
   const card = dragStart.card;
+  // 打断可能仍在进行的落定/FLIP 动画，避免残留 transform 干扰位置测量
+  clearFlipAnim(card);
   const rect = card.getBoundingClientRect();
   dragStart.moved = true;
   dragStart.phIndex = -1;
@@ -879,6 +885,8 @@ function beginDrag() {
 
   // 卡片脱离文档流，fixed 跟随指针（其余卡片自动补位，形成实时重排反馈）
   document.body.appendChild(card);
+  // 重新挂载会隐式释放 pointer capture，需重新捕获以保证窗口外释放也能收到 pointerup
+  try { card.setPointerCapture(dragStart.pointerId); } catch (_) { /* 指针已失活时忽略 */ }
   card.classList.add('dragging');
   card.style.position = 'fixed';
   card.style.margin = '0';
@@ -904,6 +912,16 @@ function suppressClickHandler(e) {
   e.preventDefault();
   suppressClickOnce = false;
   document.removeEventListener('click', suppressClickHandler, true);
+}
+
+// 清理元素上的 FLIP 动画残留（内联样式 + 待触发的清理定时器），避免新旧动画互相打断
+function clearFlipAnim(el) {
+  if (el._flipTimer) {
+    clearTimeout(el._flipTimer);
+    el._flipTimer = null;
+  }
+  el.style.transition = '';
+  el.style.transform = '';
 }
 
 function updatePlaceholder(x, y) {
@@ -948,25 +966,30 @@ function updatePlaceholder(x, y) {
     const dx = first.left - last.left;
     const dy = first.top - last.top;
     if (dx === 0 && dy === 0) return;
+    if (el._flipTimer) clearTimeout(el._flipTimer); // 去重：防止上一轮定时器打断本轮动画
     el.style.transition = 'none';
     el.style.transform = `translate(${dx}px, ${dy}px)`;
+    void el.offsetWidth; // 强制 reflow，确保初始 transform 生效后再过渡
     requestAnimationFrame(() => {
       el.style.transition = 'transform 220ms cubic-bezier(0.2, 0, 0, 1)';
       el.style.transform = '';
     });
     // 定时清理内联样式，避免后续叠加；超时必定触发，无监听器泄漏
-    setTimeout(() => {
+    el._flipTimer = setTimeout(() => {
       el.style.transition = '';
       el.style.transform = '';
+      el._flipTimer = null;
     }, 260);
   });
 }
 
-function onCardPointerUp() {
+function onCardPointerUp(e) {
+  if (dragStart && e.pointerId !== dragStart.pointerId) return;
   endDrag(true);
 }
 
-function onCardPointerCancel() {
+function onCardPointerCancel(e) {
+  if (dragStart && e.pointerId !== dragStart.pointerId) return;
   endDrag(true);
 }
 
@@ -1001,15 +1024,18 @@ function endDrag(persist) {
     const to = card.getBoundingClientRect();
     const dx = from.left - to.left;
     const dy = from.top - to.top;
+    if (card._flipTimer) clearTimeout(card._flipTimer); // 去重：防止旧定时器打断落定动画
     card.style.transition = 'none';
     card.style.transform = `translate(${dx}px, ${dy}px) scale(1.03)`;
+    void card.offsetWidth; // 强制 reflow，确保初始 transform 生效后再过渡
     requestAnimationFrame(() => {
       card.style.transition = 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)';
       card.style.transform = '';
     });
-    setTimeout(() => {
+    card._flipTimer = setTimeout(() => {
       card.style.transition = '';
       card.style.transform = '';
+      card._flipTimer = null;
     }, 320);
   }
 

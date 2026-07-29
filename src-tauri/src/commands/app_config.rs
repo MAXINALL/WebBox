@@ -278,7 +278,7 @@ pub async fn reorder_apps(
     ordered_ids: Vec<String>,
     config: State<'_, Mutex<AppConfig>>,
 ) -> Result<(), String> {
-    let cfg = config.lock().await;
+    let mut cfg = config.lock().await;
 
     // 建立 id -> AppMeta 映射，按给定顺序重排
     let map: std::collections::HashMap<String, AppMeta> =
@@ -297,7 +297,8 @@ pub async fn reorder_apps(
         }
     }
 
-    // 克隆出拥有所有权的配置，供阻塞任务使用（MutexGuard 不能逃逸到 'static 闭包）
+    // 写回新顺序，再克隆出拥有所有权的配置，供阻塞任务使用（MutexGuard 不能逃逸到 'static 闭包）
+    cfg.apps = new_apps;
     let owned_cfg = (*cfg).clone();
     drop(cfg);
 
