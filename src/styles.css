@@ -2367,6 +2367,8 @@ input::-webkit-calendar-picker-indicator {
   gap: 8px;
   margin-top: auto;
   width: 100%;
+  position: relative;
+  z-index: 10;
 }
 
 /* 按钮样式全局高度和对齐统合，彻底规避文字行高不一致与边框高度差 Bug */

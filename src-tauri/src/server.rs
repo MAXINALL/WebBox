@@ -205,6 +205,7 @@ const LAN_ALLOWED_COMMANDS: &[&str] = &[
     "control_media",
     "get_media_info",
     "invoke_plugin_command",
+    "get_shared_data_base_path",
 ];
 
 async fn handle_http_invoke(
@@ -306,6 +307,10 @@ async fn handle_http_invoke(
                 Ok(a) => crate::commands::run_plugin_host_command(a.plugin, a.command, a.params).await,
                 Err(e) => Err(format!("参数解析失败: {}", e)),
             }
+        }
+        "get_shared_data_base_path" => {
+            crate::commands::get_shared_data_base_path().await
+                .map(|p| serde_json::Value::String(p))
         }
         _ => Err(format!("不支持的局域网调用指令: {}", payload.cmd)),
     };
