@@ -1,6 +1,6 @@
 # 网页盒子 (WebBox)
 
-**网页盒子 (WebBox)** 是一款基于 **Tauri v2 + Rust** 构建的高性能、极简主义本地网页应用管理与插件扩展平台。它专为个人高效管理 HTML 单文件应用、本地 Web 项目、打卡提醒及离线工具而设计。
+**网页盒子 (WebBox)** 是一款基于 **Tauri v2 + Rust** 构建的高性能、极简主义本地网页应用管理与插件扩展平台。它专为个人高效管理 HTML 单文件应用、本地 Web 项目、打卡提醒及离线工具而设计。本项目采用 **Vibe Coding** 范式开发。
 
 ---
 
@@ -46,10 +46,15 @@ src-tauri/src/
 
 ---
 
-## 插件生态与开发者支持
+## 开发者支持与技术文档
 
-- **TypeScript 类型定义**：项目根目录提供完整的 [webbox.d.ts](file:///d:/Temp/Demo/WebAppBox/webbox.d.ts)，支持插件开发中的全套 API 自动补全与静态类型校验。
-- **开发者指南**：项目根目录提供详尽的 [webbox_plugin_developer_guide.md](file:///d:/Temp/Demo/WebAppBox/webbox_plugin_developer_guide.md)，包含扩展插槽 (`recommendations` / `card-badges` / `sidebar-items` / `card-preview` / `settings`) 的开发规范与示例。
+为了方便其他开发者（或 AI 开发代理）快速上手参与项目，项目中提供了详尽的架构与开发文档：
+
+- **系统技术概览**：[系统概览与技术架构 (Overview)](file:///d:/Temp/Demo/WebAppBox/docs/overview.md) - 详细拆解了 WebBox 的双通道 Bridge 注入、网络隔离、IIFE 插件沙箱以及 GPU 功耗优化等底层技术架构原理。
+- **插件开发指南**：[插件与 API 开发者开发指南](file:///d:/Temp/Demo/WebAppBox/docs/webbox_plugin_developer_guide.md) - 介绍如何利用插件机制扩展插槽，以及如何调用全局 WebBox 的底层 API。
+- **TypeScript 类型定义**：[webbox.d.ts](file:///d:/Temp/Demo/WebAppBox/webbox.d.ts) - 配合 IDE 实现完整的参数补全与类型静态校验。
+- **前端界面设计规范**：[前端设计规范 (Codex spec)](file:///d:/Temp/Demo/WebAppBox/docs/frontend_design_spec.md) - 阐述了静谧极简主义的视觉字重规范。
+- **避坑与安全防护手册**：[踩坑指南 (development pitfalls)](file:///d:/Temp/Demo/WebAppBox/docs/development_pitfalls.md) - 记录技术避险及安全机制设计细节。
 
 ---
 

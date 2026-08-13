@@ -5,6 +5,7 @@ dist/
 
 # Internal working memory (assistant state, not project source)
 .workbuddy/
+.gemini/
 
 # OS / editor junk
 Thumbs.db
