@@ -71,9 +71,9 @@
     }
 
     /* ==========================================================================
-       1. 按钮样式多态化 (3D 实体下压 vs 极简纯粹排版 - 放大尺寸)
+       1. 按钮样式多态化 (3D 实体下压 vs 极简纯粹排版)
        ========================================================================== */
-    /* A: 3D 拟物风格按键 (theme-flip) */
+    /* A: 3D 拟物风格顶部按键 (theme-flip) */
     .theme-flip .theme-nav {
       display: flex;
       gap: 6px;
@@ -120,7 +120,6 @@
       box-shadow: 0 3px 0 #1d4ed8, 0 4px 10px rgba(37, 99, 235, 0.4);
     }
 
-    /* 顶部 3D 实体按钮 (放大至 44x44) */
     .theme-flip .icon-btn {
       width: 44px;
       height: 44px;
@@ -158,7 +157,7 @@
       box-shadow: 0 4px 0 #1d4ed8 !important;
     }
 
-    /* B: 极简莫兰迪风格按键 (theme-morandi) */
+    /* B: 极简莫兰迪风格顶部按键 (theme-morandi) */
     .theme-morandi .theme-nav {
       display: flex;
       gap: 20px;
@@ -576,7 +575,7 @@
     }
 
     /* ==========================================================================
-       4. 完美平衡居中控制台 (Centered Desk Dock)
+       4. 完美平衡居中控制台 (Centered Desk Dock - 彻底统一步伐与排版)
        ========================================================================== */
     .bottom-dock {
       position: absolute;
@@ -617,14 +616,14 @@
       box-shadow: none !important;
       border: none !important;
       padding: 0 !important;
-      gap: 24px;
+      gap: 20px;
     }
 
-    /* 中控音乐卡片 */
+    /* 中控音乐卡片主体 */
     .music-wing {
       display: none;
       align-items: center;
-      gap: 12px;
+      gap: 14px;
       transition: var(--transition-smooth);
     }
     .music-wing.visible {
@@ -650,18 +649,18 @@
       to { transform: rotate(360deg); }
     }
 
-    /* 极简莫兰迪专辑封面 (方形绝不自转，静止时平滑收折) */
+    /* 极简莫兰迪专辑封面 (方形纯排版，静止时平滑收折) */
     .theme-morandi .deck-cover-wrap {
-      width: 40px;
-      height: 40px;
-      border-radius: 8px;
+      width: 38px;
+      height: 38px;
+      border-radius: 7px;
       overflow: hidden;
       flex-shrink: 0;
       opacity: 1;
       transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
     }
     .theme-morandi .deck-cover.spinning {
-      animation: none !important; /* 方形封面严禁旋转 */
+      animation: none !important; /* 极简方块封面严禁旋转 */
     }
 
     .deck-cover {
@@ -673,8 +672,8 @@
     .deck-info {
       display: flex;
       flex-direction: column;
-      min-width: 100px;
-      max-width: 180px;
+      min-width: 90px;
+      max-width: 170px;
     }
     .deck-title {
       font-size: 14px;
@@ -692,15 +691,18 @@
       margin-top: 1px;
     }
 
-    .deck-controls {
+    /* 统一操作按钮组 (音乐与番茄钟按键完全同构、等距排版) */
+    .dock-actions-group {
       display: flex;
       align-items: center;
-      gap: 6px;
       transition: var(--transition-smooth);
     }
 
-    /* 3D 实体拟物播放控制按键 (带有真实物理下压 3D 反馈) */
-    .theme-flip .deck-btn {
+    /* 3D 风格统一按钮条 (theme-flip) */
+    .theme-flip .dock-actions-group {
+      gap: 8px;
+    }
+    .theme-flip .dock-action-btn {
       width: 34px;
       height: 34px;
       border-radius: 10px;
@@ -710,62 +712,64 @@
       cursor: pointer;
       transition: var(--transition-smooth);
     }
-    body.theme-flip.mode-light .deck-btn {
+    body.theme-flip.mode-light .dock-action-btn {
       background: #ffffff;
-      border: 1px solid rgba(0,0,0,0.08);
+      border: 1px solid rgba(0, 0, 0, 0.08);
       color: #334155;
       box-shadow: 0 3px 0 #cbd5e1, 0 4px 8px rgba(100, 116, 139, 0.15), inset 0 1px 0 #ffffff;
     }
-    body.theme-flip.mode-light .deck-btn:active {
+    body.theme-flip.mode-light .dock-action-btn:active {
       transform: translateY(2px);
       box-shadow: 0 1px 0 #cbd5e1, inset 0 1px 2px rgba(0,0,0,0.1);
     }
-    body.theme-flip.mode-dark .deck-btn {
+    body.theme-flip.mode-dark .dock-action-btn {
       background: #1e222d;
-      border: 1px solid rgba(255,255,255,0.1);
+      border: 1px solid rgba(255, 255, 255, 0.1);
       color: #cbd5e1;
       box-shadow: 0 3px 0 #090a0d, 0 4px 10px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255,255,255,0.15);
     }
-    body.theme-flip.mode-dark .deck-btn:active {
+    body.theme-flip.mode-dark .dock-action-btn:active {
       transform: translateY(2px);
       box-shadow: 0 1px 0 #090a0d, inset 0 1px 2px rgba(0,0,0,0.6);
     }
 
-    /* 极简模式播放控制按键 */
-    .theme-morandi .deck-btn {
+    /* 极简风格统一按钮条 (theme-morandi - 等宽等高纯粹符号) */
+    .theme-morandi .dock-actions-group {
+      gap: 12px;
+      align-items: center;
+    }
+    .theme-morandi .dock-action-btn {
+      width: 28px;
+      height: 28px;
       background: transparent !important;
       border: none !important;
       box-shadow: none !important;
+      border-radius: 0 !important;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       cursor: pointer;
       color: inherit;
-      opacity: 0.55;
-      padding: 0 4px;
+      opacity: 0.5;
+      padding: 0;
       transition: var(--transition-smooth);
     }
-    .theme-morandi .deck-btn:hover {
+    .theme-morandi .dock-action-btn:hover {
       opacity: 1;
       transform: scale(1.15);
     }
-    .theme-morandi .deck-btn:active {
-      transform: scale(0.95);
+    .theme-morandi .dock-action-btn:active {
+      transform: scale(0.92);
     }
 
-    /* 分割线 */
-    .dock-divider {
-      width: 1px;
-      height: 20px;
-      background: rgba(100, 116, 139, 0.25);
+    /* 专注进行中的倒计时与控制项 */
+    .focus-active-block {
       display: none;
-    }
-    .dock-divider.visible {
-      display: block;
-    }
-
-    /* 番茄钟中控模块 */
-    .focus-wing {
-      display: flex;
       align-items: center;
       gap: 8px;
+    }
+    .focus-active-block.visible {
+      display: flex;
     }
     .focus-timer-text {
       font-size: 13px;
@@ -790,52 +794,6 @@
     }
     .focus-action-btn:hover {
       opacity: 1;
-    }
-
-    /* 3D 拟物番茄钟触发器 (适当尺寸，避免突兀，支持静止完全隐退) */
-    .theme-flip #btn-pomodoro-trigger {
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: var(--transition-smooth);
-    }
-    body.theme-flip.mode-light #btn-pomodoro-trigger {
-      background: #f1f5f9;
-      border: 1px solid rgba(0,0,0,0.08);
-      color: #334155;
-      box-shadow: 0 3px 0 #cbd5e1;
-    }
-    body.theme-flip.mode-light #btn-pomodoro-trigger:active {
-      transform: translateY(2px);
-      box-shadow: 0 1px 0 #cbd5e1;
-    }
-    body.theme-flip.mode-dark #btn-pomodoro-trigger {
-      background: #1e222d;
-      border: 1px solid rgba(255,255,255,0.1);
-      color: #cbd5e1;
-      box-shadow: 0 3px 0 #090a0d;
-    }
-    body.theme-flip.mode-dark #btn-pomodoro-trigger:active {
-      transform: translateY(2px);
-      box-shadow: 0 1px 0 #090a0d;
-    }
-
-    .theme-morandi #btn-pomodoro-trigger {
-      background: transparent !important;
-      border: none !important;
-      box-shadow: none !important;
-      cursor: pointer;
-      opacity: 0.55;
-      color: inherit;
-      padding: 0 4px;
-    }
-    .theme-morandi #btn-pomodoro-trigger:hover {
-      opacity: 1;
-      transform: scale(1.15);
     }
 
     /* ==========================================================================
@@ -1065,7 +1023,7 @@
     }
 
     /* ==========================================================================
-       6. 渐进式节点沉浸模式 (Ambient Calm Mode - 彻底隐退一切多余功能按钮)
+       6. 渐进式节点沉浸模式 (Ambient Calm Mode)
        ========================================================================== */
     body.ambient-mode {
       cursor: none;
@@ -1075,15 +1033,16 @@
       pointer-events: none !important;
       transform: translateY(-10px);
     }
-    /* 音乐控制按键在静止时隐退 */
-    body.ambient-mode .deck-controls {
+    /* 统一操作按钮组在静止时平滑收起 */
+    body.ambient-mode .dock-actions-group {
       opacity: 0 !important;
       width: 0 !important;
       overflow: hidden !important;
       pointer-events: none !important;
       margin: 0 !important;
+      gap: 0 !important;
     }
-    /* 极简模式下，静止时平滑收起方形封面图 */
+    /* 极简模式下，静止时平滑收起方形封面图，仅留纯粹排版 */
     body.theme-morandi.ambient-mode .deck-cover-wrap {
       width: 0 !important;
       height: 0 !important;
@@ -1098,18 +1057,7 @@
       pointer-events: none !important;
       margin: 0 !important;
     }
-    /* 番茄钟常态功能触发按钮：静止时彻底收起消除！ */
-    body.ambient-mode #btn-pomodoro-trigger {
-      opacity: 0 !important;
-      width: 0 !important;
-      height: 0 !important;
-      margin: 0 !important;
-      padding: 0 !important;
-      border: none !important;
-      overflow: hidden !important;
-      pointer-events: none !important;
-    }
-    /* 当未启动专注且无音乐时，静止态彻底隐藏整个中控台；有内容时凝练呈现 */
+    /* 当未启动专注且无音乐时，静止态彻底隐藏整个中控台 */
     body.ambient-mode.idle-empty .bottom-dock {
       opacity: 0 !important;
       pointer-events: none !important;
@@ -1211,7 +1159,7 @@
 
   <!-- 底部居中对称中控台 (Centered Balanced Desk Dock) -->
   <div class="bottom-dock" id="bottom-dock">
-    <!-- 音乐机翼 -->
+    <!-- 音乐主体 -->
     <div class="music-wing" id="music-wing">
       <div class="deck-cover-wrap">
         <img id="music-cover-img" class="deck-cover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='46' fill='%23334155'%3E%3Crect width='46' height='46'/%3E%3C/svg%3E" alt="Cover">
@@ -1220,32 +1168,31 @@
         <div class="deck-title" id="music-title-text">未在播放</div>
         <div class="deck-artist" id="music-artist-text">系统媒体</div>
       </div>
-      <div class="deck-controls">
-        <button class="deck-btn" id="btn-music-prev" title="上一曲">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
-        </button>
-        <button class="deck-btn" id="btn-music-toggle" title="播放/暂停">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" id="svg-play-pause"><path d="M8 5v14l11-7z"/></svg>
-        </button>
-        <button class="deck-btn" id="btn-music-next" title="下一曲">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
-        </button>
-      </div>
     </div>
 
-    <!-- 模块分割线 -->
-    <div class="dock-divider" id="dock-divider"></div>
-
-    <!-- 番茄钟中控模块 -->
-    <div class="focus-wing" id="focus-wing">
-      <span class="focus-timer-text" id="focus-timer-text" style="display: none;">专注中 (1/4): 25:00</span>
-      <div class="focus-actions" id="focus-actions" style="display: none;">
+    <!-- 专注运行态倒计时 HUD (仅在番茄钟启动后呈现) -->
+    <div class="focus-active-block" id="focus-active-block">
+      <span class="focus-timer-text" id="focus-timer-text">专注中 (1/4): 25:00</span>
+      <div class="focus-actions" id="focus-actions">
         <button class="focus-action-btn" id="btn-pause-focus">暂停</button>
         <button class="focus-action-btn" id="btn-skip-focus">跳过</button>
         <button class="focus-action-btn" id="btn-stop-focus">结束</button>
       </div>
-      <button class="icon-btn" id="btn-pomodoro-trigger" title="番茄钟设置">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+    </div>
+
+    <!-- 统一同构操作按键组 (上一曲、播放/暂停、下一曲、番茄钟设置) -->
+    <div class="dock-actions-group" id="dock-actions-group">
+      <button class="dock-action-btn" id="btn-music-prev" title="上一曲">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+      </button>
+      <button class="dock-action-btn" id="btn-music-toggle" title="播放/暂停">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="svg-play-pause"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+      </button>
+      <button class="dock-action-btn" id="btn-music-next" title="下一曲">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+      </button>
+      <button class="dock-action-btn" id="btn-pomodoro-trigger" title="番茄钟设置">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
       </button>
     </div>
   </div>
@@ -1613,7 +1560,6 @@
     const musicArtist = document.getElementById('music-artist-text');
     const musicCover = document.getElementById('music-cover-img');
     const svgPlayPause = document.getElementById('svg-play-pause');
-    const dockDivider = document.getElementById('dock-divider');
 
     let localIsPlaying = false;
     let hasActiveMedia = false;
@@ -1622,18 +1568,15 @@
       localIsPlaying = isPlaying;
       if (isPlaying) {
         musicCover.classList.add('spinning');
-        svgPlayPause.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+        svgPlayPause.innerHTML = '<line x1="6" y1="4" x2="6" y2="20"/><line x1="18" y1="4" x2="18" y2="20"/>';
       } else {
         musicCover.classList.remove('spinning');
-        svgPlayPause.innerHTML = '<path d="M8 5v14l11-7z"/>';
+        svgPlayPause.innerHTML = '<polygon points="5 3 19 12 5 21 5 3"/>';
       }
     }
 
     function updateDockLayout() {
       const isPomodoroActive = state.pomodoro.phase !== 'idle';
-      const showDivider = hasActiveMedia && isPomodoroActive;
-      dockDivider.classList.toggle('visible', showDivider);
-
       const isEmpty = !hasActiveMedia && !isPomodoroActive;
       document.body.classList.toggle('idle-empty', isEmpty);
     }
@@ -1693,8 +1636,8 @@
     const pomodoroSheet = document.getElementById('pomodoro-sheet');
     const btnPomodoroTrigger = document.getElementById('btn-pomodoro-trigger');
     const btnCloseSheet = document.getElementById('btn-close-sheet');
+    const focusActiveBlock = document.getElementById('focus-active-block');
     const focusTimerText = document.getElementById('focus-timer-text');
-    const focusActions = document.getElementById('focus-actions');
     const btnPauseFocus = document.getElementById('btn-pause-focus');
     const btnSkipFocus = document.getElementById('btn-skip-focus');
     const btnStopFocus = document.getElementById('btn-stop-focus');
@@ -1835,8 +1778,7 @@
       const p = state.pomodoro;
       clearInterval(p.timer);
       p.phase = 'idle';
-      focusTimerText.style.display = 'none';
-      focusActions.style.display = 'none';
+      focusActiveBlock.classList.remove('visible');
       btnPomodoroTrigger.style.display = 'flex';
       updateDockLayout();
 
@@ -1853,8 +1795,7 @@
       p.currentCycle = 1;
       startPhase('focus');
 
-      focusTimerText.style.display = 'block';
-      focusActions.style.display = 'flex';
+      focusActiveBlock.classList.add('visible');
       btnPomodoroTrigger.style.display = 'none';
       updateDockLayout();
 
