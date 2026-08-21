@@ -6,7 +6,7 @@
   <title>全屏 3D 桌面时钟</title>
   <style>
     /* ==========================================================================
-       0. 全局重置与设计令牌
+       0. 全局重置与基础规范
        ========================================================================== */
     *, *::before, *::after {
       box-sizing: border-box;
@@ -19,9 +19,8 @@
     :root {
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
       --font-mono: "Space Mono", "JetBrains Mono", "SF Mono", "Consolas", monospace;
-      --font-condensed: "Bebas Neue", "DIN Condensed", "Oswald", "Arial Narrow", sans-serif;
-      --transition-smooth: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-      --transition-fast: all 0.2s ease;
+      --font-condensed: "Bebas Neue", "DIN Condensed", "Oswald", "Impact", sans-serif;
+      --transition-smooth: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     html, body {
@@ -29,21 +28,22 @@
       height: 100vh;
       overflow: hidden;
       font-family: var(--font-sans);
-      background-color: #0d0f12;
+      background-color: #0b0d11;
       color: #f1f5f9;
+      transition: background-color 0.5s ease, color 0.5s ease;
     }
 
-    /* 沉浸模式：鼠标静止 3.5 秒后平滑隐藏所有控制组件 */
+    /* 沉浸模式：鼠标静止 3 秒后隐退控制层 */
     body.hud-hidden {
       cursor: none;
     }
     body.hud-hidden .hud-control {
       opacity: 0 !important;
       pointer-events: none !important;
-      transform: translateY(8px) scale(0.96);
+      transform: translateY(10px) scale(0.96);
     }
     body.hud-hidden .music-widget {
-      opacity: 0.85;
+      opacity: 0.9;
     }
 
     /* 主舞台容器与防烧屏微位移 */
@@ -55,12 +55,12 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      perspective: 1400px;
-      -webkit-perspective: 1400px;
-      transition: transform 1.2s ease-in-out;
+      perspective: 1600px;
+      -webkit-perspective: 1600px;
+      transition: transform 1.5s ease-in-out;
     }
 
-    /* 顶部与底部 HUD 浮动控制区 */
+    /* 顶部 HUD 控制栏 */
     .hud-control {
       transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
       z-index: 100;
@@ -69,8 +69,8 @@
     .top-bar {
       position: absolute;
       top: 24px;
-      left: 28px;
-      right: 28px;
+      left: 32px;
+      right: 32px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -78,37 +78,38 @@
 
     .theme-nav {
       display: flex;
-      gap: 6px;
-      background: rgba(255, 255, 255, 0.05);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
       padding: 4px;
       border-radius: 30px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
     }
 
     .theme-btn {
       background: transparent;
       border: none;
       color: #94a3b8;
-      padding: 6px 14px;
+      padding: 7px 18px;
       border-radius: 20px;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 500;
       cursor: pointer;
-      transition: var(--transition-fast);
+      transition: var(--transition-smooth);
       display: flex;
       align-items: center;
       gap: 6px;
     }
     .theme-btn:hover {
       color: #ffffff;
-      background: rgba(255, 255, 255, 0.08);
     }
     .theme-btn.active {
       background: #ffffff;
       color: #0f172a;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+      font-weight: 600;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
     }
 
     .top-actions {
@@ -117,22 +118,22 @@
     }
 
     .icon-btn {
-      width: 36px;
-      height: 36px;
+      width: 38px;
+      height: 38px;
       border-radius: 50%;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
       color: #cbd5e1;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      transition: var(--transition-fast);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      transition: var(--transition-smooth);
     }
     .icon-btn:hover {
-      background: rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.15);
       color: #ffffff;
       transform: scale(1.05);
     }
@@ -142,12 +143,12 @@
       color: #ffffff;
     }
 
-    /* 底部浮动区：音乐播放器浮岛与番茄钟触发器 */
+    /* 底部浮动区 */
     .bottom-bar {
       position: absolute;
       bottom: 28px;
-      left: 28px;
-      right: 28px;
+      left: 32px;
+      right: 32px;
       display: flex;
       justify-content: space-between;
       align-items: flex-end;
@@ -158,18 +159,27 @@
     }
 
     /* ==========================================================================
-       1. 主题 1: Monolith Flip (3D 机械翻牌)
+       1. 主题 A: Monolith Flip (高质感 3D 机械翻牌)
        ========================================================================== */
-    .theme-flip {
-      background: radial-gradient(circle at center, #1b1e24 0%, #0d0f12 100%);
+    body.theme-flip {
+      background: radial-gradient(circle at 50% 45%, #181b22 0%, #090a0d 100%);
+      color: #f8fafc;
+    }
+
+    .flip-clock-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
     }
 
     .flip-clock-container {
       display: flex;
       align-items: center;
       gap: 16px;
-      perspective: 1600px;
-      -webkit-perspective: 1600px;
+      perspective: 1400px;
+      -webkit-perspective: 1400px;
     }
 
     .flip-group {
@@ -178,35 +188,35 @@
     }
 
     .flip-colon {
-      font-size: 80px;
-      font-weight: 300;
-      color: #64748b;
-      margin: 0 4px;
       display: flex;
       flex-direction: column;
-      gap: 18px;
+      gap: 22px;
+      padding: 0 4px;
     }
     .flip-colon-dot {
-      width: 12px;
-      height: 12px;
+      width: 14px;
+      height: 14px;
       background: #475569;
       border-radius: 50%;
-      box-shadow: inset 0 2px 4px rgba(0,0,0,0.6);
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.8), 0 1px 1px rgba(255,255,255,0.1);
     }
 
     .flip-card {
       position: relative;
-      width: 110px;
-      height: 160px;
+      width: 130px;
+      height: 190px;
       font-family: var(--font-condensed);
-      font-size: 130px;
+      font-size: 155px;
       font-weight: 700;
-      line-height: 160px;
+      line-height: 190px;
       text-align: center;
       color: #f8fafc;
-      border-radius: 12px;
-      background: #14171c;
-      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.7), inset 0 1px 1px rgba(255, 255, 255, 0.15);
+      border-radius: 14px;
+      background: #13151b;
+      box-shadow: 
+        0 25px 50px rgba(0, 0, 0, 0.8),
+        0 10px 20px rgba(0, 0, 0, 0.4),
+        inset 0 1px 1px rgba(255, 255, 255, 0.15);
       transform-style: preserve-3d;
       -webkit-transform-style: preserve-3d;
     }
@@ -217,7 +227,7 @@
       width: 100%;
       height: 50%;
       overflow: hidden;
-      background: #16191f;
+      background: #161820;
       backface-visibility: hidden;
       -webkit-backface-visibility: hidden;
       transform-origin: 50% 100%;
@@ -225,10 +235,10 @@
 
     .flip-half.top {
       top: 0;
-      border-top-left-radius: 12px;
-      border-top-right-radius: 12px;
-      border-bottom: 1px solid rgba(0, 0, 0, 0.85);
-      box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.1);
+      border-top-left-radius: 14px;
+      border-top-right-radius: 14px;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.9);
+      box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.12);
     }
     .flip-half.top .flip-text {
       position: absolute;
@@ -240,10 +250,10 @@
 
     .flip-half.bottom {
       bottom: 0;
-      border-bottom-left-radius: 12px;
-      border-bottom-right-radius: 12px;
-      border-top: 1px solid rgba(255, 255, 255, 0.05);
-      box-shadow: inset 0 -4px 8px rgba(0, 0, 0, 0.4);
+      border-bottom-left-radius: 14px;
+      border-bottom-right-radius: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      box-shadow: inset 0 -4px 8px rgba(0, 0, 0, 0.5);
       transform-origin: 50% 0%;
     }
     .flip-half.bottom .flip-text {
@@ -254,39 +264,40 @@
       height: 200%;
     }
 
-    /* 机械中缝与合页轴承 */
+    /* 机械中缝金属铰链与拉丝合页 */
     .flip-hinge {
       position: absolute;
       top: 50%;
-      left: -4px;
-      right: -4px;
-      height: 3px;
-      background: #090a0d;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.8), 0 -1px 0 rgba(255,255,255,0.08);
+      left: -5px;
+      right: -5px;
+      height: 4px;
+      background: #08090c;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.9), 0 -1px 0 rgba(255,255,255,0.08);
       z-index: 20;
     }
     .flip-hinge::before, .flip-hinge::after {
       content: "";
       position: absolute;
-      top: -3px;
-      width: 6px;
-      height: 9px;
-      background: #334155;
+      top: -4px;
+      width: 7px;
+      height: 12px;
+      background: #3b4252;
       border-radius: 2px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.6);
     }
-    .flip-hinge::before { left: 4px; }
-    .flip-hinge::after { right: 4px; }
+    .flip-hinge::before { left: 6px; }
+    .flip-hinge::after { right: 6px; }
 
-    /* 3D 翻页动作动画 */
+    /* 3D 翻页叶片物理动效 */
     .flip-leaf-top {
       position: absolute;
       top: 0;
       left: 0;
       width: 100%;
       height: 50%;
-      border-top-left-radius: 12px;
-      border-top-right-radius: 12px;
-      background: #181b22;
+      border-top-left-radius: 14px;
+      border-top-right-radius: 14px;
+      background: #181b24;
       overflow: hidden;
       transform-origin: 50% 100%;
       z-index: 10;
@@ -307,9 +318,9 @@
       left: 0;
       width: 100%;
       height: 50%;
-      border-bottom-left-radius: 12px;
-      border-bottom-right-radius: 12px;
-      background: #181b22;
+      border-bottom-left-radius: 14px;
+      border-bottom-right-radius: 14px;
+      background: #181b24;
       overflow: hidden;
       transform-origin: 50% 0%;
       transform: rotateX(180deg);
@@ -326,221 +337,43 @@
     }
 
     .flip-card.flipping .flip-leaf-top {
-      animation: flipTopAnim 0.55s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+      animation: flipTop3D 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
     }
     .flip-card.flipping .flip-leaf-bottom {
-      animation: flipBottomAnim 0.55s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+      animation: flipBottom3D 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
     }
 
-    @keyframes flipTopAnim {
+    @keyframes flipTop3D {
       0% { transform: rotateX(0deg); filter: brightness(1); }
-      100% { transform: rotateX(-90deg); filter: brightness(0.65); }
+      100% { transform: rotateX(-90deg); filter: brightness(0.6); }
     }
-    @keyframes flipBottomAnim {
+    @keyframes flipBottom3D {
       0% { transform: rotateX(90deg); filter: brightness(1.2); }
       100% { transform: rotateX(0deg); filter: brightness(1); }
     }
 
-    /* ==========================================================================
-       2. 主题 2: Studio Dial (3D 钛金包豪斯仪表)
-       ========================================================================== */
-    .theme-dial {
-      background: radial-gradient(circle at center, #1e2128 0%, #0f1013 100%);
-    }
-
-    .dial-clock-container {
-      position: relative;
-      width: 380px;
-      height: 380px;
-      border-radius: 50%;
-      background: radial-gradient(circle at 40% 35%, #242831 0%, #15171c 100%);
-      box-shadow: 
-        0 25px 60px rgba(0, 0, 0, 0.8),
-        inset 0 2px 4px rgba(255, 255, 255, 0.15),
-        inset 0 -4px 10px rgba(0, 0, 0, 0.8),
-        0 0 0 10px #1a1c22,
-        0 0 0 12px #2d313b;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .dial-plate {
-      position: relative;
-      width: 320px;
-      height: 320px;
-      border-radius: 50%;
-      border: 1px solid rgba(255, 255, 255, 0.05);
-    }
-
-    .dial-tick {
-      position: absolute;
-      top: 0;
-      left: 50%;
-      width: 2px;
-      height: 12px;
-      background: #475569;
-      transform-origin: 50% 160px;
-      margin-left: -1px;
-    }
-    .dial-tick.major {
-      height: 18px;
-      width: 3px;
-      margin-left: -1.5px;
-      background: #94a3b8;
-    }
-    .dial-number {
-      position: absolute;
-      top: 24px;
-      left: 50%;
-      width: 30px;
-      height: 30px;
-      margin-left: -15px;
-      text-align: center;
-      font-family: var(--font-mono);
-      font-size: 15px;
-      font-weight: 600;
+    .flip-date-badge {
+      font-size: 16px;
+      font-weight: 500;
+      letter-spacing: 0.15em;
       color: #94a3b8;
-      transform-origin: 50% 136px;
-    }
-
-    .hand {
-      position: absolute;
-      bottom: 50%;
-      left: 50%;
-      transform-origin: 50% 100%;
-      border-radius: 4px;
-      transition: transform 0.05s linear;
-    }
-    .hand.hour {
-      width: 6px;
-      height: 85px;
-      margin-left: -3px;
-      background: #f1f5f9;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
-      z-index: 5;
-    }
-    .hand.minute {
-      width: 4px;
-      height: 125px;
-      margin-left: -2px;
-      background: #cbd5e1;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
-      z-index: 6;
-    }
-    .hand.second {
-      width: 2px;
-      height: 145px;
-      margin-left: -1px;
-      background: #f59e0b;
-      box-shadow: 0 2px 8px rgba(245, 158, 11, 0.5);
-      z-index: 7;
-    }
-    .hand.second::before {
-      content: "";
-      position: absolute;
-      bottom: -25px;
-      left: -1px;
-      width: 4px;
-      height: 35px;
-      background: #f59e0b;
-      border-radius: 2px;
-    }
-
-    .dial-cap {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      width: 18px;
-      height: 18px;
-      margin-top: -9px;
-      margin-left: -9px;
-      border-radius: 50%;
-      background: radial-gradient(circle at 35% 30%, #f59e0b 0%, #b45309 100%);
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
-      z-index: 10;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 6px 20px;
+      border-radius: 20px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
     }
 
     /* ==========================================================================
-       3. 主题 3: Phosphor Tube (3D 荧光数码管)
+       2. 主题 B: Codex Morandi (静谧极简莫兰迪)
        ========================================================================== */
-    .theme-tube {
-      background: #05070a;
-    }
-
-    .tube-clock-container {
-      display: flex;
-      gap: 16px;
-      align-items: center;
-    }
-
-    .tube-cylinder {
-      position: relative;
-      width: 105px;
-      height: 175px;
-      border-radius: 50px / 25px;
-      background: linear-gradient(135deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.01) 40%, rgba(0,0,0,0.5) 100%);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 
-        0 15px 35px rgba(0, 240, 136, 0.12),
-        inset 0 2px 4px rgba(255, 255, 255, 0.25),
-        inset 0 -8px 16px rgba(0, 0, 0, 0.8);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-    }
-
-    /* 玻璃圆柱折射反光高光条 */
-    .tube-cylinder::before {
-      content: "";
-      position: absolute;
-      top: 10px;
-      left: 14px;
-      width: 6px;
-      height: 80%;
-      background: linear-gradient(to bottom, rgba(255,255,255,0.4) 0%, rgba(255,255,255,0) 80%);
-      border-radius: 3px;
-      filter: blur(1px);
-    }
-
-    .vfd-digit {
-      font-family: var(--font-mono);
-      font-size: 110px;
-      font-weight: 700;
-      color: #00f088;
-      text-shadow: 
-        0 0 10px rgba(0, 240, 136, 0.8),
-        0 0 25px rgba(0, 240, 136, 0.4),
-        0 0 45px rgba(0, 240, 136, 0.25);
-      letter-spacing: -2px;
-      position: relative;
-      z-index: 2;
-    }
-
-    .tube-colon {
-      font-family: var(--font-mono);
-      font-size: 70px;
-      color: #00f088;
-      text-shadow: 0 0 15px rgba(0, 240, 136, 0.8);
-      animation: tubePulse 2s infinite ease-in-out;
-    }
-
-    @keyframes tubePulse {
-      0%, 100% { opacity: 0.9; text-shadow: 0 0 15px rgba(0, 240, 136, 0.8); }
-      50% { opacity: 0.4; text-shadow: 0 0 5px rgba(0, 240, 136, 0.3); }
-    }
-
-    /* ==========================================================================
-       4. 主题 4: Codex Morandi (2.5D 静谧极简)
-       ========================================================================== */
-    .theme-morandi {
+    body.theme-morandi {
       background: #fafbfc;
       color: #0f172a;
     }
     .theme-morandi .theme-nav {
-      background: rgba(15, 23, 42, 0.04);
+      background: rgba(15, 23, 42, 0.05);
       border-color: rgba(15, 23, 42, 0.08);
+      box-shadow: 0 4px 15px rgba(0,0,0,0.04);
     }
     .theme-morandi .theme-btn {
       color: #64748b;
@@ -550,23 +383,22 @@
       color: #ffffff;
     }
     .theme-morandi .icon-btn {
-      background: rgba(15, 23, 42, 0.04);
+      background: rgba(15, 23, 42, 0.05);
       border-color: rgba(15, 23, 42, 0.08);
       color: #334155;
     }
 
-    .morandi-clock-container {
-      position: relative;
+    .morandi-clock-wrap {
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
+      position: relative;
     }
 
     .morandi-time {
-      font-family: var(--font-sans);
-      font-size: 150px;
-      font-weight: 300;
+      font-size: 165px;
+      font-weight: 250;
       letter-spacing: -0.05em;
       line-height: 1;
       color: #0f172a;
@@ -574,160 +406,119 @@
       align-items: center;
     }
 
-    .morandi-date {
-      margin-top: 18px;
-      font-size: 15px;
-      font-weight: 500;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      color: #64748b;
+    .morandi-colon {
+      animation: morandiBlink 1s infinite alternate ease-in-out;
+      margin: 0 4px;
+    }
+    @keyframes morandiBlink {
+      0% { opacity: 0.85; }
+      100% { opacity: 0.15; }
     }
 
-    /* 极细微秒数行星环 */
-    .morandi-orbit {
-      position: absolute;
-      width: 480px;
-      height: 480px;
-      border-radius: 50%;
-      border: 1px solid rgba(15, 23, 42, 0.06);
-      pointer-events: none;
+    .morandi-sec-track {
+      width: 320px;
+      height: 3px;
+      background: rgba(15, 23, 42, 0.08);
+      border-radius: 2px;
+      margin-top: 24px;
+      overflow: hidden;
+      position: relative;
     }
-    .morandi-dot {
-      position: absolute;
-      top: -4px;
-      left: 50%;
-      margin-left: -4px;
-      width: 8px;
-      height: 8px;
+    .morandi-sec-bar {
+      height: 100%;
+      width: 0%;
       background: #2563eb;
-      border-radius: 50%;
-      box-shadow: 0 0 10px rgba(37, 99, 235, 0.4);
-      transform-origin: 4px 244px;
+      border-radius: 2px;
+      transition: width 0.1s linear;
     }
 
-    /* ==========================================================================
-       5. 主题 5: Atmospheric Gradient (3D 晨昏流光光晕)
-       ========================================================================== */
-    .theme-gradient {
-      background: #090d16;
-      transition: background 1.5s ease;
-    }
-
-    .gradient-clock-container {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .gradient-orb {
-      position: absolute;
-      width: 440px;
-      height: 440px;
-      border-radius: 50%;
-      background: radial-gradient(circle, rgba(99, 102, 241, 0.45) 0%, rgba(236, 72, 153, 0.25) 45%, rgba(0,0,0,0) 70%);
-      filter: blur(40px);
-      -webkit-filter: blur(40px);
-      z-index: 1;
-      animation: orbFloat 8s infinite alternate ease-in-out;
-    }
-
-    @keyframes orbFloat {
-      0% { transform: scale(0.92) translate(-10px, -10px); }
-      100% { transform: scale(1.08) translate(10px, 10px); }
-    }
-
-    .gradient-time-card {
-      position: relative;
-      z-index: 2;
-      padding: 32px 54px;
-      background: rgba(255, 255, 255, 0.05);
-      backdrop-filter: blur(25px);
-      -webkit-backdrop-filter: blur(25px);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 36px;
-      box-shadow: 0 30px 60px rgba(0, 0, 0, 0.4);
-      text-align: center;
-    }
-
-    .gradient-time {
-      font-size: 130px;
-      font-weight: 600;
-      letter-spacing: -0.04em;
-      line-height: 1;
-      background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-
-    .gradient-period {
+    .morandi-date {
+      margin-top: 16px;
       font-size: 14px;
       font-weight: 500;
-      letter-spacing: 0.1em;
-      color: #94a3b8;
-      margin-top: 12px;
+      letter-spacing: 0.2em;
+      color: #64748b;
       text-transform: uppercase;
     }
 
     /* ==========================================================================
-       6. 各主题同构定制音乐播放器浮岛 (Music Island)
+       3. 深度同构定制音乐播放器 (3D 机械铭牌 vs 极简莫兰迪胶囊)
        ========================================================================== */
     .music-widget {
       display: none;
       align-items: center;
-      gap: 12px;
-      padding: 8px 16px 8px 10px;
-      border-radius: 40px;
+      gap: 14px;
+      padding: 10px 18px 10px 12px;
+      border-radius: 50px;
       transition: var(--transition-smooth);
-      max-width: 380px;
+      max-width: 420px;
+      box-sizing: border-box;
     }
     .music-widget.visible {
       display: flex;
     }
 
-    /* Monolith Flip 音乐盒：复古拉丝金属铭牌 */
+    /* 3D 机械铭牌播放器 */
     .theme-flip .music-widget {
-      background: #181b20;
+      background: linear-gradient(145deg, #1a1e27 0%, #111318 100%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 
+        0 15px 35px rgba(0, 0, 0, 0.7),
+        inset 0 1px 1px rgba(255, 255, 255, 0.15),
+        inset 0 -2px 5px rgba(0, 0, 0, 0.6);
+      color: #f8fafc;
+    }
+    .theme-flip .music-cover-wrap {
+      border: 2px solid #2d3340;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+    }
+    .theme-flip .music-btn {
+      background: #16181f;
       border: 1px solid rgba(255, 255, 255, 0.1);
-      box-shadow: 0 10px 25px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.12);
+      box-shadow: 0 2px 4px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.1);
+      color: #cbd5e1;
     }
-    /* Studio Dial 音乐盒：录音室调音面板 */
-    .theme-dial .music-widget {
-      background: #1c1e24;
-      border: 1px solid #333842;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.7);
+    .theme-flip .music-btn:hover {
+      background: #20242e;
+      color: #ffffff;
     }
-    /* Phosphor Tube 音乐盒：80s 绿色荧光 HUD */
-    .theme-tube .music-widget {
-      background: #080c10;
-      border: 1px solid #00f088;
-      box-shadow: 0 0 15px rgba(0, 240, 136, 0.2);
+    .theme-flip .music-btn:active {
+      transform: translateY(1px);
+      box-shadow: inset 0 1px 3px rgba(0,0,0,0.8);
     }
-    /* Codex Morandi 音乐盒：极细莫兰迪单线胶囊 */
+
+    /* 极简莫兰迪纯净胶囊播放器 */
     .theme-morandi .music-widget {
-      background: #ffffff;
-      border: 1px solid rgba(15, 23, 42, 0.1);
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(25px);
+      -webkit-backdrop-filter: blur(25px);
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.06);
       color: #0f172a;
     }
-    /* Atmospheric Gradient 音乐盒：半透明毛玻璃水滴 */
-    .theme-gradient .music-widget {
-      background: rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      box-shadow: 0 15px 35px rgba(0,0,0,0.4);
+    .theme-morandi .music-cover-wrap {
+      border: 1px solid rgba(15, 23, 42, 0.08);
+    }
+    .theme-morandi .music-btn {
+      background: #f1f5f9;
+      border: 1px solid rgba(15, 23, 42, 0.06);
+      color: #334155;
+    }
+    .theme-morandi .music-btn:hover {
+      background: #e2e8f0;
+      color: #0f172a;
+    }
+    .theme-morandi .music-btn:active {
+      background: #cbd5e1;
     }
 
     .music-cover-wrap {
-      position: relative;
-      width: 44px;
-      height: 44px;
+      width: 46px;
+      height: 46px;
       border-radius: 50%;
       overflow: hidden;
       flex-shrink: 0;
-      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+      position: relative;
     }
     .music-cover {
       width: 100%;
@@ -745,9 +536,9 @@
     .music-info {
       display: flex;
       flex-direction: column;
-      overflow: hidden;
       min-width: 120px;
       max-width: 200px;
+      overflow: hidden;
     }
     .music-title {
       font-size: 13px;
@@ -768,55 +559,49 @@
     .music-controls {
       display: flex;
       align-items: center;
-      gap: 4px;
+      gap: 6px;
     }
     .music-btn {
-      background: transparent;
-      border: none;
-      color: inherit;
-      width: 28px;
-      height: 28px;
+      width: 30px;
+      height: 30px;
       border-radius: 50%;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      opacity: 0.8;
-      transition: opacity 0.15s;
-    }
-    .music-btn:hover {
-      opacity: 1;
-      background: rgba(255, 255, 255, 0.1);
-    }
-    .theme-morandi .music-btn:hover {
-      background: rgba(15, 23, 42, 0.08);
+      transition: var(--transition-smooth);
     }
 
     /* ==========================================================================
-       7. 轻量番茄钟专注调音台与专注态
+       4. 具备循环轮数与阶段流转的轻量番茄钟
        ========================================================================== */
     .pomodoro-sheet {
       position: absolute;
-      bottom: 80px;
-      right: 28px;
-      width: 320px;
-      background: rgba(24, 27, 34, 0.95);
-      backdrop-filter: blur(25px);
-      -webkit-backdrop-filter: blur(25px);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      bottom: 84px;
+      right: 32px;
+      width: 330px;
       border-radius: 24px;
       padding: 22px;
-      box-shadow: 0 25px 50px rgba(0, 0, 0, 0.6);
       display: none;
       flex-direction: column;
       gap: 16px;
       z-index: 200;
       animation: sheetPop 0.3s cubic-bezier(0.16, 1, 0.3, 1);
     }
+    .theme-flip .pomodoro-sheet {
+      background: rgba(22, 25, 33, 0.96);
+      backdrop-filter: blur(25px);
+      -webkit-backdrop-filter: blur(25px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 30px 60px rgba(0, 0, 0, 0.75);
+      color: #f8fafc;
+    }
     .theme-morandi .pomodoro-sheet {
-      background: rgba(255, 255, 255, 0.95);
-      border-color: rgba(15, 23, 42, 0.1);
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(25px);
+      -webkit-backdrop-filter: blur(25px);
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      box-shadow: 0 25px 50px rgba(0, 0, 0, 0.12);
       color: #0f172a;
     }
     .pomodoro-sheet.open {
@@ -828,99 +613,60 @@
       100% { opacity: 1; transform: translateY(0) scale(1); }
     }
 
-    .sheet-title {
-      font-size: 15px;
-      font-weight: 600;
+    .sheet-row {
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .preset-chips {
-      display: flex;
+      flex-direction: column;
       gap: 8px;
     }
-    .preset-chip {
+    .sheet-label {
+      font-size: 12px;
+      font-weight: 500;
+      opacity: 0.75;
+    }
+
+    .chips-group {
+      display: flex;
+      gap: 6px;
+    }
+    .chip-btn {
       flex: 1;
-      padding: 8px 0;
+      padding: 7px 0;
       text-align: center;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 12px;
-      font-size: 13px;
+      border-radius: 10px;
+      font-size: 12px;
       font-weight: 500;
       cursor: pointer;
+      transition: var(--transition-smooth);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
       color: inherit;
-      transition: var(--transition-fast);
     }
-    .preset-chip:hover {
-      background: rgba(255, 255, 255, 0.12);
-    }
-    .preset-chip.active {
+    .chip-btn.active {
       background: #2563eb;
       border-color: #3b82f6;
       color: #ffffff;
     }
-    .theme-morandi .preset-chip {
+    .theme-morandi .chip-btn {
       background: #f1f5f9;
       border-color: #e2e8f0;
     }
-    .theme-morandi .preset-chip.active {
+    .theme-morandi .chip-btn.active {
       background: #0f172a;
       border-color: #0f172a;
       color: #ffffff;
     }
 
-    .noise-selector {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .noise-label {
-      font-size: 12px;
-      opacity: 0.75;
-    }
-    .noise-options {
-      display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
-      gap: 6px;
-    }
-    .noise-btn {
-      padding: 6px;
-      border-radius: 8px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      font-size: 11px;
-      color: inherit;
-      cursor: pointer;
-      text-align: center;
-    }
-    .noise-btn.active {
-      background: rgba(37, 99, 235, 0.2);
-      border-color: #2563eb;
-      color: #60a5fa;
-    }
-    .theme-morandi .noise-btn {
-      background: #f8fafc;
-      border-color: #e2e8f0;
-    }
-    .theme-morandi .noise-btn.active {
-      background: #e2e8f0;
-      border-color: #0f172a;
-      color: #0f172a;
-    }
-
     .btn-start-focus {
       width: 100%;
       padding: 11px;
-      border-radius: 14px;
+      border-radius: 12px;
       border: none;
       background: #2563eb;
       color: #ffffff;
       font-size: 14px;
       font-weight: 600;
       cursor: pointer;
-      transition: var(--transition-fast);
+      transition: var(--transition-smooth);
       box-shadow: 0 4px 15px rgba(37, 99, 235, 0.4);
     }
     .btn-start-focus:hover {
@@ -929,7 +675,7 @@
     }
     .theme-morandi .btn-start-focus {
       background: #0f172a;
-      box-shadow: 0 4px 15px rgba(15, 23, 42, 0.2);
+      box-shadow: 0 4px 15px rgba(15, 23, 42, 0.15);
     }
 
     /* 专注中状态条 */
@@ -938,23 +684,26 @@
       align-items: center;
       gap: 12px;
       padding: 8px 18px;
-      background: rgba(37, 99, 235, 0.15);
-      border: 1px solid rgba(59, 130, 246, 0.3);
       border-radius: 30px;
       font-size: 13px;
       font-weight: 500;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    .theme-flip .focus-hud {
+      background: rgba(37, 99, 235, 0.2);
+      border: 1px solid rgba(59, 130, 246, 0.4);
       color: #60a5fa;
-      backdrop-filter: blur(12px);
     }
     .theme-morandi .focus-hud {
-      background: rgba(15, 23, 42, 0.06);
-      border-color: rgba(15, 23, 42, 0.15);
+      background: rgba(15, 23, 42, 0.08);
+      border: 1px solid rgba(15, 23, 42, 0.12);
       color: #0f172a;
     }
     .focus-hud.active {
       display: flex;
     }
-    .focus-stop-btn {
+    .focus-action-btn {
       background: transparent;
       border: none;
       color: inherit;
@@ -962,8 +711,9 @@
       font-size: 12px;
       text-decoration: underline;
       opacity: 0.8;
+      margin-left: 4px;
     }
-    .focus-stop-btn:hover {
+    .focus-action-btn:hover {
       opacity: 1;
     }
   </style>
@@ -974,10 +724,7 @@
   <header class="top-bar hud-control">
     <nav class="theme-nav" aria-label="主题切换">
       <button class="theme-btn active" data-theme="flip">3D 翻牌</button>
-      <button class="theme-btn" data-theme="dial">3D 钛金表</button>
-      <button class="theme-btn" data-theme="tube">3D 荧光管</button>
       <button class="theme-btn" data-theme="morandi">极简莫兰迪</button>
-      <button class="theme-btn" data-theme="gradient">晨昏流光</button>
     </nav>
     <div class="top-actions">
       <button id="btn-sound-toggle" class="icon-btn" title="白噪音开关">
@@ -992,77 +739,54 @@
   <!-- 主舞台 -->
   <main class="stage" id="main-stage">
 
-    <!-- 主题 1: Monolith Flip -->
-    <div class="flip-clock-container" id="flip-view">
-      <div class="flip-group">
-        <div class="flip-card" id="flip-h1"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
-        <div class="flip-card" id="flip-h2"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
+    <!-- 主题 1: Monolith Flip (3D 机械翻牌) -->
+    <div class="flip-clock-wrap" id="flip-view">
+      <div class="flip-clock-container">
+        <div class="flip-group">
+          <div class="flip-card" id="flip-h1"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
+          <div class="flip-card" id="flip-h2"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
+        </div>
+        <div class="flip-colon"><div class="flip-colon-dot"></div><div class="flip-colon-dot"></div></div>
+        <div class="flip-group">
+          <div class="flip-card" id="flip-m1"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
+          <div class="flip-card" id="flip-m2"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
+        </div>
+        <div class="flip-colon"><div class="flip-colon-dot"></div><div class="flip-colon-dot"></div></div>
+        <div class="flip-group">
+          <div class="flip-card" id="flip-s1"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
+          <div class="flip-card" id="flip-s2"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
+        </div>
       </div>
-      <div class="flip-colon"><div class="flip-colon-dot"></div><div class="flip-colon-dot"></div></div>
-      <div class="flip-group">
-        <div class="flip-card" id="flip-m1"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
-        <div class="flip-card" id="flip-m2"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
-      </div>
-      <div class="flip-colon"><div class="flip-colon-dot"></div><div class="flip-colon-dot"></div></div>
-      <div class="flip-group">
-        <div class="flip-card" id="flip-s1"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
-        <div class="flip-card" id="flip-s2"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
-      </div>
+      <div class="flip-date-badge" id="flip-date-text">2026年8月21日 · 星期五</div>
     </div>
 
-    <!-- 主题 2: Studio Dial -->
-    <div class="dial-clock-container" id="dial-view" style="display: none;">
-      <div class="dial-plate" id="dial-plate">
-        <!-- 刻度与数字动态生成 -->
+    <!-- 主题 2: Codex Morandi (静谧极简) -->
+    <div class="morandi-clock-wrap" id="morandi-view" style="display: none;">
+      <div class="morandi-time">
+        <span id="morandi-h">00</span>
+        <span class="morandi-colon">:</span>
+        <span id="morandi-m">00</span>
+        <span class="morandi-colon">:</span>
+        <span id="morandi-s">00</span>
       </div>
-      <div class="hand hour" id="hand-hour"></div>
-      <div class="hand minute" id="hand-minute"></div>
-      <div class="hand second" id="hand-second"></div>
-      <div class="dial-cap"></div>
-    </div>
-
-    <!-- 主题 3: Phosphor Tube -->
-    <div class="tube-clock-container" id="tube-view" style="display: none;">
-      <div class="tube-cylinder"><div class="vfd-digit" id="tube-h1">0</div></div>
-      <div class="tube-cylinder"><div class="vfd-digit" id="tube-h2">0</div></div>
-      <div class="tube-colon">:</div>
-      <div class="tube-cylinder"><div class="vfd-digit" id="tube-m1">0</div></div>
-      <div class="tube-cylinder"><div class="vfd-digit" id="tube-m2">0</div></div>
-      <div class="tube-colon">:</div>
-      <div class="tube-cylinder"><div class="vfd-digit" id="tube-s1">0</div></div>
-      <div class="tube-cylinder"><div class="vfd-digit" id="tube-s2">0</div></div>
-    </div>
-
-    <!-- 主题 4: Codex Morandi -->
-    <div class="morandi-clock-container" id="morandi-view" style="display: none;">
-      <div class="morandi-orbit">
-        <div class="morandi-dot" id="morandi-orbit-dot"></div>
+      <div class="morandi-sec-track">
+        <div class="morandi-sec-bar" id="morandi-sec-bar"></div>
       </div>
-      <div class="morandi-time" id="morandi-time-text">00:00:00</div>
       <div class="morandi-date" id="morandi-date-text">2026.08.21 · FRIDAY</div>
-    </div>
-
-    <!-- 主题 5: Atmospheric Gradient -->
-    <div class="gradient-clock-container" id="gradient-view" style="display: none;">
-      <div class="gradient-orb" id="gradient-orb"></div>
-      <div class="gradient-time-card">
-        <div class="gradient-time" id="gradient-time-text">00:00</div>
-        <div class="gradient-period" id="gradient-period-text">FOCUS ATMOSPHERE · SECONDS 00</div>
-      </div>
     </div>
 
   </main>
 
   <!-- 底部浮动区 -->
   <footer class="bottom-bar hud-control">
-    <!-- 音乐浮岛 (有系统媒体播放时浮现) -->
+    <!-- 同构音乐浮岛 -->
     <div class="music-widget" id="music-widget">
       <div class="music-cover-wrap">
-        <img id="music-cover-img" class="music-cover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' fill='%23334155'%3E%3Crect width='44' height='44'/%3E%3C/svg%3E" alt="Cover">
+        <img id="music-cover-img" class="music-cover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='46' fill='%23334155'%3E%3Crect width='46' height='46'/%3E%3C/svg%3E" alt="Cover">
       </div>
       <div class="music-info">
         <div class="music-title" id="music-title-text">未在播放</div>
-        <div class="music-artist" id="music-artist-text">Windows GSMTC</div>
+        <div class="music-artist" id="music-artist-text">Windows GSMTC 媒体</div>
       </div>
       <div class="music-controls">
         <button class="music-btn" id="btn-music-prev" title="上一曲">
@@ -1080,8 +804,10 @@
     <!-- 专注状态与番茄钟触发器 -->
     <div style="display: flex; align-items: center; gap: 10px;">
       <div class="focus-hud" id="focus-hud">
-        <span id="focus-countdown-text">25:00 专注中</span>
-        <button class="focus-stop-btn" id="btn-stop-focus">结束</button>
+        <span id="focus-countdown-text">专注中 (1/4): 25:00</span>
+        <button class="focus-action-btn" id="btn-pause-focus">暂停</button>
+        <button class="focus-action-btn" id="btn-skip-focus">跳过</button>
+        <button class="focus-action-btn" id="btn-stop-focus">结束</button>
       </div>
       <button class="icon-btn" id="btn-pomodoro-trigger" title="轻量番茄钟">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
@@ -1089,153 +815,189 @@
     </div>
   </footer>
 
-  <!-- 番茄钟设置调音台弹窗 -->
+  <!-- 番茄钟循环设置面板 -->
   <div class="pomodoro-sheet" id="pomodoro-sheet">
-    <div class="sheet-title">
-      <span>轻量专注番茄钟</span>
-      <button id="btn-close-sheet" style="background:transparent;border:none;color:inherit;cursor:pointer;">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+      <span style="font-size: 15px; font-weight: 600;">番茄钟专注循环</span>
+      <button id="btn-close-sheet" style="background:transparent;border:none;color:inherit;cursor:pointer;opacity:0.7;">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
-    <div class="preset-chips">
-      <button class="preset-chip" data-min="15">15 分钟</button>
-      <button class="preset-chip active" data-min="25">25 分钟</button>
-      <button class="preset-chip" data-min="45">45 分钟</button>
-    </div>
-    <div class="noise-selector">
-      <span class="noise-label">伴随白噪音</span>
-      <div class="noise-options">
-        <button class="noise-btn active" data-noise="brown">深空棕噪</button>
-        <button class="noise-btn" data-noise="rain">静谧细雨</button>
-        <button class="noise-btn" data-noise="ocean">海浪潮汐</button>
+
+    <div class="sheet-row">
+      <span class="sheet-label">专注时长</span>
+      <div class="chips-group" id="focus-time-chips">
+        <button class="chip-btn" data-val="15">15 分钟</button>
+        <button class="chip-btn active" data-val="25">25 分钟</button>
+        <button class="chip-btn" data-val="45">45 分钟</button>
       </div>
     </div>
-    <button class="btn-start-focus" id="btn-start-focus-action">开始专注</button>
+
+    <div class="sheet-row">
+      <span class="sheet-label">短休息 / 长休息</span>
+      <div class="chips-group" id="break-time-chips">
+        <button class="chip-btn active" data-short="5" data-long="15">5 / 15 分</button>
+        <button class="chip-btn" data-short="10" data-long="20">10 / 20 分</button>
+      </div>
+    </div>
+
+    <div class="sheet-row">
+      <span class="sheet-label">循环轮数 (Cycles)</span>
+      <div class="chips-group" id="cycles-chips">
+        <button class="chip-btn" data-val="1">单轮 (1)</button>
+        <button class="chip-btn active" data-val="4">标准 (4 轮)</button>
+        <button class="chip-btn" data-val="8">长效 (8 轮)</button>
+      </div>
+    </div>
+
+    <div class="sheet-row">
+      <span class="sheet-label">伴随白噪音</span>
+      <div class="chips-group" id="noise-type-chips">
+        <button class="chip-btn active" data-noise="brown">深空棕噪</button>
+        <button class="chip-btn" data-noise="rain">静谧细雨</button>
+        <button class="chip-btn" data-noise="ocean">海浪潮汐</button>
+      </div>
+    </div>
+
+    <button class="btn-start-focus" id="btn-start-focus-action">开始循环专注</button>
   </div>
 
   <script>
     /* ==========================================================================
-       Web Audio 纯算法程序化声音合成引擎 (0 外部依赖)
+       1. 纯算法 Web Audio 声音合成引擎 (彻底修复白噪音切换与发声)
        ========================================================================== */
     class ProceduralAudioEngine {
       constructor() {
         this.ctx = null;
-        this.noiseNode = null;
-        this.filterNode = null;
-        this.gainNode = null;
-        this.lfoNode = null;
+        this.currentSource = null;
+        this.currentGain = null;
+        this.lfoOsc = null;
         this.isPlaying = false;
-        this.currentType = 'brown';
+        this.activeType = 'brown';
       }
 
       ensureContext() {
         if (!this.ctx) {
-          const AudioContext = window.AudioContext || window.webkitAudioContext;
-          this.ctx = new AudioContext();
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
         }
         if (this.ctx.state === 'suspended') {
           this.ctx.resume();
         }
       }
 
-      // 生成带通/低通滤波的平滑白/粉/棕噪音
       startNoise(type = 'brown') {
         this.ensureContext();
-        this.stopNoise();
-        this.currentType = type;
+        this.stopNoise(true); // 同步且彻底清理上一个节点
+        this.activeType = type;
 
-        const bufferSize = 2 * this.ctx.sampleRate;
-        const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-        const output = noiseBuffer.getChannelData(0);
+        const bufferSize = this.ctx.sampleRate * 2;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
 
-        let lastOut = 0.0;
-        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-
-        for (let i = 0; i < bufferSize; i++) {
-          const white = Math.random() * 2 - 1;
-          if (type === 'brown') {
-            // 四阶积分棕噪算法（深沉温厚）
-            lastOut = (lastOut + (0.02 * white)) / 1.02;
-            output[i] = lastOut * 3.5;
-          } else if (type === 'rain') {
-            // Paul Kellet 粉红噪音算法（雨滴与空气微粒感）
+        if (type === 'brown') {
+          // 四阶积分棕噪
+          let last = 0.0;
+          for (let i = 0; i < bufferSize; i++) {
+            const white = Math.random() * 2 - 1;
+            last = (last + (0.02 * white)) / 1.02;
+            data[i] = last * 3.5;
+          }
+        } else if (type === 'rain') {
+          // 细雨粉红噪声
+          let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+          for (let i = 0; i < bufferSize; i++) {
+            const white = Math.random() * 2 - 1;
             b0 = 0.99886 * b0 + white * 0.0555179;
             b1 = 0.99332 * b1 + white * 0.0750759;
             b2 = 0.96900 * b2 + white * 0.1538520;
             b3 = 0.86650 * b3 + white * 0.3104856;
             b4 = 0.55000 * b4 + white * 0.5329522;
             b5 = -0.7616 * b5 - white * 0.0168980;
-            output[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+            data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.18;
             b6 = white * 0.115926;
-          } else {
-            // 海浪基础噪声
-            lastOut = (lastOut + (0.03 * white)) / 1.03;
-            output[i] = lastOut * 3.0;
+          }
+        } else {
+          // 海浪潮汐基础声
+          let last = 0.0;
+          for (let i = 0; i < bufferSize; i++) {
+            const white = Math.random() * 2 - 1;
+            last = (last + (0.025 * white)) / 1.025;
+            data[i] = last * 3.2;
           }
         }
 
-        this.noiseNode = this.ctx.createBufferSource();
-        this.noiseNode.buffer = noiseBuffer;
-        this.noiseNode.loop = true;
+        const source = this.ctx.createBufferSource();
+        source.buffer = buffer;
+        source.loop = true;
 
-        this.filterNode = this.ctx.createBiquadFilter();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
         if (type === 'brown') {
-          this.filterNode.type = 'lowpass';
-          this.filterNode.frequency.setValueAtTime(450, this.ctx.currentTime);
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(420, this.ctx.currentTime);
         } else if (type === 'rain') {
-          this.filterNode.type = 'bandpass';
-          this.filterNode.frequency.setValueAtTime(1200, this.ctx.currentTime);
-          this.filterNode.Q.setValueAtTime(0.8, this.ctx.currentTime);
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(1400, this.ctx.currentTime);
+          filter.Q.setValueAtTime(0.7, this.ctx.currentTime);
         } else {
-          this.filterNode.type = 'lowpass';
-          this.filterNode.frequency.setValueAtTime(300, this.ctx.currentTime);
-          // 超低频正弦 LFO 驱动海浪潮汐
-          this.lfoNode = this.ctx.createOscillator();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(300, this.ctx.currentTime);
+
+          // 超低频 LFO 调制海浪起伏
+          this.lfoOsc = this.ctx.createOscillator();
           const lfoGain = this.ctx.createGain();
-          this.lfoNode.frequency.value = 0.08;
-          lfoGain.gain.value = 400;
-          this.lfoNode.connect(lfoGain);
-          lfoGain.connect(this.filterNode.frequency);
-          this.lfoNode.start();
+          this.lfoOsc.frequency.value = 0.07;
+          lfoGain.gain.value = 450;
+          this.lfoOsc.connect(lfoGain);
+          lfoGain.connect(filter.frequency);
+          this.lfoOsc.start();
         }
 
-        this.gainNode = this.ctx.createGain();
-        this.gainNode.gain.setValueAtTime(0.01, this.ctx.currentTime);
-        this.gainNode.gain.exponentialRampToValueAtTime(0.25, this.ctx.currentTime + 1.2);
+        gain.gain.setValueAtTime(0.01, this.ctx.currentTime);
+        gain.gain.linearRampToValueAtTime(0.28, this.ctx.currentTime + 0.8);
 
-        this.noiseNode.connect(this.filterNode);
-        this.filterNode.connect(this.gainNode);
-        this.gainNode.connect(this.ctx.destination);
+        source.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
 
-        this.noiseNode.start();
+        source.start();
+        this.currentSource = source;
+        this.currentGain = gain;
         this.isPlaying = true;
       }
 
-      stopNoise() {
-        if (this.gainNode && this.ctx) {
-          try {
-            this.gainNode.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.5);
-            setTimeout(() => {
-              if (this.noiseNode) {
-                this.noiseNode.stop();
-                this.noiseNode.disconnect();
-              }
-              if (this.lfoNode) {
-                this.lfoNode.stop();
-                this.lfoNode.disconnect();
-              }
-            }, 550);
-          } catch(e) {}
-        }
+      stopNoise(immediate = false) {
+        if (!this.isPlaying || !this.ctx) return;
+        const src = this.currentSource;
+        const gn = this.currentGain;
+        const lfo = this.lfoOsc;
+
+        this.currentSource = null;
+        this.currentGain = null;
+        this.lfoOsc = null;
         this.isPlaying = false;
+
+        if (immediate) {
+          if (src) { try { src.stop(); src.disconnect(); } catch(e){} }
+          if (lfo) { try { lfo.stop(); lfo.disconnect(); } catch(e){} }
+        } else if (gn) {
+          try {
+            gn.gain.linearRampToValueAtTime(0.001, this.ctx.currentTime + 0.3);
+            setTimeout(() => {
+              if (src) { try { src.stop(); src.disconnect(); } catch(e){} }
+              if (lfo) { try { lfo.stop(); lfo.disconnect(); } catch(e){} }
+            }, 320);
+          } catch(e){}
+        }
       }
 
-      // 空灵颂钵提示音 (Tibetan Singing Bowl Chime)
       playChime() {
         this.ensureContext();
         const t = this.ctx.currentTime;
         const freqs = [432, 864, 1296, 2160];
-        const gains = [0.4, 0.2, 0.08, 0.04];
+        const gains = [0.35, 0.18, 0.08, 0.03];
 
         freqs.forEach((f, idx) => {
           const osc = this.ctx.createOscillator();
@@ -1244,12 +1006,12 @@
           osc.frequency.setValueAtTime(f, t);
 
           g.gain.setValueAtTime(gains[idx], t);
-          g.gain.exponentialRampToValueAtTime(0.0001, t + 4.5);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 4.2);
 
           osc.connect(g);
           g.connect(this.ctx.destination);
           osc.start(t);
-          osc.stop(t + 4.6);
+          osc.stop(t + 4.3);
         });
       }
     }
@@ -1257,40 +1019,26 @@
     const audioEngine = new ProceduralAudioEngine();
 
     /* ==========================================================================
-       状态机与时钟渲染核心
+       2. 时钟更新与 3D 翻牌物理动效
        ========================================================================== */
     const state = {
       theme: 'flip',
-      pomodoroDuration: 25 * 60,
-      pomodoroRemaining: 0,
-      pomodoroTimer: null,
-      noiseType: 'brown',
       soundEnabled: false,
-      lastDigits: { h1: '', h2: '', m1: '', m2: '', s1: '', s2: '' }
+      noiseType: 'brown',
+      // 番茄钟循环状态
+      pomodoro: {
+        focusMins: 25,
+        shortBreakMins: 5,
+        longBreakMins: 15,
+        totalCycles: 4,
+        currentCycle: 1,
+        phase: 'idle', // 'idle' | 'focus' | 'shortBreak' | 'longBreak'
+        remainingSecs: 0,
+        timer: null,
+        isPaused: false
+      }
     };
 
-    // 初始化钛金表盘刻度
-    function initDialPlate() {
-      const plate = document.getElementById('dial-plate');
-      if (!plate) return;
-      plate.innerHTML = '';
-      for (let i = 0; i < 60; i++) {
-        const tick = document.createElement('div');
-        tick.className = 'dial-tick' + (i % 5 === 0 ? ' major' : '');
-        tick.style.transform = `rotate(${i * 6}deg)`;
-        plate.appendChild(tick);
-      }
-      for (let i = 1; i <= 12; i++) {
-        const num = document.createElement('div');
-        num.className = 'dial-number';
-        num.textContent = i;
-        num.style.transform = `rotate(${i * 30}deg) rotate(-${i * 30}deg)`;
-        plate.appendChild(num);
-      }
-    }
-    initDialPlate();
-
-    // 翻牌卡片单个数字更新动画
     function updateFlipCard(cardId, newDigit) {
       const card = document.getElementById(cardId);
       if (!card) return;
@@ -1318,16 +1066,17 @@
         leafTop.remove();
         leafBottom.remove();
         card.classList.remove('flipping');
-      }, 550);
+      }, 500);
     }
 
-    // 主时钟更新循环
-    function updateClock() {
+    const WEEK_NAMES = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+    const WEEK_EN = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+
+    function tick() {
       const now = new Date();
       const h = String(now.getHours()).padStart(2, '0');
       const m = String(now.getMinutes()).padStart(2, '0');
       const s = String(now.getSeconds()).padStart(2, '0');
-      const ms = now.getMilliseconds();
 
       if (state.theme === 'flip') {
         updateFlipCard('flip-h1', h[0]);
@@ -1336,61 +1085,43 @@
         updateFlipCard('flip-m2', m[1]);
         updateFlipCard('flip-s1', s[0]);
         updateFlipCard('flip-s2', s[1]);
-      } else if (state.theme === 'dial') {
-        const secDeg = (now.getSeconds() + ms / 1000) * 6;
-        const minDeg = (now.getMinutes() + now.getSeconds() / 60) * 6;
-        const hourDeg = ((now.getHours() % 12) + now.getMinutes() / 60) * 30;
-        document.getElementById('hand-second').style.transform = `rotate(${secDeg}deg)`;
-        document.getElementById('hand-minute').style.transform = `rotate(${minDeg}deg)`;
-        document.getElementById('hand-hour').style.transform = `rotate(${hourDeg}deg)`;
-      } else if (state.theme === 'tube') {
-        document.getElementById('tube-h1').textContent = h[0];
-        document.getElementById('tube-h2').textContent = h[1];
-        document.getElementById('tube-m1').textContent = m[0];
-        document.getElementById('tube-m2').textContent = m[1];
-        document.getElementById('tube-s1').textContent = s[0];
-        document.getElementById('tube-s2').textContent = s[1];
-      } else if (state.theme === 'morandi') {
-        document.getElementById('morandi-time-text').textContent = `${h}:${m}:${s}`;
-        const secAngle = (now.getSeconds() + ms / 1000) * 6;
-        document.getElementById('morandi-orbit-dot').style.transform = `rotate(${secAngle}deg)`;
-      } else if (state.theme === 'gradient') {
-        document.getElementById('gradient-time-text').textContent = `${h}:${m}`;
-        document.getElementById('gradient-period-text').textContent = `FOCUS ATMOSPHERE · SECONDS ${s}`;
+        document.getElementById('flip-date-text').textContent = 
+          `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日 · ${WEEK_NAMES[now.getDay()]}`;
+      } else {
+        document.getElementById('morandi-h').textContent = h;
+        document.getElementById('morandi-m').textContent = m;
+        document.getElementById('morandi-s').textContent = s;
+        document.getElementById('morandi-sec-bar').style.width = `${((now.getSeconds() + now.getMilliseconds() / 1000) / 60) * 100}%`;
+        document.getElementById('morandi-date-text').textContent = 
+          `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')} · ${WEEK_EN[now.getDay()]}`;
       }
     }
-    setInterval(updateClock, 100);
-    updateClock();
+    setInterval(tick, 100);
+    tick();
 
     /* ==========================================================================
-       主题切换调度
+       3. 主题切换
        ========================================================================== */
-    const themeViews = {
-      flip: document.getElementById('flip-view'),
-      dial: document.getElementById('dial-view'),
-      tube: document.getElementById('tube-view'),
-      morandi: document.getElementById('morandi-view'),
-      gradient: document.getElementById('gradient-view')
-    };
+    const flipView = document.getElementById('flip-view');
+    const morandiView = document.getElementById('morandi-view');
 
     document.querySelectorAll('.theme-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        const targetTheme = btn.getAttribute('data-theme');
-        state.theme = targetTheme;
+        const theme = btn.getAttribute('data-theme');
+        state.theme = theme;
 
         document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
 
-        document.body.className = `theme-${targetTheme}`;
-        Object.keys(themeViews).forEach(key => {
-          themeViews[key].style.display = (key === targetTheme) ? 'flex' : 'none';
-        });
-        updateClock();
+        document.body.className = `theme-${theme}`;
+        flipView.style.display = (theme === 'flip') ? 'flex' : 'none';
+        morandiView.style.display = (theme === 'morandi') ? 'flex' : 'none';
+        tick();
       });
     });
 
     /* ==========================================================================
-       HUD 自动隐退与沉浸防烧屏机制
+       4. 沉浸 HUD 隐退与防烧屏微位移
        ========================================================================== */
     let idleTimer = null;
     function resetIdleTimer() {
@@ -1398,14 +1129,13 @@
       clearTimeout(idleTimer);
       idleTimer = setTimeout(() => {
         document.body.classList.add('hud-hidden');
-      }, 3500);
+      }, 3000);
     }
     window.addEventListener('mousemove', resetIdleTimer);
     window.addEventListener('keydown', resetIdleTimer);
     window.addEventListener('click', resetIdleTimer);
     resetIdleTimer();
 
-    // 防烧屏微位移 (每 3 分钟偏移 1-2px)
     setInterval(() => {
       const offsetX = (Math.random() - 0.5) * 4;
       const offsetY = (Math.random() - 0.5) * 4;
@@ -1413,7 +1143,7 @@
     }, 180000);
 
     /* ==========================================================================
-       系统级媒体监听与控制 (WebBox.media GSMTC 桥接)
+       5. 音乐播放器 (即时乐观响应 + GSMTC 联动)
        ========================================================================== */
     const musicWidget = document.getElementById('music-widget');
     const musicTitle = document.getElementById('music-title-text');
@@ -1421,7 +1151,20 @@
     const musicCover = document.getElementById('music-cover-img');
     const svgPlayPause = document.getElementById('svg-play-pause');
 
-    async function pollMediaInfo() {
+    let localIsPlaying = false;
+
+    function renderPlayState(isPlaying) {
+      localIsPlaying = isPlaying;
+      if (isPlaying) {
+        musicCover.classList.add('spinning');
+        svgPlayPause.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+      } else {
+        musicCover.classList.remove('spinning');
+        svgPlayPause.innerHTML = '<path d="M8 5v14l11-7z"/>';
+      }
+    }
+
+    async function pollMedia() {
       if (window.WebBox && window.WebBox.media && typeof window.WebBox.media.info === 'function') {
         try {
           const info = await window.WebBox.media.info();
@@ -1432,61 +1175,84 @@
             if (info.thumbnail) {
               musicCover.src = `data:image/jpeg;base64,${info.thumbnail}`;
             }
-            if (info.playing) {
-              musicCover.classList.add('spinning');
-              svgPlayPause.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
-            } else {
-              musicCover.classList.remove('spinning');
-              svgPlayPause.innerHTML = '<path d="M8 5v14l11-7z"/>';
-            }
+            renderPlayState(!!info.playing);
           } else {
             musicWidget.classList.remove('visible');
           }
         } catch (e) {
           musicWidget.classList.remove('visible');
         }
+      } else {
+        // 本地独立预览降级演示
+        musicWidget.classList.add('visible');
       }
     }
-    setInterval(pollMediaInfo, 2500);
+    setInterval(pollMedia, 2500);
+    pollMedia();
 
-    document.getElementById('btn-music-prev').addEventListener('click', () => {
-      if (window.WebBox && window.WebBox.media) window.WebBox.media.prev();
+    document.getElementById('btn-music-toggle').addEventListener('click', async () => {
+      renderPlayState(!localIsPlaying); // 即时乐观翻转
+      if (window.WebBox && window.WebBox.media) {
+        try { await window.WebBox.media.playPause(); } catch(e){}
+      }
     });
-    document.getElementById('btn-music-toggle').addEventListener('click', () => {
-      if (window.WebBox && window.WebBox.media) window.WebBox.media.playPause();
+
+    document.getElementById('btn-music-prev').addEventListener('click', async () => {
+      if (window.WebBox && window.WebBox.media) {
+        try { await window.WebBox.media.prev(); } catch(e){}
+      }
     });
-    document.getElementById('btn-music-next').addEventListener('click', () => {
-      if (window.WebBox && window.WebBox.media) window.WebBox.media.next();
+
+    document.getElementById('btn-music-next').addEventListener('click', async () => {
+      if (window.WebBox && window.WebBox.media) {
+        try { await window.WebBox.media.next(); } catch(e){}
+      }
     });
 
     /* ==========================================================================
-       轻量番茄钟与调音台交互
+       6. 番茄钟循环与多阶段管理 (Focus -> Break -> Long Break)
        ========================================================================== */
     const pomodoroSheet = document.getElementById('pomodoro-sheet');
     const btnPomodoroTrigger = document.getElementById('btn-pomodoro-trigger');
     const btnCloseSheet = document.getElementById('btn-close-sheet');
     const focusHud = document.getElementById('focus-hud');
     const focusCountdownText = document.getElementById('focus-countdown-text');
+    const btnPauseFocus = document.getElementById('btn-pause-focus');
+    const btnSkipFocus = document.getElementById('btn-skip-focus');
     const btnStopFocus = document.getElementById('btn-stop-focus');
 
-    btnPomodoroTrigger.addEventListener('click', () => {
-      pomodoroSheet.classList.toggle('open');
-    });
-    btnCloseSheet.addEventListener('click', () => {
-      pomodoroSheet.classList.remove('open');
-    });
+    btnPomodoroTrigger.addEventListener('click', () => pomodoroSheet.classList.toggle('open'));
+    btnCloseSheet.addEventListener('click', () => pomodoroSheet.classList.remove('open'));
 
-    document.querySelectorAll('.preset-chip').forEach(chip => {
-      chip.addEventListener('click', () => {
-        document.querySelectorAll('.preset-chip').forEach(c => c.classList.remove('active'));
-        chip.classList.add('active');
-        state.pomodoroDuration = parseInt(chip.getAttribute('data-min'), 10) * 60;
+    // 设置选项切换
+    document.querySelectorAll('#focus-time-chips .chip-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#focus-time-chips .chip-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.pomodoro.focusMins = parseInt(btn.getAttribute('data-val'), 10);
       });
     });
 
-    document.querySelectorAll('.noise-btn').forEach(btn => {
+    document.querySelectorAll('#break-time-chips .chip-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.noise-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('#break-time-chips .chip-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.pomodoro.shortBreakMins = parseInt(btn.getAttribute('data-short'), 10);
+        state.pomodoro.longBreakMins = parseInt(btn.getAttribute('data-long'), 10);
+      });
+    });
+
+    document.querySelectorAll('#cycles-chips .chip-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#cycles-chips .chip-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.pomodoro.totalCycles = parseInt(btn.getAttribute('data-val'), 10);
+      });
+    });
+
+    document.querySelectorAll('#noise-type-chips .chip-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#noise-type-chips .chip-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         state.noiseType = btn.getAttribute('data-noise');
         if (state.soundEnabled) {
@@ -1505,9 +1271,84 @@
       }
     });
 
+    function updatePomodoroHud() {
+      const p = state.pomodoro;
+      const m = Math.floor(p.remainingSecs / 60);
+      const s = p.remainingSecs % 60;
+      const timeStr = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+
+      let phaseLabel = '专注中';
+      if (p.phase === 'shortBreak') phaseLabel = '短休息';
+      if (p.phase === 'longBreak') phaseLabel = '长休息';
+
+      focusCountdownText.textContent = `${phaseLabel} (${p.currentCycle}/${p.totalCycles}): ${timeStr}`;
+    }
+
+    function startPhase(phaseName) {
+      const p = state.pomodoro;
+      p.phase = phaseName;
+      p.isPaused = false;
+      btnPauseFocus.textContent = '暂停';
+
+      if (phaseName === 'focus') {
+        p.remainingSecs = p.focusMins * 60;
+      } else if (phaseName === 'shortBreak') {
+        p.remainingSecs = p.shortBreakMins * 60;
+      } else if (phaseName === 'longBreak') {
+        p.remainingSecs = p.longBreakMins * 60;
+      }
+
+      updatePomodoroHud();
+    }
+
+    function advancePomodoroPhase() {
+      const p = state.pomodoro;
+      audioEngine.playChime();
+
+      if (p.phase === 'focus') {
+        if (p.currentCycle < p.totalCycles) {
+          if (window.WebBox && window.WebBox.notify) {
+            window.WebBox.notify.send('专注完成', `第 ${p.currentCycle} 轮专注完成，进入短休息！`);
+          }
+          startPhase('shortBreak');
+        } else {
+          if (window.WebBox && window.WebBox.notify) {
+            window.WebBox.notify.send('全轮专注完成', `恭喜完成全部 ${p.totalCycles} 轮专注，进入长休息！`);
+          }
+          startPhase('longBreak');
+        }
+      } else if (p.phase === 'shortBreak') {
+        p.currentCycle++;
+        if (window.WebBox && window.WebBox.notify) {
+          window.WebBox.notify.send('休息结束', `开始第 ${p.currentCycle} 轮专注！`);
+        }
+        startPhase('focus');
+      } else if (p.phase === 'longBreak') {
+        // 全部循环圆满完成
+        if (window.WebBox && window.WebBox.notify) {
+          window.WebBox.notify.send('番茄钟圆满结束', '恭喜完成今天的全部专注循环！');
+        }
+        endPomodoro();
+      }
+    }
+
+    function endPomodoro() {
+      const p = state.pomodoro;
+      clearInterval(p.timer);
+      p.phase = 'idle';
+      focusHud.classList.remove('active');
+      if (state.soundEnabled) {
+        state.soundEnabled = false;
+        document.getElementById('btn-sound-toggle').classList.remove('active');
+        audioEngine.stopNoise();
+      }
+    }
+
     document.getElementById('btn-start-focus-action').addEventListener('click', () => {
       pomodoroSheet.classList.remove('open');
-      state.pomodoroRemaining = state.pomodoroDuration;
+      const p = state.pomodoro;
+      p.currentCycle = 1;
+      startPhase('focus');
       focusHud.classList.add('active');
 
       if (!state.soundEnabled) {
@@ -1516,32 +1357,29 @@
         audioEngine.startNoise(state.noiseType);
       }
 
-      clearInterval(state.pomodoroTimer);
-      state.pomodoroTimer = setInterval(() => {
-        state.pomodoroRemaining--;
-        const m = Math.floor(state.pomodoroRemaining / 60);
-        const s = state.pomodoroRemaining % 60;
-        focusCountdownText.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')} 专注中`;
+      clearInterval(p.timer);
+      p.timer = setInterval(() => {
+        if (p.isPaused) return;
+        p.remainingSecs--;
+        updatePomodoroHud();
 
-        if (state.pomodoroRemaining <= 0) {
-          clearInterval(state.pomodoroTimer);
-          focusHud.classList.remove('active');
-          audioEngine.playChime();
-          if (window.WebBox && window.WebBox.notify) {
-            window.WebBox.notify.send('专注周期完成', '恭喜完成一个高效专注阶段！');
-          }
+        if (p.remainingSecs <= 0) {
+          advancePomodoroPhase();
         }
       }, 1000);
     });
 
+    btnPauseFocus.addEventListener('click', () => {
+      state.pomodoro.isPaused = !state.pomodoro.isPaused;
+      btnPauseFocus.textContent = state.pomodoro.isPaused ? '继续' : '暂停';
+    });
+
+    btnSkipFocus.addEventListener('click', () => {
+      advancePomodoroPhase();
+    });
+
     btnStopFocus.addEventListener('click', () => {
-      clearInterval(state.pomodoroTimer);
-      focusHud.classList.remove('active');
-      if (state.soundEnabled) {
-        state.soundEnabled = false;
-        document.getElementById('btn-sound-toggle').classList.remove('active');
-        audioEngine.stopNoise();
-      }
+      endPomodoro();
     });
 
     // 全屏切换

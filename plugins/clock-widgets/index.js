@@ -81,7 +81,7 @@
             key: "defaultTheme",
             type: "select",
             label: "默认启动风格",
-            options: ["flip", "dial", "tube", "morandi", "gradient"],
+            options: ["flip", "morandi"],
             default: "flip"
           },
           {
