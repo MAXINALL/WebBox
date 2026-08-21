@@ -59,20 +59,7 @@
       }
     });
 
-    // 2. 注册卡片动态角标槽 (card-badges)
-    WebBox.dashboard.registerSlot('card-badges', {
-      getBadges: async function () {
-        return [
-          {
-            appName: APP_NAME,
-            badge: "3D 沉浸",
-            color: "#2563eb"
-          }
-        ];
-      }
-    });
-
-    // 3. 注册插件设置面板
+    // 2. 注册插件设置面板
     WebBox.dashboard.registerSlot('settings', {
       pluginName: "clock-widgets",
       getSchema: function () {

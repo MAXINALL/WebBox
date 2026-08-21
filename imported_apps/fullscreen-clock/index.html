@@ -6,7 +6,7 @@
   <title>全屏 3D 桌面时钟</title>
   <style>
     /* ==========================================================================
-       0. 全局重置与基础规范
+       0. 全局重置与排版变量
        ========================================================================== */
     *, *::before, *::after {
       box-sizing: border-box;
@@ -20,7 +20,7 @@
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
       --font-mono: "Space Mono", "JetBrains Mono", "SF Mono", "Consolas", monospace;
       --font-condensed: "Bebas Neue", "DIN Condensed", "Oswald", "Impact", sans-serif;
-      --transition-smooth: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+      --transition-smooth: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     html, body {
@@ -28,9 +28,7 @@
       height: 100vh;
       overflow: hidden;
       font-family: var(--font-sans);
-      background-color: #0b0d11;
-      color: #f1f5f9;
-      transition: background-color 0.5s ease, color 0.5s ease;
+      transition: background-color 0.4s ease, color 0.4s ease;
     }
 
     /* 沉浸模式：鼠标静止 3 秒后隐退控制层 */
@@ -42,11 +40,11 @@
       pointer-events: none !important;
       transform: translateY(10px) scale(0.96);
     }
-    body.hud-hidden .music-widget {
-      opacity: 0.9;
+    body.hud-hidden .music-container {
+      opacity: 0.85;
     }
 
-    /* 主舞台容器与防烧屏微位移 */
+    /* 主舞台与 3D 透视视口 */
     .stage {
       position: relative;
       width: 100%;
@@ -55,12 +53,12 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      perspective: 1600px;
-      -webkit-perspective: 1600px;
+      perspective: 1400px;
+      -webkit-perspective: 1400px;
       transition: transform 1.5s ease-in-out;
     }
 
-    /* 顶部 HUD 控制栏 */
+    /* HUD 控制栏 */
     .hud-control {
       transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
       z-index: 100;
@@ -76,22 +74,23 @@
       align-items: center;
     }
 
+    .top-pill-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
     .theme-nav {
       display: flex;
       gap: 4px;
-      background: rgba(255, 255, 255, 0.06);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border: 1px solid rgba(255, 255, 255, 0.1);
       padding: 4px;
       border-radius: 30px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
     }
 
     .theme-btn {
       background: transparent;
       border: none;
-      color: #94a3b8;
       padding: 7px 18px;
       border-radius: 20px;
       font-size: 13px;
@@ -102,45 +101,24 @@
       align-items: center;
       gap: 6px;
     }
-    .theme-btn:hover {
-      color: #ffffff;
-    }
-    .theme-btn.active {
-      background: #ffffff;
-      color: #0f172a;
-      font-weight: 600;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-    }
-
-    .top-actions {
-      display: flex;
-      gap: 8px;
-    }
 
     .icon-btn {
       width: 38px;
       height: 38px;
       border-radius: 50%;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      color: #cbd5e1;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
       transition: var(--transition-smooth);
     }
     .icon-btn:hover {
-      background: rgba(255, 255, 255, 0.15);
-      color: #ffffff;
-      transform: scale(1.05);
+      transform: scale(1.06);
     }
     .icon-btn.active {
-      background: #2563eb;
-      border-color: #3b82f6;
-      color: #ffffff;
+      background: #2563eb !important;
+      border-color: #3b82f6 !important;
+      color: #ffffff !important;
     }
 
     /* 底部浮动区 */
@@ -159,13 +137,109 @@
     }
 
     /* ==========================================================================
-       1. 主题 A: Monolith Flip (高质感 3D 机械翻牌)
+       1. 主题 A: 3D 机械翻牌 (深色 / 浅色模式)
        ========================================================================== */
-    body.theme-flip {
+    /* 深色模式：深黑碳板 + 沉浸暗夜 */
+    body.theme-flip.mode-dark {
       background: radial-gradient(circle at 50% 45%, #181b22 0%, #090a0d 100%);
       color: #f8fafc;
     }
+    body.theme-flip.mode-dark .theme-nav {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    body.theme-flip.mode-dark .theme-btn {
+      color: #94a3b8;
+    }
+    body.theme-flip.mode-dark .theme-btn.active {
+      background: #ffffff;
+      color: #0f172a;
+      font-weight: 600;
+    }
+    body.theme-flip.mode-dark .icon-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #cbd5e1;
+    }
+    body.theme-flip.mode-dark .flip-card {
+      background: #12141a;
+      color: #f8fafc;
+      box-shadow: 0 25px 50px rgba(0, 0, 0, 0.85), inset 0 1px 1px rgba(255, 255, 255, 0.15);
+    }
+    body.theme-flip.mode-dark .flip-half.top,
+    body.theme-flip.mode-dark .flip-flap.top {
+      background: #161820;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.95);
+      box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.12);
+    }
+    body.theme-flip.mode-dark .flip-half.bottom,
+    body.theme-flip.mode-dark .flip-flap.bottom {
+      background: #14161c;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      box-shadow: inset 0 -4px 8px rgba(0, 0, 0, 0.5);
+    }
+    body.theme-flip.mode-dark .flip-date-badge {
+      background: rgba(255, 255, 255, 0.04);
+      color: #94a3b8;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
 
+    /* 浅色模式：复古象牙白机身 + 奶油白卡牌 + 炭黑字 */
+    body.theme-flip.mode-light {
+      background: radial-gradient(circle at 50% 45%, #eceff4 0%, #d8dee9 100%);
+      color: #1e293b;
+    }
+    body.theme-flip.mode-light .theme-nav {
+      background: rgba(15, 23, 42, 0.06);
+      border: 1px solid rgba(15, 23, 42, 0.1);
+    }
+    body.theme-flip.mode-light .theme-btn {
+      color: #64748b;
+    }
+    body.theme-flip.mode-light .theme-btn.active {
+      background: #0f172a;
+      color: #ffffff;
+      font-weight: 600;
+    }
+    body.theme-flip.mode-light .icon-btn {
+      background: rgba(15, 23, 42, 0.06);
+      border: 1px solid rgba(15, 23, 42, 0.1);
+      color: #334155;
+    }
+    body.theme-flip.mode-light .flip-card {
+      background: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 20px 45px rgba(100, 116, 139, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.8);
+    }
+    body.theme-flip.mode-light .flip-half.top,
+    body.theme-flip.mode-light .flip-flap.top {
+      background: #ffffff;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.15);
+      box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.8);
+    }
+    body.theme-flip.mode-light .flip-half.bottom,
+    body.theme-flip.mode-light .flip-flap.bottom {
+      background: #f8fafc;
+      border-top: 1px solid rgba(0, 0, 0, 0.05);
+      box-shadow: inset 0 -4px 8px rgba(0, 0, 0, 0.06);
+    }
+    body.theme-flip.mode-light .flip-colon-dot {
+      background: #94a3b8;
+    }
+    body.theme-flip.mode-light .flip-hinge {
+      background: #94a3b8;
+    }
+    body.theme-flip.mode-light .flip-hinge::before,
+    body.theme-flip.mode-light .flip-hinge::after {
+      background: #cbd5e1;
+    }
+    body.theme-flip.mode-light .flip-date-badge {
+      background: rgba(15, 23, 42, 0.05);
+      color: #475569;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+    }
+
+    /* 翻牌卡片结构与连贯 3D 序列动画 */
     .flip-clock-wrap {
       display: flex;
       flex-direction: column;
@@ -198,7 +272,7 @@
       height: 14px;
       background: #475569;
       border-radius: 50%;
-      box-shadow: inset 0 2px 4px rgba(0,0,0,0.8), 0 1px 1px rgba(255,255,255,0.1);
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.4);
     }
 
     .flip-card {
@@ -210,13 +284,7 @@
       font-weight: 700;
       line-height: 190px;
       text-align: center;
-      color: #f8fafc;
       border-radius: 14px;
-      background: #13151b;
-      box-shadow: 
-        0 25px 50px rgba(0, 0, 0, 0.8),
-        0 10px 20px rgba(0, 0, 0, 0.4),
-        inset 0 1px 1px rgba(255, 255, 255, 0.15);
       transform-style: preserve-3d;
       -webkit-transform-style: preserve-3d;
     }
@@ -227,18 +295,15 @@
       width: 100%;
       height: 50%;
       overflow: hidden;
-      background: #161820;
       backface-visibility: hidden;
       -webkit-backface-visibility: hidden;
-      transform-origin: 50% 100%;
     }
 
     .flip-half.top {
       top: 0;
       border-top-left-radius: 14px;
       border-top-right-radius: 14px;
-      border-bottom: 1px solid rgba(0, 0, 0, 0.9);
-      box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.12);
+      transform-origin: 50% 100%;
     }
     .flip-half.top .flip-text {
       position: absolute;
@@ -252,8 +317,6 @@
       bottom: 0;
       border-bottom-left-radius: 14px;
       border-bottom-right-radius: 14px;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
-      box-shadow: inset 0 -4px 8px rgba(0, 0, 0, 0.5);
       transform-origin: 50% 0%;
     }
     .flip-half.bottom .flip-text {
@@ -264,7 +327,56 @@
       height: 200%;
     }
 
-    /* 机械中缝金属铰链与拉丝合页 */
+    /* 运动中的上下两个 3D 叶片 (Flaps) */
+    .flip-flap {
+      position: absolute;
+      left: 0;
+      width: 100%;
+      height: 50%;
+      overflow: hidden;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      z-index: 10;
+    }
+    .flip-flap.top {
+      top: 0;
+      border-top-left-radius: 14px;
+      border-top-right-radius: 14px;
+      transform-origin: 50% 100%;
+    }
+    .flip-flap.top .flip-text {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 200%;
+    }
+    .flip-flap.bottom {
+      bottom: 0;
+      border-bottom-left-radius: 14px;
+      border-bottom-right-radius: 14px;
+      transform-origin: 50% 0%;
+      transform: rotateX(90deg);
+    }
+    .flip-flap.bottom .flip-text {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 200%;
+    }
+
+    /* 动态折射阴影遮罩 */
+    .shadow-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: #000000;
+      opacity: 0;
+      transition: opacity 0.28s linear;
+    }
+
+    /* 机械合页轴承 */
     .flip-hinge {
       position: absolute;
       top: 50%;
@@ -272,7 +384,7 @@
       right: -5px;
       height: 4px;
       background: #08090c;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.9), 0 -1px 0 rgba(255,255,255,0.08);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.8);
       z-index: 20;
     }
     .flip-hinge::before, .flip-hinge::after {
@@ -283,109 +395,115 @@
       height: 12px;
       background: #3b4252;
       border-radius: 2px;
-      box-shadow: 0 1px 2px rgba(0,0,0,0.6);
     }
     .flip-hinge::before { left: 6px; }
     .flip-hinge::after { right: 6px; }
 
-    /* 3D 翻页叶片物理动效 */
-    .flip-leaf-top {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 50%;
-      border-top-left-radius: 14px;
-      border-top-right-radius: 14px;
-      background: #181b24;
-      overflow: hidden;
-      transform-origin: 50% 100%;
-      z-index: 10;
-      backface-visibility: hidden;
-      -webkit-backface-visibility: hidden;
+    /* 连贯两段式 3D 物理下落 (上半叶 0->-90deg, 下半叶 90->0deg 顺畅衔接) */
+    .flip-card.anim-running .flip-flap.top {
+      animation: flapTopFall 0.28s cubic-bezier(0.37, 0, 0.63, 1) forwards;
     }
-    .flip-leaf-top .flip-text {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 200%;
+    .flip-card.anim-running .flip-flap.top .shadow-overlay {
+      animation: shadowFadeIn 0.28s ease forwards;
     }
 
-    .flip-leaf-bottom {
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      width: 100%;
-      height: 50%;
-      border-bottom-left-radius: 14px;
-      border-bottom-right-radius: 14px;
-      background: #181b24;
-      overflow: hidden;
-      transform-origin: 50% 0%;
-      transform: rotateX(180deg);
-      z-index: 10;
-      backface-visibility: hidden;
-      -webkit-backface-visibility: hidden;
+    .flip-card.anim-running .flip-flap.bottom {
+      animation: flapBottomFall 0.28s cubic-bezier(0.37, 1, 0.63, 1) 0.26s forwards;
     }
-    .flip-leaf-bottom .flip-text {
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      width: 100%;
-      height: 200%;
+    .flip-card.anim-running .flip-flap.bottom .shadow-overlay {
+      animation: shadowFadeOut 0.28s ease 0.26s forwards;
     }
 
-    .flip-card.flipping .flip-leaf-top {
-      animation: flipTop3D 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    @keyframes flapTopFall {
+      0% { transform: rotateX(0deg); }
+      100% { transform: rotateX(-90deg); }
     }
-    .flip-card.flipping .flip-leaf-bottom {
-      animation: flipBottom3D 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    @keyframes flapBottomFall {
+      0% { transform: rotateX(90deg); }
+      100% { transform: rotateX(0deg); }
     }
-
-    @keyframes flipTop3D {
-      0% { transform: rotateX(0deg); filter: brightness(1); }
-      100% { transform: rotateX(-90deg); filter: brightness(0.6); }
+    @keyframes shadowFadeIn {
+      0% { opacity: 0; }
+      100% { opacity: 0.65; }
     }
-    @keyframes flipBottom3D {
-      0% { transform: rotateX(90deg); filter: brightness(1.2); }
-      100% { transform: rotateX(0deg); filter: brightness(1); }
+    @keyframes shadowFadeOut {
+      0% { opacity: 0.65; }
+      100% { opacity: 0; }
     }
 
     .flip-date-badge {
       font-size: 16px;
       font-weight: 500;
       letter-spacing: 0.15em;
-      color: #94a3b8;
-      background: rgba(255, 255, 255, 0.04);
       padding: 6px 20px;
       border-radius: 20px;
-      border: 1px solid rgba(255, 255, 255, 0.06);
     }
 
     /* ==========================================================================
-       2. 主题 B: Codex Morandi (静谧极简莫兰迪)
+       2. 主题 B: Codex Morandi (静谧极简版式 - 深浅模式)
        ========================================================================== */
-    body.theme-morandi {
+    /* 极简深色模式 */
+    body.theme-morandi.mode-dark {
+      background: #090c10;
+      color: #f1f5f9;
+    }
+    body.theme-morandi.mode-dark .theme-nav {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    body.theme-morandi.mode-dark .theme-btn {
+      color: #94a3b8;
+    }
+    body.theme-morandi.mode-dark .theme-btn.active {
+      background: #ffffff;
+      color: #0f172a;
+      font-weight: 600;
+    }
+    body.theme-morandi.mode-dark .icon-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #cbd5e1;
+    }
+    body.theme-morandi.mode-dark .morandi-time {
+      color: #f8fafc;
+    }
+    body.theme-morandi.mode-dark .morandi-sec-track {
+      background: rgba(255, 255, 255, 0.1);
+    }
+    body.theme-morandi.mode-dark .morandi-date {
+      color: #94a3b8;
+    }
+
+    /* 极简浅色模式 */
+    body.theme-morandi.mode-light {
       background: #fafbfc;
       color: #0f172a;
     }
-    .theme-morandi .theme-nav {
+    body.theme-morandi.mode-light .theme-nav {
       background: rgba(15, 23, 42, 0.05);
-      border-color: rgba(15, 23, 42, 0.08);
-      box-shadow: 0 4px 15px rgba(0,0,0,0.04);
+      border: 1px solid rgba(15, 23, 42, 0.08);
     }
-    .theme-morandi .theme-btn {
+    body.theme-morandi.mode-light .theme-btn {
       color: #64748b;
     }
-    .theme-morandi .theme-btn.active {
+    body.theme-morandi.mode-light .theme-btn.active {
       background: #0f172a;
       color: #ffffff;
+      font-weight: 600;
     }
-    .theme-morandi .icon-btn {
+    body.theme-morandi.mode-light .icon-btn {
       background: rgba(15, 23, 42, 0.05);
-      border-color: rgba(15, 23, 42, 0.08);
+      border: 1px solid rgba(15, 23, 42, 0.08);
       color: #334155;
+    }
+    body.theme-morandi.mode-light .morandi-time {
+      color: #0f172a;
+    }
+    body.theme-morandi.mode-light .morandi-sec-track {
+      background: rgba(15, 23, 42, 0.08);
+    }
+    body.theme-morandi.mode-light .morandi-date {
+      color: #64748b;
     }
 
     .morandi-clock-wrap {
@@ -397,28 +515,27 @@
     }
 
     .morandi-time {
-      font-size: 165px;
-      font-weight: 250;
-      letter-spacing: -0.05em;
+      font-size: 170px;
+      font-weight: 200;
+      letter-spacing: -0.06em;
       line-height: 1;
-      color: #0f172a;
       display: flex;
       align-items: center;
     }
 
     .morandi-colon {
-      animation: morandiBlink 1s infinite alternate ease-in-out;
+      animation: morandiPulse 1s infinite alternate ease-in-out;
       margin: 0 4px;
+      font-weight: 300;
     }
-    @keyframes morandiBlink {
+    @keyframes morandiPulse {
       0% { opacity: 0.85; }
       100% { opacity: 0.15; }
     }
 
     .morandi-sec-track {
       width: 320px;
-      height: 3px;
-      background: rgba(15, 23, 42, 0.08);
+      height: 2px;
       border-radius: 2px;
       margin-top: 24px;
       overflow: hidden;
@@ -433,99 +550,61 @@
     }
 
     .morandi-date {
-      margin-top: 16px;
+      margin-top: 18px;
       font-size: 14px;
       font-weight: 500;
-      letter-spacing: 0.2em;
-      color: #64748b;
+      letter-spacing: 0.22em;
       text-transform: uppercase;
     }
 
     /* ==========================================================================
-       3. 深度同构定制音乐播放器 (3D 机械铭牌 vs 极简莫兰迪胶囊)
+       3. 深度适配的音乐播放器 (3D 机械写实机架 vs 极简纯粹无边框排版)
        ========================================================================== */
-    .music-widget {
+    .music-container {
       display: none;
-      align-items: center;
-      gap: 14px;
-      padding: 10px 18px 10px 12px;
-      border-radius: 50px;
       transition: var(--transition-smooth);
-      max-width: 420px;
-      box-sizing: border-box;
     }
-    .music-widget.visible {
+    .music-container.visible {
       display: flex;
     }
 
-    /* 3D 机械铭牌播放器 */
-    .theme-flip .music-widget {
-      background: linear-gradient(145deg, #1a1e27 0%, #111318 100%);
+    /* A: 3D 翻牌下的写实拟物机械卡带/黑胶机架 */
+    .theme-flip .music-container {
+      align-items: center;
+      gap: 14px;
+      padding: 10px 18px 10px 12px;
+      border-radius: 12px;
+      max-width: 420px;
+    }
+    body.theme-flip.mode-dark .music-container {
+      background: linear-gradient(145deg, #181b22 0%, #101217 100%);
       border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 
-        0 15px 35px rgba(0, 0, 0, 0.7),
-        inset 0 1px 1px rgba(255, 255, 255, 0.15),
-        inset 0 -2px 5px rgba(0, 0, 0, 0.6);
+      box-shadow: 0 15px 35px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.15);
       color: #f8fafc;
     }
-    .theme-flip .music-cover-wrap {
-      border: 2px solid #2d3340;
-      box-shadow: 0 4px 10px rgba(0,0,0,0.5);
-    }
-    .theme-flip .music-btn {
-      background: #16181f;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      box-shadow: 0 2px 4px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.1);
-      color: #cbd5e1;
-    }
-    .theme-flip .music-btn:hover {
-      background: #20242e;
-      color: #ffffff;
-    }
-    .theme-flip .music-btn:active {
-      transform: translateY(1px);
-      box-shadow: inset 0 1px 3px rgba(0,0,0,0.8);
-    }
-
-    /* 极简莫兰迪纯净胶囊播放器 */
-    .theme-morandi .music-widget {
-      background: rgba(255, 255, 255, 0.85);
-      backdrop-filter: blur(25px);
-      -webkit-backdrop-filter: blur(25px);
-      border: 1px solid rgba(15, 23, 42, 0.08);
-      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.06);
+    body.theme-flip.mode-light .music-container {
+      background: linear-gradient(145deg, #ffffff 0%, #f1f5f9 100%);
+      border: 1px solid rgba(0, 0, 0, 0.1);
+      box-shadow: 0 15px 30px rgba(100, 116, 139, 0.25), inset 0 1px 0 rgba(255,255,255,0.9);
       color: #0f172a;
     }
-    .theme-morandi .music-cover-wrap {
-      border: 1px solid rgba(15, 23, 42, 0.08);
-    }
-    .theme-morandi .music-btn {
-      background: #f1f5f9;
-      border: 1px solid rgba(15, 23, 42, 0.06);
-      color: #334155;
-    }
-    .theme-morandi .music-btn:hover {
-      background: #e2e8f0;
-      color: #0f172a;
-    }
-    .theme-morandi .music-btn:active {
-      background: #cbd5e1;
-    }
 
-    .music-cover-wrap {
+    .theme-flip .deck-vinyl {
       width: 46px;
       height: 46px;
       border-radius: 50%;
       overflow: hidden;
-      flex-shrink: 0;
       position: relative;
+      flex-shrink: 0;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+      border: 2px solid rgba(255, 255, 255, 0.15);
     }
-    .music-cover {
+    .theme-flip .deck-cover {
       width: 100%;
       height: 100%;
       object-fit: cover;
     }
-    .music-cover.spinning {
+    .theme-flip .deck-cover.spinning {
       animation: spinVinyl 12s linear infinite;
     }
     @keyframes spinVinyl {
@@ -533,21 +612,21 @@
       to { transform: rotate(360deg); }
     }
 
-    .music-info {
+    .theme-flip .deck-info {
       display: flex;
       flex-direction: column;
-      min-width: 120px;
-      max-width: 200px;
+      min-width: 130px;
+      max-width: 190px;
       overflow: hidden;
     }
-    .music-title {
+    .theme-flip .deck-title {
       font-size: 13px;
       font-weight: 600;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .music-artist {
+    .theme-flip .deck-artist {
       font-size: 11px;
       opacity: 0.7;
       white-space: nowrap;
@@ -556,31 +635,107 @@
       margin-top: 2px;
     }
 
-    .music-controls {
+    .theme-flip .deck-controls {
       display: flex;
       align-items: center;
       gap: 6px;
     }
-    .music-btn {
-      width: 30px;
-      height: 30px;
-      border-radius: 50%;
+    .theme-flip .deck-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       transition: var(--transition-smooth);
     }
+    body.theme-flip.mode-dark .deck-btn {
+      background: #1b1e27;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 2px 0 #090a0d, inset 0 1px 0 rgba(255,255,255,0.1);
+      color: #cbd5e1;
+    }
+    body.theme-flip.mode-dark .deck-btn:active {
+      transform: translateY(2px);
+      box-shadow: none;
+    }
+    body.theme-flip.mode-light .deck-btn {
+      background: #e2e8f0;
+      border: 1px solid rgba(0, 0, 0, 0.1);
+      box-shadow: 0 2px 0 #cbd5e1, inset 0 1px 0 rgba(255,255,255,0.8);
+      color: #334155;
+    }
+    body.theme-flip.mode-light .deck-btn:active {
+      transform: translateY(2px);
+      box-shadow: none;
+    }
+
+    /* B: 极简莫兰迪下的无边框纯排版版式 (Borderless Minimal Typography) */
+    .theme-morandi .music-container {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+    }
+    .theme-morandi .deck-vinyl {
+      display: none; /* 彻底去除多余的圆框容器 */
+    }
+    .theme-morandi .deck-info {
+      display: flex;
+      flex-direction: row;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .theme-morandi .deck-title {
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+    }
+    .theme-morandi .deck-artist {
+      font-size: 12px;
+      font-weight: 400;
+      opacity: 0.6;
+    }
+    .theme-morandi .deck-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 2px;
+    }
+    .theme-morandi .deck-btn {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+      width: auto !important;
+      height: auto !important;
+      cursor: pointer;
+      opacity: 0.65;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      color: inherit;
+    }
+    .theme-morandi .deck-btn:hover {
+      opacity: 1;
+      transform: scale(1.1);
+    }
+    .theme-morandi .deck-btn:active {
+      transform: scale(0.95);
+    }
 
     /* ==========================================================================
-       4. 具备循环轮数与阶段流转的轻量番茄钟
+       4. 带加减步进器与自定义轮数的轻量番茄钟面板
        ========================================================================== */
     .pomodoro-sheet {
       position: absolute;
       bottom: 84px;
       right: 32px;
-      width: 330px;
-      border-radius: 24px;
+      width: 340px;
+      border-radius: 20px;
       padding: 22px;
       display: none;
       flex-direction: column;
@@ -588,20 +743,20 @@
       z-index: 200;
       animation: sheetPop 0.3s cubic-bezier(0.16, 1, 0.3, 1);
     }
-    .theme-flip .pomodoro-sheet {
+    .mode-dark .pomodoro-sheet {
       background: rgba(22, 25, 33, 0.96);
       backdrop-filter: blur(25px);
       -webkit-backdrop-filter: blur(25px);
       border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 0 30px 60px rgba(0, 0, 0, 0.75);
+      box-shadow: 0 30px 60px rgba(0, 0, 0, 0.8);
       color: #f8fafc;
     }
-    .theme-morandi .pomodoro-sheet {
+    .mode-light .pomodoro-sheet {
       background: rgba(255, 255, 255, 0.96);
       backdrop-filter: blur(25px);
       -webkit-backdrop-filter: blur(25px);
-      border: 1px solid rgba(15, 23, 42, 0.08);
-      box-shadow: 0 25px 50px rgba(0, 0, 0, 0.12);
+      border: 1px solid rgba(15, 23, 42, 0.1);
+      box-shadow: 0 25px 50px rgba(0, 0, 0, 0.15);
       color: #0f172a;
     }
     .pomodoro-sheet.open {
@@ -618,10 +773,56 @@
       flex-direction: column;
       gap: 8px;
     }
-    .sheet-label {
+    .sheet-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
       font-size: 12px;
       font-weight: 500;
-      opacity: 0.75;
+      opacity: 0.8;
+    }
+
+    /* 步进器控制器 */
+    .stepper-control {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .mode-light .stepper-control {
+      background: #f1f5f9;
+      border-color: #e2e8f0;
+    }
+    .stepper-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: inherit;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s;
+    }
+    .stepper-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+    .mode-light .stepper-btn:hover {
+      background: #e2e8f0;
+    }
+    .stepper-value {
+      flex: 1;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: var(--font-mono);
     }
 
     .chips-group {
@@ -630,14 +831,14 @@
     }
     .chip-btn {
       flex: 1;
-      padding: 7px 0;
+      padding: 6px 0;
       text-align: center;
-      border-radius: 10px;
+      border-radius: 8px;
       font-size: 12px;
       font-weight: 500;
       cursor: pointer;
       transition: var(--transition-smooth);
-      background: rgba(255, 255, 255, 0.06);
+      background: rgba(255, 255, 255, 0.05);
       border: 1px solid rgba(255, 255, 255, 0.08);
       color: inherit;
     }
@@ -646,11 +847,11 @@
       border-color: #3b82f6;
       color: #ffffff;
     }
-    .theme-morandi .chip-btn {
+    .mode-light .chip-btn {
       background: #f1f5f9;
       border-color: #e2e8f0;
     }
-    .theme-morandi .chip-btn.active {
+    .mode-light .chip-btn.active {
       background: #0f172a;
       border-color: #0f172a;
       color: #ffffff;
@@ -673,16 +874,16 @@
       background: #1d4ed8;
       transform: translateY(-1px);
     }
-    .theme-morandi .btn-start-focus {
+    .mode-light .btn-start-focus {
       background: #0f172a;
       box-shadow: 0 4px 15px rgba(15, 23, 42, 0.15);
     }
 
-    /* 专注中状态条 */
+    /* 专注 HUD 状态条 */
     .focus-hud {
       display: none;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       padding: 8px 18px;
       border-radius: 30px;
       font-size: 13px;
@@ -690,12 +891,12 @@
       backdrop-filter: blur(16px);
       -webkit-backdrop-filter: blur(16px);
     }
-    .theme-flip .focus-hud {
+    .mode-dark .focus-hud {
       background: rgba(37, 99, 235, 0.2);
       border: 1px solid rgba(59, 130, 246, 0.4);
       color: #60a5fa;
     }
-    .theme-morandi .focus-hud {
+    .mode-light .focus-hud {
       background: rgba(15, 23, 42, 0.08);
       border: 1px solid rgba(15, 23, 42, 0.12);
       color: #0f172a;
@@ -718,14 +919,22 @@
     }
   </style>
 </head>
-<body class="theme-flip">
+<body class="theme-flip mode-dark">
 
   <!-- 顶部控制栏 -->
   <header class="top-bar hud-control">
-    <nav class="theme-nav" aria-label="主题切换">
-      <button class="theme-btn active" data-theme="flip">3D 翻牌</button>
-      <button class="theme-btn" data-theme="morandi">极简莫兰迪</button>
-    </nav>
+    <div class="top-pill-group">
+      <!-- 风格选择 -->
+      <nav class="theme-nav" aria-label="主题切换">
+        <button class="theme-btn active" data-theme="flip">3D 翻牌</button>
+        <button class="theme-btn" data-theme="morandi">极简莫兰迪</button>
+      </nav>
+      <!-- 深浅模式切换 -->
+      <button id="btn-mode-toggle" class="icon-btn" title="切换深色/浅色模式">
+        <svg id="svg-mode-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+
     <div class="top-actions">
       <button id="btn-sound-toggle" class="icon-btn" title="白噪音开关">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
@@ -739,28 +948,52 @@
   <!-- 主舞台 -->
   <main class="stage" id="main-stage">
 
-    <!-- 主题 1: Monolith Flip (3D 机械翻牌) -->
+    <!-- 主题 1: Monolith Flip (连贯物理 3D 机械翻牌) -->
     <div class="flip-clock-wrap" id="flip-view">
       <div class="flip-clock-container">
         <div class="flip-group">
-          <div class="flip-card" id="flip-h1"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
-          <div class="flip-card" id="flip-h2"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
+          <div class="flip-card" id="flip-h1">
+            <div class="flip-half top"><div class="flip-text">0</div></div>
+            <div class="flip-half bottom"><div class="flip-text">0</div></div>
+            <div class="flip-hinge"></div>
+          </div>
+          <div class="flip-card" id="flip-h2">
+            <div class="flip-half top"><div class="flip-text">0</div></div>
+            <div class="flip-half bottom"><div class="flip-text">0</div></div>
+            <div class="flip-hinge"></div>
+          </div>
         </div>
         <div class="flip-colon"><div class="flip-colon-dot"></div><div class="flip-colon-dot"></div></div>
         <div class="flip-group">
-          <div class="flip-card" id="flip-m1"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
-          <div class="flip-card" id="flip-m2"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
+          <div class="flip-card" id="flip-m1">
+            <div class="flip-half top"><div class="flip-text">0</div></div>
+            <div class="flip-half bottom"><div class="flip-text">0</div></div>
+            <div class="flip-hinge"></div>
+          </div>
+          <div class="flip-card" id="flip-m2">
+            <div class="flip-half top"><div class="flip-text">0</div></div>
+            <div class="flip-half bottom"><div class="flip-text">0</div></div>
+            <div class="flip-hinge"></div>
+          </div>
         </div>
         <div class="flip-colon"><div class="flip-colon-dot"></div><div class="flip-colon-dot"></div></div>
         <div class="flip-group">
-          <div class="flip-card" id="flip-s1"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
-          <div class="flip-card" id="flip-s2"><div class="flip-half top"><div class="flip-text">0</div></div><div class="flip-half bottom"><div class="flip-text">0</div></div><div class="flip-hinge"></div></div>
+          <div class="flip-card" id="flip-s1">
+            <div class="flip-half top"><div class="flip-text">0</div></div>
+            <div class="flip-half bottom"><div class="flip-text">0</div></div>
+            <div class="flip-hinge"></div>
+          </div>
+          <div class="flip-card" id="flip-s2">
+            <div class="flip-half top"><div class="flip-text">0</div></div>
+            <div class="flip-half bottom"><div class="flip-text">0</div></div>
+            <div class="flip-hinge"></div>
+          </div>
         </div>
       </div>
       <div class="flip-date-badge" id="flip-date-text">2026年8月21日 · 星期五</div>
     </div>
 
-    <!-- 主题 2: Codex Morandi (静谧极简) -->
+    <!-- 主题 2: Codex Morandi (极简纯粹版式) -->
     <div class="morandi-clock-wrap" id="morandi-view" style="display: none;">
       <div class="morandi-time">
         <span id="morandi-h">00</span>
@@ -779,24 +1012,24 @@
 
   <!-- 底部浮动区 -->
   <footer class="bottom-bar hud-control">
-    <!-- 同构音乐浮岛 -->
-    <div class="music-widget" id="music-widget">
-      <div class="music-cover-wrap">
-        <img id="music-cover-img" class="music-cover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='46' fill='%23334155'%3E%3Crect width='46' height='46'/%3E%3C/svg%3E" alt="Cover">
+    <!-- 深度适配音乐播放器 (翻牌写实 vs 极简纯排版) -->
+    <div class="music-container" id="music-container">
+      <div class="deck-vinyl">
+        <img id="music-cover-img" class="deck-cover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='46' fill='%23334155'%3E%3Crect width='46' height='46'/%3E%3C/svg%3E" alt="Cover">
       </div>
-      <div class="music-info">
-        <div class="music-title" id="music-title-text">未在播放</div>
-        <div class="music-artist" id="music-artist-text">Windows GSMTC 媒体</div>
+      <div class="deck-info">
+        <div class="deck-title" id="music-title-text">未在播放</div>
+        <div class="deck-artist" id="music-artist-text">Windows GSMTC 媒体</div>
       </div>
-      <div class="music-controls">
-        <button class="music-btn" id="btn-music-prev" title="上一曲">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+      <div class="deck-controls">
+        <button class="deck-btn" id="btn-music-prev" title="上一曲">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
         </button>
-        <button class="music-btn" id="btn-music-toggle" title="播放/暂停">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" id="svg-play-pause"><path d="M8 5v14l11-7z"/></svg>
+        <button class="deck-btn" id="btn-music-toggle" title="播放/暂停">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" id="svg-play-pause"><path d="M8 5v14l11-7z"/></svg>
         </button>
-        <button class="music-btn" id="btn-music-next" title="下一曲">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+        <button class="deck-btn" id="btn-music-next" title="下一曲">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
         </button>
       </div>
     </div>
@@ -809,62 +1042,73 @@
         <button class="focus-action-btn" id="btn-skip-focus">跳过</button>
         <button class="focus-action-btn" id="btn-stop-focus">结束</button>
       </div>
-      <button class="icon-btn" id="btn-pomodoro-trigger" title="轻量番茄钟">
+      <button class="icon-btn" id="btn-pomodoro-trigger" title="番茄钟设置">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
       </button>
     </div>
   </footer>
 
-  <!-- 番茄钟循环设置面板 -->
+  <!-- 番茄钟设置调音台 (带加减步进器与自定义轮数) -->
   <div class="pomodoro-sheet" id="pomodoro-sheet">
     <div style="display: flex; justify-content: space-between; align-items: center;">
-      <span style="font-size: 15px; font-weight: 600;">番茄钟专注循环</span>
+      <span style="font-size: 15px; font-weight: 600;">番茄钟循环设置</span>
       <button id="btn-close-sheet" style="background:transparent;border:none;color:inherit;cursor:pointer;opacity:0.7;">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
 
+    <!-- 专注时长 -->
     <div class="sheet-row">
-      <span class="sheet-label">专注时长</span>
-      <div class="chips-group" id="focus-time-chips">
-        <button class="chip-btn" data-val="15">15 分钟</button>
-        <button class="chip-btn active" data-val="25">25 分钟</button>
-        <button class="chip-btn" data-val="45">45 分钟</button>
+      <div class="sheet-label-row">
+        <span>专注时长 (分钟)</span>
+        <div class="stepper-control" style="width: 110px;">
+          <button class="stepper-btn" id="btn-focus-minus">-</button>
+          <span class="stepper-value" id="val-focus-min">25</span>
+          <button class="stepper-btn" id="btn-focus-plus">+</button>
+        </div>
+      </div>
+      <div class="chips-group" id="focus-presets">
+        <button class="chip-btn" data-val="15">15 分</button>
+        <button class="chip-btn active" data-val="25">25 分</button>
+        <button class="chip-btn" data-val="45">45 分</button>
+        <button class="chip-btn" data-val="60">60 分</button>
       </div>
     </div>
 
+    <!-- 循环轮数 (Cycles) 加减控制 -->
     <div class="sheet-row">
-      <span class="sheet-label">短休息 / 长休息</span>
-      <div class="chips-group" id="break-time-chips">
-        <button class="chip-btn active" data-short="5" data-long="15">5 / 15 分</button>
-        <button class="chip-btn" data-short="10" data-long="20">10 / 20 分</button>
+      <div class="sheet-label-row">
+        <span>总循环轮数 (Cycles)</span>
+        <div class="stepper-control" style="width: 110px;">
+          <button class="stepper-btn" id="btn-cycle-minus">-</button>
+          <span class="stepper-value" id="val-cycles">4</span>
+          <button class="stepper-btn" id="btn-cycle-plus">+</button>
+        </div>
+      </div>
+      <div class="chips-group" id="cycle-presets">
+        <button class="chip-btn" data-val="1">单轮</button>
+        <button class="chip-btn" data-val="2">2 轮</button>
+        <button class="chip-btn active" data-val="4">4 轮</button>
+        <button class="chip-btn" data-val="8">8 轮</button>
       </div>
     </div>
 
+    <!-- 伴随白噪音 -->
     <div class="sheet-row">
-      <span class="sheet-label">循环轮数 (Cycles)</span>
-      <div class="chips-group" id="cycles-chips">
-        <button class="chip-btn" data-val="1">单轮 (1)</button>
-        <button class="chip-btn active" data-val="4">标准 (4 轮)</button>
-        <button class="chip-btn" data-val="8">长效 (8 轮)</button>
-      </div>
-    </div>
-
-    <div class="sheet-row">
-      <span class="sheet-label">伴随白噪音</span>
-      <div class="chips-group" id="noise-type-chips">
+      <span style="font-size: 12px; font-weight: 500; opacity: 0.8;">伴随白噪音</span>
+      <div class="chips-group" id="noise-presets">
         <button class="chip-btn active" data-noise="brown">深空棕噪</button>
         <button class="chip-btn" data-noise="rain">静谧细雨</button>
         <button class="chip-btn" data-noise="ocean">海浪潮汐</button>
       </div>
     </div>
 
-    <button class="btn-start-focus" id="btn-start-focus-action">开始循环专注</button>
+    <button class="btn-start-focus" id="btn-start-focus-action">开启专注循环</button>
   </div>
 
   <script>
     /* ==========================================================================
-       1. 纯算法 Web Audio 声音合成引擎 (彻底修复白噪音切换与发声)
+       1. 纯算法 Web Audio 声音引擎
        ========================================================================== */
     class ProceduralAudioEngine {
       constructor() {
@@ -888,7 +1132,7 @@
 
       startNoise(type = 'brown') {
         this.ensureContext();
-        this.stopNoise(true); // 同步且彻底清理上一个节点
+        this.stopNoise(true);
         this.activeType = type;
 
         const bufferSize = this.ctx.sampleRate * 2;
@@ -896,7 +1140,6 @@
         const data = buffer.getChannelData(0);
 
         if (type === 'brown') {
-          // 四阶积分棕噪
           let last = 0.0;
           for (let i = 0; i < bufferSize; i++) {
             const white = Math.random() * 2 - 1;
@@ -904,7 +1147,6 @@
             data[i] = last * 3.5;
           }
         } else if (type === 'rain') {
-          // 细雨粉红噪声
           let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
           for (let i = 0; i < bufferSize; i++) {
             const white = Math.random() * 2 - 1;
@@ -914,11 +1156,10 @@
             b3 = 0.86650 * b3 + white * 0.3104856;
             b4 = 0.55000 * b4 + white * 0.5329522;
             b5 = -0.7616 * b5 - white * 0.0168980;
-            data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.18;
+            data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.2;
             b6 = white * 0.115926;
           }
         } else {
-          // 海浪潮汐基础声
           let last = 0.0;
           for (let i = 0; i < bufferSize; i++) {
             const white = Math.random() * 2 - 1;
@@ -939,13 +1180,12 @@
           filter.frequency.setValueAtTime(420, this.ctx.currentTime);
         } else if (type === 'rain') {
           filter.type = 'bandpass';
-          filter.frequency.setValueAtTime(1400, this.ctx.currentTime);
-          filter.Q.setValueAtTime(0.7, this.ctx.currentTime);
+          filter.frequency.setValueAtTime(1300, this.ctx.currentTime);
+          filter.Q.setValueAtTime(0.75, this.ctx.currentTime);
         } else {
           filter.type = 'lowpass';
-          filter.frequency.setValueAtTime(300, this.ctx.currentTime);
+          filter.frequency.setValueAtTime(320, this.ctx.currentTime);
 
-          // 超低频 LFO 调制海浪起伏
           this.lfoOsc = this.ctx.createOscillator();
           const lfoGain = this.ctx.createGain();
           this.lfoOsc.frequency.value = 0.07;
@@ -956,7 +1196,7 @@
         }
 
         gain.gain.setValueAtTime(0.01, this.ctx.currentTime);
-        gain.gain.linearRampToValueAtTime(0.28, this.ctx.currentTime + 0.8);
+        gain.gain.linearRampToValueAtTime(0.28, this.ctx.currentTime + 0.6);
 
         source.connect(filter);
         filter.connect(gain);
@@ -1019,54 +1259,64 @@
     const audioEngine = new ProceduralAudioEngine();
 
     /* ==========================================================================
-       2. 时钟更新与 3D 翻牌物理动效
+       2. 连贯 3D 机械翻牌算法 (Flawless Split-Flap Sequence)
        ========================================================================== */
     const state = {
       theme: 'flip',
+      mode: 'dark',
       soundEnabled: false,
       noiseType: 'brown',
-      // 番茄钟循环状态
       pomodoro: {
         focusMins: 25,
         shortBreakMins: 5,
         longBreakMins: 15,
         totalCycles: 4,
         currentCycle: 1,
-        phase: 'idle', // 'idle' | 'focus' | 'shortBreak' | 'longBreak'
+        phase: 'idle',
         remainingSecs: 0,
         timer: null,
         isPaused: false
       }
     };
 
-    function updateFlipCard(cardId, newDigit) {
+    function flipDigit(cardId, newDigit) {
       const card = document.getElementById(cardId);
       if (!card) return;
+
       const topHalf = card.querySelector('.flip-half.top .flip-text');
       const bottomHalf = card.querySelector('.flip-half.bottom .flip-text');
-      const currentDigit = topHalf.textContent;
+      const oldDigit = topHalf.textContent;
 
-      if (currentDigit === newDigit) return;
+      if (oldDigit === newDigit) return;
 
-      const leafTop = document.createElement('div');
-      leafTop.className = 'flip-leaf-top';
-      leafTop.innerHTML = `<div class="flip-text">${currentDigit}</div>`;
+      // 如果上一轮动画还没结束，强制重置
+      card.querySelectorAll('.flip-flap').forEach(f => f.remove());
+      card.classList.remove('anim-running');
 
-      const leafBottom = document.createElement('div');
-      leafBottom.className = 'flip-leaf-bottom';
-      leafBottom.innerHTML = `<div class="flip-text">${newDigit}</div>`;
-
+      // 静态底牌：立即准备新数字，等待下翻叶片揭开
       topHalf.textContent = newDigit;
-      card.appendChild(leafTop);
-      card.appendChild(leafBottom);
-      card.classList.add('flipping');
+
+      // 构造动态翻折的两个 3D 叶片
+      const flapTop = document.createElement('div');
+      flapTop.className = 'flip-flap top';
+      flapTop.innerHTML = `<div class="flip-text">${oldDigit}</div><div class="shadow-overlay"></div>`;
+
+      const flapBottom = document.createElement('div');
+      flapBottom.className = 'flip-flap bottom';
+      flapBottom.innerHTML = `<div class="flip-text">${newDigit}</div><div class="shadow-overlay"></div>`;
+
+      card.appendChild(flapTop);
+      card.appendChild(flapBottom);
+
+      void card.offsetWidth; // 触发回流确保动画从 0 开始
+      card.classList.add('anim-running');
 
       setTimeout(() => {
         bottomHalf.textContent = newDigit;
-        leafTop.remove();
-        leafBottom.remove();
-        card.classList.remove('flipping');
-      }, 500);
+        flapTop.remove();
+        flapBottom.remove();
+        card.classList.remove('anim-running');
+      }, 560);
     }
 
     const WEEK_NAMES = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
@@ -1079,12 +1329,12 @@
       const s = String(now.getSeconds()).padStart(2, '0');
 
       if (state.theme === 'flip') {
-        updateFlipCard('flip-h1', h[0]);
-        updateFlipCard('flip-h2', h[1]);
-        updateFlipCard('flip-m1', m[0]);
-        updateFlipCard('flip-m2', m[1]);
-        updateFlipCard('flip-s1', s[0]);
-        updateFlipCard('flip-s2', s[1]);
+        flipDigit('flip-h1', h[0]);
+        flipDigit('flip-h2', h[1]);
+        flipDigit('flip-m1', m[0]);
+        flipDigit('flip-m2', m[1]);
+        flipDigit('flip-s1', s[0]);
+        flipDigit('flip-s2', s[1]);
         document.getElementById('flip-date-text').textContent = 
           `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日 · ${WEEK_NAMES[now.getDay()]}`;
       } else {
@@ -1100,28 +1350,41 @@
     tick();
 
     /* ==========================================================================
-       3. 主题切换
+       3. 主题与深浅模式自由切换
        ========================================================================== */
     const flipView = document.getElementById('flip-view');
     const morandiView = document.getElementById('morandi-view');
+    const svgModeIcon = document.getElementById('svg-mode-icon');
+
+    function applyThemeMode() {
+      document.body.className = `theme-${state.theme} mode-${state.mode}`;
+      flipView.style.display = (state.theme === 'flip') ? 'flex' : 'none';
+      morandiView.style.display = (state.theme === 'morandi') ? 'flex' : 'none';
+
+      if (state.mode === 'dark') {
+        svgModeIcon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+      } else {
+        svgModeIcon.innerHTML = '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
+      }
+      tick();
+    }
 
     document.querySelectorAll('.theme-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        const theme = btn.getAttribute('data-theme');
-        state.theme = theme;
-
+        state.theme = btn.getAttribute('data-theme');
         document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
-
-        document.body.className = `theme-${theme}`;
-        flipView.style.display = (theme === 'flip') ? 'flex' : 'none';
-        morandiView.style.display = (theme === 'morandi') ? 'flex' : 'none';
-        tick();
+        applyThemeMode();
       });
     });
 
+    document.getElementById('btn-mode-toggle').addEventListener('click', () => {
+      state.mode = (state.mode === 'dark') ? 'light' : 'dark';
+      applyThemeMode();
+    });
+
     /* ==========================================================================
-       4. 沉浸 HUD 隐退与防烧屏微位移
+       4. 沉浸 HUD 隐退与防烧屏
        ========================================================================== */
     let idleTimer = null;
     function resetIdleTimer() {
@@ -1143,9 +1406,9 @@
     }, 180000);
 
     /* ==========================================================================
-       5. 音乐播放器 (即时乐观响应 + GSMTC 联动)
+       5. 音乐播放器 (即时响应 + GSMTC)
        ========================================================================== */
-    const musicWidget = document.getElementById('music-widget');
+    const musicContainer = document.getElementById('music-container');
     const musicTitle = document.getElementById('music-title-text');
     const musicArtist = document.getElementById('music-artist-text');
     const musicCover = document.getElementById('music-cover-img');
@@ -1169,7 +1432,7 @@
         try {
           const info = await window.WebBox.media.info();
           if (info && info.ok && (info.title || info.playing)) {
-            musicWidget.classList.add('visible');
+            musicContainer.classList.add('visible');
             musicTitle.textContent = info.title || '正在播放';
             musicArtist.textContent = info.artist || info.appName || '系统媒体';
             if (info.thumbnail) {
@@ -1177,21 +1440,20 @@
             }
             renderPlayState(!!info.playing);
           } else {
-            musicWidget.classList.remove('visible');
+            musicContainer.classList.remove('visible');
           }
         } catch (e) {
-          musicWidget.classList.remove('visible');
+          musicContainer.classList.remove('visible');
         }
       } else {
-        // 本地独立预览降级演示
-        musicWidget.classList.add('visible');
+        musicContainer.classList.add('visible');
       }
     }
     setInterval(pollMedia, 2500);
     pollMedia();
 
     document.getElementById('btn-music-toggle').addEventListener('click', async () => {
-      renderPlayState(!localIsPlaying); // 即时乐观翻转
+      renderPlayState(!localIsPlaying);
       if (window.WebBox && window.WebBox.media) {
         try { await window.WebBox.media.playPause(); } catch(e){}
       }
@@ -1210,7 +1472,7 @@
     });
 
     /* ==========================================================================
-       6. 番茄钟循环与多阶段管理 (Focus -> Break -> Long Break)
+       6. 番茄钟步进器与多轮循环交互
        ========================================================================== */
     const pomodoroSheet = document.getElementById('pomodoro-sheet');
     const btnPomodoroTrigger = document.getElementById('btn-pomodoro-trigger');
@@ -1221,38 +1483,60 @@
     const btnSkipFocus = document.getElementById('btn-skip-focus');
     const btnStopFocus = document.getElementById('btn-stop-focus');
 
+    const valFocusMin = document.getElementById('val-focus-min');
+    const valCycles = document.getElementById('val-cycles');
+
     btnPomodoroTrigger.addEventListener('click', () => pomodoroSheet.classList.toggle('open'));
     btnCloseSheet.addEventListener('click', () => pomodoroSheet.classList.remove('open'));
 
-    // 设置选项切换
-    document.querySelectorAll('#focus-time-chips .chip-btn').forEach(btn => {
+    // 专注时长步进器与预设
+    document.getElementById('btn-focus-minus').addEventListener('click', () => {
+      state.pomodoro.focusMins = Math.max(5, state.pomodoro.focusMins - 5);
+      valFocusMin.textContent = state.pomodoro.focusMins;
+      updatePresetChips('#focus-presets', state.pomodoro.focusMins);
+    });
+    document.getElementById('btn-focus-plus').addEventListener('click', () => {
+      state.pomodoro.focusMins = Math.min(120, state.pomodoro.focusMins + 5);
+      valFocusMin.textContent = state.pomodoro.focusMins;
+      updatePresetChips('#focus-presets', state.pomodoro.focusMins);
+    });
+    document.querySelectorAll('#focus-presets .chip-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('#focus-time-chips .chip-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
         state.pomodoro.focusMins = parseInt(btn.getAttribute('data-val'), 10);
+        valFocusMin.textContent = state.pomodoro.focusMins;
+        updatePresetChips('#focus-presets', state.pomodoro.focusMins);
       });
     });
 
-    document.querySelectorAll('#break-time-chips .chip-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('#break-time-chips .chip-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        state.pomodoro.shortBreakMins = parseInt(btn.getAttribute('data-short'), 10);
-        state.pomodoro.longBreakMins = parseInt(btn.getAttribute('data-long'), 10);
-      });
+    // 循环轮数步进器与预设
+    document.getElementById('btn-cycle-minus').addEventListener('click', () => {
+      state.pomodoro.totalCycles = Math.max(1, state.pomodoro.totalCycles - 1);
+      valCycles.textContent = state.pomodoro.totalCycles;
+      updatePresetChips('#cycle-presets', state.pomodoro.totalCycles);
     });
-
-    document.querySelectorAll('#cycles-chips .chip-btn').forEach(btn => {
+    document.getElementById('btn-cycle-plus').addEventListener('click', () => {
+      state.pomodoro.totalCycles = Math.min(24, state.pomodoro.totalCycles + 1);
+      valCycles.textContent = state.pomodoro.totalCycles;
+      updatePresetChips('#cycle-presets', state.pomodoro.totalCycles);
+    });
+    document.querySelectorAll('#cycle-presets .chip-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('#cycles-chips .chip-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
         state.pomodoro.totalCycles = parseInt(btn.getAttribute('data-val'), 10);
+        valCycles.textContent = state.pomodoro.totalCycles;
+        updatePresetChips('#cycle-presets', state.pomodoro.totalCycles);
       });
     });
 
-    document.querySelectorAll('#noise-type-chips .chip-btn').forEach(btn => {
+    function updatePresetChips(selector, currentVal) {
+      document.querySelectorAll(`${selector} .chip-btn`).forEach(b => {
+        b.classList.toggle('active', parseInt(b.getAttribute('data-val'), 10) === currentVal);
+      });
+    }
+
+    // 白噪音选择
+    document.querySelectorAll('#noise-presets .chip-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('#noise-type-chips .chip-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('#noise-presets .chip-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         state.noiseType = btn.getAttribute('data-noise');
         if (state.soundEnabled) {
@@ -1324,7 +1608,6 @@
         }
         startPhase('focus');
       } else if (p.phase === 'longBreak') {
-        // 全部循环圆满完成
         if (window.WebBox && window.WebBox.notify) {
           window.WebBox.notify.send('番茄钟圆满结束', '恭喜完成今天的全部专注循环！');
         }
