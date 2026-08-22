@@ -11,6 +11,8 @@
 1. **绝对禁止内联样式与 Ad-hoc 硬编码**：所有颜色、间距、字体必须使用 `:root` 中声明的 Design Token（`var(--...)`），严禁在 JS 模板字符串或 DOM 操作中拼接 `style="..."` 或设置 `element.style.*`。 ✅
 2. **状态与动态显示统一走 Class**：显隐与布局变化必须通过 `element.classList.toggle('active')` 或 `.is-hidden` 驱动，样式规则声明在全局/组件级 CSS 中。 ✅
 3. **GPU 护栏规范**：窗口隐藏或最小化到托盘时必须通过 `body.webbox-anims-paused` 挂起所有 CSS/JS 动画渲染，防止后台空转。 ✅
+4. **设置视图三段式统一骨架**：所有设置 Tab 必须遵循 `<h2 class="settings-page-title">` + `.codex-card-group` + `.codex-settings-row` 结构，严禁为单页面自造私有 Hero 卡片或私有类名。 ✅
+5. **Doctor 盲区防范**：Doctor 仅做语法静态扫描，绝不能替代人工对设计一致性与基座复用的白盒审查。 ✅
 
 ## 二、Rust 后端与 IPC 命令规范（来源：docs/notes/development-pitfalls.md）
 

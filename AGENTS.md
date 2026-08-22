@@ -16,7 +16,8 @@
 - **Token 语义化命名，禁止颜色名**：Token 必须以功能与层级命名（如 `--bg-hover`、`--status-running`），严禁使用 `--red`、`--blue` 等颜色名。
 - **严禁行内样式（Zero Inline Styles）**：JS 模板字符串中一律禁止出现 `style="..."`；DOM 元素显隐与尺寸控制必须使用全局原子类（如 `.is-hidden`、`.is-flex`、`.is-block`、`.is-inline-flex`、`.is-full-width`）或预定义的组件修饰类。
 - **发明新卡片容器/新按钮体系/新选择器**：必须复用已有全局基座（`.app-card`、`.codex-settings-row`、`.btn-primary`、`.btn-secondary`、`.btn-codex-action`、`CustomSelect` 组件）。
-- **新样式必须全局基座化注册再引用，禁止孤立类**：任何新样式先在 `src/styles.css` 注册为全局基座类，再在元素上引用；禁止在业务脚本内动态注入未声明的 CSS。
+- **新样式必须全局基座化注册再引用，禁止孤立类**：严禁为单一页面/局部元素自造私有类名（如 `.about-hero-*`、`.xxx-custom-*`）；任何新组件必须先在 `docs/design/frontend-design-spec.md` 登记尺寸规范与 Token 档位并获用户批准，再在 `src/styles.css` 注册为全局可复用基座，最后在业务中引用。
+- **设置页三段式结构铁律（严格一致性）**：所有设置 Tab 视图必须 100% 遵循统一视觉层级：`顶层标题 <h2 class="settings-page-title">...</h2>` -> `可选分组标题 <div class="settings-group-section-title">...</div>` -> `标准卡片容器 .codex-card-group` -> `标准行卡片 .codex-settings-row`。严禁在任何设置 Tab 内私自插入异形 Hero Card、假封面或跳过顶层标题。
 - **信息堆砌与假装饰**：遵循纯粹排版极简主义，去除无信息价值的假封面、俗艳渐变与花哨投影。
 - **多个强调色并存**：页面保持单一强调色（`--accent`），除状态指示点（运行绿/停止灰/错误红）外，禁止大面积混用高饱和色彩。
 
@@ -24,14 +25,15 @@
 
 任何涉及前端 UI（HTML、CSS、JS 模板）的方案或编码，AI **必须在思考链与回复中逐项自查并显式声明以下 4 项自检结果**，未通过自查严禁动手写代码：
 
-1. **基座复用核对**：本次改动使用的按钮/输入框/卡片/弹窗，是否 100% 消费已有基座类与组件（`.btn-primary` / `.btn-secondary` / `.btn-codex-action` / `.app-card` / `CustomSelect`）？
-2. **CSS 零新增与 Token 检查**：本次改动是否严格引用既有 Design Tokens？是否在 CSS 主体中裸写了 Hex/RGBA 颜色？
+1. **基座复用核对**：本次改动使用的按钮/输入框/卡片/弹窗/设置行，是否 100% 消费已有基座类与组件（`.btn-primary` / `.btn-secondary` / `.btn-codex-action` / `.app-card` / `.codex-card-group` / `.codex-settings-row` / `CustomSelect`）？是否有任何私有孤立类？
+2. **页面结构一致性核对**：若是设置视图，是否严格遵守 `<h2 class="settings-page-title">` + `.codex-card-group` 的三段式统一骨架？（严禁私自插入异形 Hero 或跳过标准标题）
 3. **行内样式检查**：JS 模板字符串或 DOM 脚本中是否包含任何 `style="..."` 行内样式？（严禁任何 ad-hoc 行内样式微调，一律靠语义 Class 驱动）
 4. **GPU 护栏与动效侵入检查**：窗口隐藏或最小化到托盘时是否受 `body.webbox-anims-paused` 管控？严禁自造不受控的无限循环 CSS/JS 动画。
 
-### 自动化守门员（Doctor 检查与质量门禁）
+### 自动化守门员（Doctor 检查与防盲信铁律）
 - 项目已集成自动化体检脚本 `scripts/code_doctor.cjs`，可通过 `npm test` 或 `npm run doctor` 一键触发；
 - **守门员扫描范围**：CSS Token 覆盖率、裸写色彩检测、模板行内 style 违规、超大单文件 (>500行)、口水复盘注释、Tauri IPC 与 ACL 权限同步率；
+- **Doctor 真实能力边界与防盲信铁律（强制铭记）**：Doctor 脚本仅能验证语法规则（死 Token、行内 style、单文件体量、ACL 同步），**绝对无法校验视觉一致性、页面结构统一性与是否重复造轮子**。严禁将“Doctor 体检通过”等同于“UI 合规”，必须严格执行人工白盒视觉结构核对；
 - **守门员资产绝对受保护**：`scripts/code_doctor.cjs` 是系统级守门员资产，**严禁 AI 擅自弱化校验规则、删除检查项或蒙混过关**；
 - **严禁掩耳盗铃**：遇到体检报错或编译警告时，**必须 100% 从业务代码溯源并根治**，严禁通过修改测试断言或伪造白名单来假装解决问题。
 

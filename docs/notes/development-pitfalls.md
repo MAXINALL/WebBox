@@ -71,3 +71,16 @@
 - **现象**：状态指示灯透明不可见、全站阴影全部消失。
 - **根因**：`styles.css` 里被使用却**从未定义**的 CSS 变量共 6 个：`--shadow-sm/md/lg`、`--status-running/running-bg/stopped/error`、`--status-error-bg`、`--accent-subtle`、`--bg-main`。变量缺失导致静默回退初始值 `none` 或 `transparent`。
 - **修法**：在 `:root` 补齐全部令牌，并使用脚本 `scripts/code_doctor.cjs` 做自动化检测。
+
+---
+
+## 7. 关于页私造孤立组件导致视觉割裂与 Doctor 检查盲区（真实事故）
+
+- **现象**：新开发的“关于盒子”页面使用了异形 Hero 容器与私有类，导致边框、间距、标题层级与所有其他设置 Tab 严重割裂。
+- **根因**：
+  1. 未复用全站现成的 `.codex-settings-row` 与 `.codex-card-group` 基座，私自造了一套仅供单一页面使用的 `.about-hero-*` 类；
+  2. 遗漏了所有设置页标配的顶层 `<h2 class="settings-page-title">` 标题；
+  3. `code_doctor.cjs` 仅做语法与色彩 Token 检查（因私有类全走 Token 因而体检全绿），无法感知视觉层级与语义基座复用违和。
+- **修法**：
+  1. 彻底删除全部私有类，100% 改造为标准 `<h2 class="settings-page-title">` + `.codex-card-group` + `.codex-settings-row`；
+  2. 在 `AGENTS.md` 和 `enforcement-notes.md` 明确设置页三段式结构铁律，并明令 AI 必须在思考链中执行人工视觉结构核对，严禁盲信 Doctor 静态检查。
