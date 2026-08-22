@@ -73,7 +73,7 @@ docs/
 ├── overview.md                              # 【本文件】系统架构总览与文档全景地图
 ├── design/                                  # 设计体系与接口规范
 │   ├── system-architecture.md               # 底层架构、网络隔离与双通道注入深度解析
-│   ├── frontend-design-spec.md              # Codex 莫兰迪视觉规范与 UI 复刻全景手册
+│   ├── frontend-design-spec.md              # 莫兰迪视觉规范与 UI 复刻全景手册
 │   └── plugin-developer-guide.md            # 插件开发手册、API 参考与受控宿主命令
 ├── notes/                                   # 规则与事实层档案
 │   ├── enforcement-notes.md                 # 【强化层】每次会话唯一必读的行为规则

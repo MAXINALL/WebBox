@@ -19,10 +19,10 @@
 
 ## 1. 设计系统与 Token 规范
 
-### 1.1 设计美学哲学 (Codex 莫兰迪风格)
-- **色彩调性**：全盘采用低饱和、沉稳高雅的 Codex 莫兰迪色系（暖灰、乳白、低彩度淡黄、炭黑）。严禁使用高饱和度纯红、纯蓝、纯绿。
+### 1.1 设计美学哲学 (莫兰迪静谧极简风格)
+- **色彩调性**：全盘采用低饱和、沉稳高雅的莫兰迪色系（暖灰、乳白、低彩度淡黄、炭黑）。严禁使用高饱和度纯红、纯蓝、纯绿。
 - **圆角体系**：
-  - 窗口/卡片大容器：`var(--radius-lg)` (12px) / `var(--radius-codex-card)` (14px)
+  - 窗口/卡片大容器：`var(--radius-lg)` (12px) / `var(--radius-card)` (14px)
   - 文本框与内嵌组：`var(--radius-md)` (8px)
   - 标题栏控制按钮：`0px` 直角铺满（依赖操作系统 HWND 窗口边缘原生裁剪）
 - **字体族**：`var(--font-sans)`（即 `-apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif`）

@@ -42,7 +42,7 @@ WebBox 支持 ZIP 格式插件的动态解压与加载。在各个 WebView 窗�
 如果想进一步了解项目的开发规范或为 WebBox 编写代码与插件，请参阅以下专门的技术文档：
 
 *   **插件与底层 API 开发手册**：[插件与 API 开发指南](file:///d:/Temp/Demo/WebAppBox/docs/design/plugin-developer-guide.md)
-*   **前端界面设计规范**：[前端设计规范 (Codex spec)](file:///d:/Temp/Demo/WebAppBox/docs/design/frontend-design-spec.md)
+*   **前端界面设计规范**：[前端设计规范 (frontend-design-spec.md)](file:///d:/Temp/Demo/WebAppBox/docs/design/frontend-design-spec.md)
 *   **避坑与事实层档案**：[避坑指南 (development pitfalls)](file:///d:/Temp/Demo/WebAppBox/docs/notes/development-pitfalls.md)
 *   **强化层行为规则**：[行为规则 (enforcement notes)](file:///d:/Temp/Demo/WebAppBox/docs/notes/enforcement-notes.md)
 *   **代码质量与审计报告**：[代码质量报告 (audit report)](file:///d:/Temp/Demo/WebAppBox/docs/reports/code-quality-audit-report.md)

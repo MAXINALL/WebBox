@@ -12,7 +12,7 @@
 *   **Windows 原生媒体控制 (GSMTC)**：基于 Rust `windows` crate 直接读写系统媒体会话（歌名、歌手、专辑、进度、封面 Base64），支持手机局域网远程遥控。
 *   **GPU 功耗护栏 (GPU Guardrail)**：窗口最小化或隐藏到托盘时自动挂起 WebView2 内部所有 CSS 动画与渲染，彻底根治核显空转。
 *   **沙箱共享存储与 Cron 调度**：提供路径防穿越的全局共享存储（`{config_dir}/shared_data/`），支持离线定时任务调度与系统原生通知唤醒。
-*   **Codex 莫兰迪极简设计**：遵循 Pure Typographic Minimalism 设计语言，去除一切冗余视觉杂音，全站基于 Design Tokens 驱动。
+*   **莫兰迪静谧极简设计**：遵循 Pure Typographic Minimalism 设计语言，去除一切冗余视觉杂音，全站基于 Design Tokens 驱动。
 
 ---
 
@@ -23,7 +23,7 @@
 | 文档名称 | 存放路径 | 核心内容 |
 | :--- | :--- | :--- |
 | **系统概览与文档地图** | [docs/overview.md](file:///d:/Temp/Demo/WebAppBox/docs/overview.md) | 系统工作原理、核心技术架构全景与文档快速跳转导览 |
-| **前端界面设计规范** | [docs/design/frontend-design-spec.md](file:///d:/Temp/Demo/WebAppBox/docs/design/frontend-design-spec.md) | Codex 莫兰迪视觉规范、标题栏控制、网格系统与 CSS Token 规范 |
+| **前端界面设计规范** | [docs/design/frontend-design-spec.md](file:///d:/Temp/Demo/WebAppBox/docs/design/frontend-design-spec.md) | 莫兰迪极简视觉规范、标题栏控制、网格系统与 CSS Token 规范 |
 | **插件与 API 开发手册** | [docs/design/plugin-developer-guide.md](file:///d:/Temp/Demo/WebAppBox/docs/design/plugin-developer-guide.md) | 插件清单规范、TypeScript 声明、API 参考手册与宿主命令声明 |
 | **强化层：行为规则** | [docs/notes/enforcement-notes.md](file:///d:/Temp/Demo/WebAppBox/docs/notes/enforcement-notes.md) | **每次会话唯一必读**的代码规范、安全红线与开发铁律 |
 | **事实层：开发避坑档案** | [docs/notes/development-pitfalls.md](file:///d:/Temp/Demo/WebAppBox/docs/notes/development-pitfalls.md) | 真实踩坑案例、WinRT/GSMTC 投影陷阱与 GPU 优化事故档案 |
