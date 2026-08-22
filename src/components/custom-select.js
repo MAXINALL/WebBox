@@ -71,8 +71,7 @@ export function createCustomSelectComponent({ options, value, onChange, containe
         e.stopPropagation();
         currentValue = opt.value;
         renderDropdown();
-        dropdown.classList.remove('show');
-        trigger.classList.remove('active');
+        closeDropdown();
         if (typeof onChange === 'function') {
           onChange(currentValue);
         }
@@ -80,6 +79,15 @@ export function createCustomSelectComponent({ options, value, onChange, containe
 
       dropdown.appendChild(item);
     });
+  };
+
+  const closeDropdown = () => {
+    if (!dropdown.classList.contains('show')) return;
+    dropdown.classList.add('is-closing');
+    trigger.classList.remove('active');
+    setTimeout(() => {
+      dropdown.classList.remove('show', 'is-closing');
+    }, 120);
   };
 
   renderDropdown();
@@ -102,9 +110,12 @@ export function createCustomSelectComponent({ options, value, onChange, containe
 
     if (!dropdown.classList.contains('show')) {
       updatePosition();
+      dropdown.classList.add('show');
+      dropdown.classList.remove('is-closing');
+      trigger.classList.add('active');
+    } else {
+      closeDropdown();
     }
-    dropdown.classList.toggle('show');
-    trigger.classList.toggle('active');
   });
 
   window.addEventListener('resize', () => {
@@ -114,8 +125,7 @@ export function createCustomSelectComponent({ options, value, onChange, containe
   });
 
   document.addEventListener('click', () => {
-    dropdown.classList.remove('show');
-    trigger.classList.remove('active');
+    closeDropdown();
   });
 
   return {

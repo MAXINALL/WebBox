@@ -20,3 +20,13 @@ export function formatBytes(bytes) {
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
 }
+
+export function closeModalWithAnimation(modalEl, onClosed) {
+  if (!modalEl) return;
+  modalEl.classList.add('is-closing');
+  setTimeout(() => {
+    modalEl.classList.remove('is-closing', 'is-flex', 'is-active');
+    modalEl.classList.add('is-hidden');
+    if (typeof onClosed === 'function') onClosed();
+  }, 150);
+}

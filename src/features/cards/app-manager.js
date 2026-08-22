@@ -1,12 +1,22 @@
 import { api } from '../../ipc.js';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
-import { escapeHtml } from '../../utils/dom.js';
+import { escapeHtml, closeModalWithAnimation } from '../../utils/dom.js';
 import { bus } from '../../utils/event-bus.js';
 import { getAppGradient, getAppIcon } from './card-icons.js';
 import { isDragLocked, onCardPointerDown, setReorderHandler } from './drag-sort.js';
 import { openAppSettings } from './app-settings-modal.js';
 
 setReorderHandler(reorderAppList);
+
+export function closeDropdownWithAnimation(dropdown) {
+  if (!dropdown || !dropdown.classList.contains('show')) return;
+  dropdown.classList.add('is-closing');
+  const trigger = dropdown.querySelector('.btn-more-trigger');
+  if (trigger) trigger.setAttribute('aria-expanded', 'false');
+  setTimeout(() => {
+    dropdown.classList.remove('show', 'is-closing');
+  }, 120);
+}
 
 let cachedApps = [];
 let cachedRunning = [];
@@ -62,14 +72,12 @@ function showConflictModal(name) {
     modal.classList.add('is-active');
 
     const handleResolve = (action) => {
-      modal.classList.remove('is-active');
-      modal.classList.add('is-hidden');
-      
-      overwriteBtn.replaceWith(overwriteBtn.cloneNode(true));
-      renameBtn.replaceWith(renameBtn.cloneNode(true));
-      cancelBtn.replaceWith(cancelBtn.cloneNode(true));
-      
-      resolve(action);
+      closeModalWithAnimation(modal, () => {
+        overwriteBtn.replaceWith(overwriteBtn.cloneNode(true));
+        renameBtn.replaceWith(renameBtn.cloneNode(true));
+        cancelBtn.replaceWith(cancelBtn.cloneNode(true));
+        resolve(action);
+      });
     };
 
     document.getElementById('btn-conflict-overwrite').addEventListener('click', () => handleResolve('overwrite'));
@@ -304,22 +312,24 @@ function bindCardEvents(card, app, runningInfo) {
   if (trigger && dropdown) {
     trigger.addEventListener('click', (e) => {
       e.stopPropagation();
-      document.querySelectorAll('.card-more-dropdown').forEach(d => {
+      document.querySelectorAll('.card-more-dropdown.show').forEach(d => {
         if (d !== dropdown) {
-          d.classList.remove('show');
-          const otherTrigger = d.querySelector('.btn-more-trigger');
-          if (otherTrigger) otherTrigger.setAttribute('aria-expanded', 'false');
+          closeDropdownWithAnimation(d);
         }
       });
       const willShow = !dropdown.classList.contains('show');
-      dropdown.classList.toggle('show', willShow);
-      trigger.setAttribute('aria-expanded', willShow ? 'true' : 'false');
+      if (willShow) {
+        dropdown.classList.add('show');
+        dropdown.classList.remove('is-closing');
+        trigger.setAttribute('aria-expanded', 'true');
+      } else {
+        closeDropdownWithAnimation(dropdown);
+      }
     });
 
     dropdown.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        dropdown.classList.remove('show');
-        trigger.setAttribute('aria-expanded', 'false');
+        closeDropdownWithAnimation(dropdown);
         trigger.focus();
       } else if (e.key === 'Enter' || e.key === ' ') {
         const item = e.target.closest('.card-more-item, .submenu-item');
@@ -334,7 +344,7 @@ function bindCardEvents(card, app, runningInfo) {
   if (btnShowLanQr) {
     btnShowLanQr.addEventListener('click', async (e) => {
       e.stopPropagation();
-      dropdown.classList.remove('show');
+      closeDropdownWithAnimation(dropdown);
 
       if (lanUrl) {
         const qrModal = document.getElementById('mobile-connect-modal');
@@ -366,8 +376,7 @@ function bindCardEvents(card, app, runningInfo) {
           const newCloseBtn = closeBtn.cloneNode(true);
           closeBtn.replaceWith(newCloseBtn);
           newCloseBtn.addEventListener('click', () => {
-            qrModal.classList.remove('is-flex');
-            qrModal.classList.add('is-hidden');
+            closeModalWithAnimation(qrModal);
           });
         }
       }
@@ -475,6 +484,6 @@ function bindCardEvents(card, app, runningInfo) {
 
 document.addEventListener('click', () => {
   document.querySelectorAll('.card-more-dropdown.show').forEach(d => {
-    d.classList.remove('show');
+    closeDropdownWithAnimation(d);
   });
 });

@@ -138,6 +138,11 @@ body {
   background: var(--bg-hover);
   border-color: var(--border-hover);
   color: var(--text-primary);
+  transform: translateY(-1px);
+}
+
+.btn-secondary:active {
+  transform: translateY(0) scale(0.97);
 }
 
 .btn-danger {
@@ -154,6 +159,11 @@ body {
 
 .btn-danger:hover {
   background: var(--status-error-bg);
+  transform: translateY(-1px);
+}
+
+.btn-danger:active {
+  transform: translateY(0) scale(0.97);
 }
 
 /* ===== 侧边栏与主面板两栏布局 (全高度) ===== */
@@ -301,12 +311,34 @@ body {
   position: relative;
 }
 
+.group-tab:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--text-primary);
+}
+
+.group-tab:active {
+  transform: scale(0.97);
+}
+
 .sidebar-btn {
   color: var(--text-primary);
   font-size: var(--font-size-base);
   font-weight: 500; /* 原 450：Microsoft YaHei 无此字重会舍入 400，中文半粗失效，统一为 500 */
   display: flex;
   align-items: center;
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.sidebar-btn:active {
+  transform: scale(0.97);
+}
+
+#btn-global-cancel svg {
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+#btn-global-cancel:hover svg {
+  transform: translateX(-3px);
 }
 
 /* 方案 1: 专区纯文本极简主义 (无图标，绝对垂直左对齐) */
@@ -316,11 +348,6 @@ body {
 
 .sidebar-section .sidebar-btn svg {
   display: none !important;
-}
-
-.group-tab:hover {
-  background: rgba(0, 0, 0, 0.05);
-  color: var(--text-primary);
 }
 
 .group-tab::before {
@@ -753,7 +780,7 @@ body.webbox-anims-paused *::after {
   color: var(--text-muted);
 }
 
-/* ===== 冲突 GUI 对话框弹窗样式 ===== */
+/* ===== 模态弹窗全局样式 ===== */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -763,8 +790,13 @@ body.webbox-anims-paused *::after {
   display: flex;
   align-items: center;
   justify-content: center;
-  /* 默认可见，避免依赖 animation 触发可见性 */
   animation: modal-fade-in var(--duration-fast) var(--ease-out);
+  transition: opacity 150ms var(--ease-out);
+}
+
+.modal-overlay.is-closing {
+  opacity: 0;
+  pointer-events: none;
 }
 
 @keyframes modal-fade-in {
@@ -784,6 +816,12 @@ body.webbox-anims-paused *::after {
   flex-direction: column;
   gap: 16px;
   animation: modal-scale-in var(--duration-fast) var(--ease-spring);
+  transition: transform 150ms var(--ease-out), opacity 150ms var(--ease-out);
+}
+
+.modal-overlay.is-closing .modal-content {
+  transform: scale(0.95);
+  opacity: 0;
 }
 
 @keyframes modal-scale-in {
@@ -1055,6 +1093,10 @@ body.webbox-anims-paused *::after {
   font-weight: 600 !important;
 }
 
+.settings-tab-btn:active {
+  transform: scale(0.98);
+}
+
 .category-chip {
   display: inline-flex;
   align-items: center;
@@ -1071,6 +1113,11 @@ body.webbox-anims-paused *::after {
 .category-chip:hover {
   border-color: var(--border-hover);
   color: var(--text-primary);
+  transform: translateY(-1px);
+}
+
+.category-chip:active {
+  transform: translateY(0) scale(0.97);
 }
 
 .category-chip .btn-remove-cat {
@@ -1396,9 +1443,15 @@ body.webbox-anims-paused *::after {
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
+.titlebar-btn svg {
+  transition: transform var(--duration-fast) var(--ease-out);
+}
 .titlebar-btn:hover {
   background: rgba(0, 0, 0, 0.08);
   color: var(--text-primary);
+}
+.titlebar-btn:active svg {
+  transform: scale(0.88);
 }
 #titlebar-close:hover {
   background: #e81123 !important;
@@ -1407,6 +1460,9 @@ body.webbox-anims-paused *::after {
 #titlebar-close:active {
   background: #f1707a !important;
   color: #ffffff !important;
+}
+#titlebar-close:active svg {
+  transform: scale(0.88);
 }
 
 /* ===== 沉浸式全屏全局设置样式 ===== */
@@ -1810,6 +1866,13 @@ select.form-select:hover {
   transform: translateY(0) scale(1);
 }
 
+.custom-select-dropdown.is-closing {
+  display: flex;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.96);
+  transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out);
+}
+
 .custom-select-item {
   padding: 8px 12px;
   font-size: 13px;
@@ -2106,7 +2169,7 @@ input::-webkit-calendar-picker-indicator {
   right: 0;
   bottom: 0;
   background-color: var(--border-hover);
-  transition: .2s;
+  transition: background-color 200ms var(--ease-out);
   border-radius: 24px;
   margin: 0 !important;
 }
@@ -2119,7 +2182,7 @@ input::-webkit-calendar-picker-indicator {
   left: 3px;
   bottom: 3px;
   background-color: white;
-  transition: .2s;
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color var(--duration-fast) var(--ease-out);
   border-radius: 50%;
   box-shadow: var(--shadow-sm);
 }
@@ -2155,7 +2218,16 @@ input::-webkit-calendar-picker-indicator {
   color: var(--text-primary);
   cursor: pointer;
   font-family: var(--font-sans);
-  transition: background-color var(--duration-fast) var(--ease-out);
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.btn-codex-action:hover:not(:disabled) {
+  background: var(--bg-btn-grey-hover);
+  transform: translateY(-1px);
+}
+
+.btn-codex-action:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
 }
 
 .btn-codex-action.primary-dark {
@@ -2167,6 +2239,11 @@ input::-webkit-calendar-picker-indicator {
 .btn-codex-action.primary-dark:hover:not(:disabled) {
   background: #27272a !important;
   color: #ffffff !important;
+  transform: translateY(-1px);
+}
+
+.btn-codex-action.primary-dark:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
 }
 
 .btn-codex-action:disabled {
@@ -2180,6 +2257,11 @@ input::-webkit-calendar-picker-indicator {
 
 .btn-codex-action.danger:hover:not(:disabled) {
   background: #fee2e2;
+  transform: translateY(-1px);
+}
+
+.btn-codex-action.danger:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
 }
 
 /* Codex 裸箭头按键: 悬停时才亮起浅灰圆底 (图 2 未悬停 vs 图 3 悬停) */
@@ -2194,7 +2276,7 @@ input::-webkit-calendar-picker-indicator {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+  transition: all var(--duration-fast) var(--ease-out);
 }
 
 .codex-bare-arrow-btn-with-text {
@@ -2209,7 +2291,7 @@ input::-webkit-calendar-picker-indicator {
   cursor: pointer;
   padding: 4px 10px;
   border-radius: var(--radius-md);
-  transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+  transition: all var(--duration-fast) var(--ease-out);
 }
 
 .codex-bare-arrow-btn-with-text:hover {
@@ -2217,9 +2299,17 @@ input::-webkit-calendar-picker-indicator {
   color: var(--text-primary);
 }
 
+.codex-bare-arrow-btn-with-text:active {
+  transform: scale(0.96);
+}
+
 .codex-bare-arrow-btn:hover {
   background: var(--bg-btn-grey);
   color: var(--text-primary);
+}
+
+.codex-bare-arrow-btn:active {
+  transform: scale(0.92);
 }
 
 /* 快捷键颗粒胶囊组件 (彻底根除宋体) */
@@ -2428,6 +2518,10 @@ input::-webkit-calendar-picker-indicator {
   color: var(--text-primary) !important;
 }
 
+.btn-more-trigger:active {
+  transform: scale(0.92) !important;
+}
+
 .card-more-menu {
   position: absolute;
   bottom: calc(100% + 6px); /* 向上弹出防裁剪 */
@@ -2454,6 +2548,13 @@ input::-webkit-calendar-picker-indicator {
   transform: translateY(0) scale(1);
 }
 
+.card-more-dropdown.is-closing .card-more-menu {
+  display: flex;
+  opacity: 0;
+  transform: translateY(6px) scale(0.96);
+  transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out);
+}
+
 .card-more-item {
   padding: 8px 12px;
   font-size: 12px;
@@ -2470,6 +2571,10 @@ input::-webkit-calendar-picker-indicator {
 .card-more-item:hover {
   background: rgba(0, 0, 0, 0.04);
   color: var(--text-primary);
+}
+
+.card-more-item:active {
+  transform: scale(0.97);
 }
 
 .card-more-item svg {
@@ -2841,6 +2946,10 @@ input::-webkit-calendar-picker-indicator {
   height: 30px !important;
 }
 
+.btn-compact:active {
+  transform: scale(0.96);
+}
+
 /* 状态与布局原子类 */
 .is-hidden { display: none !important; }
 .is-flex { display: flex !important; }
@@ -2937,6 +3046,30 @@ input::-webkit-calendar-picker-indicator {
   border-color: var(--status-error);
   color: var(--status-error);
   background: var(--status-error-bg);
+}
+
+.webbox-toast.toast-closing {
+  opacity: 0;
+  transform: translateY(-8px) scale(0.96);
+  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+
+/* ===== 页面与 Tab 视图平滑进场动画 ===== */
+.tab-content.is-flex,
+#main-apps-view:not(.tab-content-hidden),
+#settings-view:not(.tab-content-hidden) {
+  animation: viewFadeIn 160ms var(--ease-out) forwards;
+}
+
+@keyframes viewFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 

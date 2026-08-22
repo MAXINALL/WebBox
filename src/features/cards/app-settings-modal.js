@@ -1,5 +1,5 @@
 import { api } from '../../ipc.js';
-import { escapeHtml, formatBytes } from '../../utils/dom.js';
+import { escapeHtml, formatBytes, closeModalWithAnimation } from '../../utils/dom.js';
 import { bus } from '../../utils/event-bus.js';
 import { getCachedRunning, renderAppList, getCachedApps } from './app-manager.js';
 
@@ -66,8 +66,7 @@ export function openAppSettings(app) {
 
   if (newCancelBtn) {
     newCancelBtn.addEventListener('click', () => {
-      modal.classList.remove('is-flex');
-      modal.classList.add('is-hidden');
+      closeModalWithAnimation(modal);
     });
   }
 
@@ -190,8 +189,7 @@ export function openAppSettings(app) {
 
     try {
       await api.updateApp(app.id, { name, tags });
-      modal.classList.remove('is-flex');
-      modal.classList.add('is-hidden');
+      closeModalWithAnimation(modal);
 
       const updatedApps = await api.listApps();
       const updatedRunning = await api.getRunning();

@@ -103,8 +103,9 @@ export function showToast(message, type = 'info') {
 
   setTimeout(() => {
     toast.classList.remove('toast-show');
+    toast.classList.add('toast-closing');
     setTimeout(() => {
       toast.remove();
-    }, 300);
+    }, 180);
   }, 3000);
 }
