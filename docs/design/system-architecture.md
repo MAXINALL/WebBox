@@ -1,4 +1,4 @@
-# WebBox 系统概览与技术架构 (Overview)
+# WebBox 系统概览与技术架构 (System Architecture)
 
 网页盒子 (WebBox) 是一款基于 Tauri v2 + Rust 构建的本地网页应用（Web App）管理与插件扩展桌面平台。它不仅能让 HTML 单页面或本地 Web 目录以独立桌面窗口的方式高效运行，还提供了一套全功能的 API 注入与插件生命周期系统。
 
@@ -39,12 +39,10 @@ WebBox 支持 ZIP 格式插件的动态解压与加载。在各个 WebView 窗�
 
 ## 2. 开发者文档导览 (Developer Document Map)
 
-如果您想进一步了解项目的开发规范或为 WebBox 编写代码与插件，请参阅以下专门的技术文档：
+如果想进一步了解项目的开发规范或为 WebBox 编写代码与插件，请参阅以下专门的技术文档：
 
-*   **插件与底层 API 开发手册**：[插件与 API 开发指南](file:///d:/Temp/Demo/WebAppBox/docs/webbox_plugin_developer_guide.md)
-    *   详细介绍了插件清单 `manifest.json` 的格式、各个 API 命名空间（`fs`, `notification`, `window` 等）的使用说明。
-    *   配合根目录下的 [webbox.d.ts](file:///d:/Temp/Demo/WebAppBox/webbox.d.ts) 可在 VS Code 或其他 IDE 中实现完整的 TypeScript 接口参数类型补全与静态提示。
-*   **前端界面设计规范**：[前端设计规范 (Codex spec)](file:///d:/Temp/Demo/WebAppBox/docs/frontend_design_spec.md)
-    *   阐述了 Codex 静谧极简主义（Pure Typographic Minimalism）的视觉规范与洁白莫兰迪设计系统，包括字号、字重、排版间距及无图标文字统化要求。
-*   **避坑与安全防护手册**：[避坑指南 (development pitfalls)](file:///d:/Temp/Demo/WebAppBox/docs/development_pitfalls.md)
-    *   记录了在多端口跨域、Tauri v2 API 升级、Mica 云母效果融合以及多线程异步启动静态服务时的已知问题和解决方案。
+*   **插件与底层 API 开发手册**：[插件与 API 开发指南](file:///d:/Temp/Demo/WebAppBox/docs/design/plugin-developer-guide.md)
+*   **前端界面设计规范**：[前端设计规范 (Codex spec)](file:///d:/Temp/Demo/WebAppBox/docs/design/frontend-design-spec.md)
+*   **避坑与事实层档案**：[避坑指南 (development pitfalls)](file:///d:/Temp/Demo/WebAppBox/docs/notes/development-pitfalls.md)
+*   **强化层行为规则**：[行为规则 (enforcement notes)](file:///d:/Temp/Demo/WebAppBox/docs/notes/enforcement-notes.md)
+*   **代码质量与审计报告**：[代码质量报告 (audit report)](file:///d:/Temp/Demo/WebAppBox/docs/reports/code-quality-audit-report.md)
