@@ -48,10 +48,6 @@ struct HostCommandDef {
     /// runtime=process 时：静态前置参数。
     #[serde(default)]
     args_template: Vec<String>,
-    /// 预留：执行超时（毫秒）。v1 暂不强制（与既有原语一致），保留以便后续启用。
-    #[serde(default)]
-    #[allow(dead_code)]
-    timeout_ms: Option<u64>,
     /// 参数白名单 schema：键为参数名。
     #[serde(default)]
     params: HashMap<String, ParamRule>,
@@ -282,7 +278,7 @@ pub async fn run_plugin_host_command(
 pub async fn invoke_plugin_command(
     plugin: String,
     command: String,
-    #[allow(unused_mut)] mut params: serde_json::Value,
+    mut params: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     if params.is_null() {
         params = serde_json::Value::Object(serde_json::Map::new());
