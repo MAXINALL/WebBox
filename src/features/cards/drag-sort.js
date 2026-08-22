@@ -3,7 +3,12 @@ import { api } from '../../ipc.js';
 let dragStart = null;
 let dragLock = false;
 let suppressClickOnce = false;
+let reorderHandler = null;
 const DRAG_THRESHOLD = 6;
+
+export function setReorderHandler(fn) {
+  reorderHandler = fn;
+}
 
 export function isDragLocked() {
   return dragLock;
@@ -221,7 +226,7 @@ function endDrag(persist) {
   const container = document.getElementById('app-list');
   const newFilteredIds = Array.from(container.querySelectorAll('.app-card')).map(c => c.getAttribute('data-app-id'));
   
-  import('./app-manager.js').then(({ reorderAppList }) => {
-    reorderAppList(newFilteredIds);
-  });
+  if (typeof reorderHandler === 'function') {
+    reorderHandler(newFilteredIds);
+  }
 }

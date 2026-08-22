@@ -3,8 +3,10 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { escapeHtml } from '../../utils/dom.js';
 import { bus } from '../../utils/event-bus.js';
 import { getAppGradient, getAppIcon } from './card-icons.js';
-import { isDragLocked, onCardPointerDown } from './drag-sort.js';
+import { isDragLocked, onCardPointerDown, setReorderHandler } from './drag-sort.js';
 import { openAppSettings } from './app-settings-modal.js';
+
+setReorderHandler(reorderAppList);
 
 let cachedApps = [];
 let cachedRunning = [];
