@@ -1,81 +1,58 @@
 # 网页盒子 (WebBox)
 
-**网页盒子 (WebBox)** 是一款基于 **Tauri v2 + Rust** 构建的高性能、极简主义本地网页应用管理与插件扩展平台。它专为个人高效管理 HTML 单文件应用、本地 Web 项目、打卡提醒及离线工具而设计。本项目采用 **Vibe Coding** 范式开发。
+**网页盒子 (WebBox)** 是一款基于 **Tauri v2 + Rust** 构建的高性能、极简主义本地网页应用管理与插件扩展桌面平台。它专为个人高效管理 HTML 单文件应用、本地 Web 项目、打卡提醒及离线工具而设计，提供了一套全功能的双通道 API 注入与插件生命周期系统。
 
 ---
 
-## 核心设计规范与视觉语言
+## 核心特性与架构亮点
 
-本项目遵循 **Codex 静谧极简主义 (Pure Typographic Minimalism)** 与洁白莫兰迪设计系统，旨在消除任何冗余的视觉杂音（Visual Noise）：
-
-### 1. 色彩与字重层级 (Color & Typography Tokens)
-- **侧边栏结构小标题**：字号 `12px`，字重 `500`，中灰色 `#8e8e93`，配有优雅的上下 padding 留白。
-- **侧边栏正常菜单与插件文本**：字号 `13px`，字重 `450`（较细常规体），颜色加重为沉稳纯黑 `#0f172a`。
-- **界面主背景**：纯净灰白 `#fafbfc`；卡片底板为纯白 `#ffffff` 配微阴影 `0 4px 12px rgba(0,0,0,0.06)`。
-
-### 2. 侧边栏与文本防护规范 (Sidebar Guidelines)
-- **零图标纯文本统化**：侧边栏“分类”、“今日聚焦”与“插件扩展”三个专区的小标题与项目统一使用纯文本对齐，避免线条型图标参差不齐带来的视觉杂乱。
-- **侧边栏图标限制**：常规或底部的固定图标物理尺寸强行约束缩放为微型 `14px * 14px`（线宽 `stroke-width: 1.6`），与底部“全局设置”图标尺寸 100% 对齐。
-- **文本长度限制**：侧边栏标签 (`label`) 推荐长度为 **6 ~ 8 个汉字**（或 16 个半角英文字符）。超出部分由 CSS 自动单行截断（`white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 115px;`）并挂载原生悬浮 Tooltip 提示。
-- **纯插件驱动与空状态**：“今日聚焦”与“插件扩展”专区完全由插件注册驱动。无插件注册时呈现类似 Codex 的极淡空状态行（`暂无聚焦` / `暂无插件`）。
+*   **本地微服务托管与网络隔离**：每个添加的本地 Web App 均由 Rust 后端分配独立端口并通过 Axum 托管，享受浏览器原生 Origin 隔离，防止数据互相污染。
+*   **双通道 API Bridge**：软件内 WebView 走进程内 IPC（`__TAURI_INTERNALS__.invoke`），局域网浏览器访问自动降级为 `fetch('/api/invoke')`，前后端同构。
+*   **安全受控的插件系统**：支持 ZIP 插件安装，通过 IIFE 沙箱隔离词法作用域。严禁动态执行任意 Shell 脚本，外部系统任务必须在 `manifest.json` 中声明式注册（`hostCommands`），参数强 Schema 校验。
+*   **Windows 原生媒体控制 (GSMTC)**：基于 Rust `windows` crate 直接读写系统媒体会话（歌名、歌手、专辑、进度、封面 Base64），支持手机局域网远程遥控。
+*   **GPU 功耗护栏 (GPU Guardrail)**：窗口最小化或隐藏到托盘时自动挂起 WebView2 内部所有 CSS 动画与渲染，彻底根治核显空转。
+*   **沙箱共享存储与 Cron 调度**：提供路径防穿越的全局共享存储（`{config_dir}/shared_data/`），支持离线定时任务调度与系统原生通知唤醒。
+*   **Codex 莫兰迪极简设计**：遵循 Pure Typographic Minimalism 设计语言，去除一切冗余视觉杂音，全站基于 Design Tokens 驱动。
 
 ---
 
-##  后端架构与模块划分 (Rust Architecture)
+## 项目技术文档全景导览
 
-后端基于 Tauri v2 框架，并进行了高内聚的模块化重构拆分（位于 `src-tauri/src/commands/` 目录下）：
+项目的详细技术设计、规范与历史档案已系统性归档在 `docs/` 目录下：
 
-```text
-src-tauri/src/
-├── lib.rs                   # Tauri 插件注入 (MCP Bridge) 与指令句柄导出 (generate_handler!)
-├── icons.js                 # 全局 Feather 矢量 SVG 图标库挂载
-├── commands/
-│   ├── mod.rs               # 指令统一模块导出
-│   ├── app_config.rs        # 应用配置 CRUD、分类过滤与物理入口检测
-│   ├── web_server.rs        # Axum 本地静态托管服务、Webview 动态代理与 ZIP 导出
-│   ├── backup.rs            # 应用数据备份、多版本轮转与数据恢复
-│   ├── plugin.rs            # ZIP 插件安装、插件扫描与 IIFE 脚本安全注入
-│   ├── shared_fs.rs         # 插件共享存储防路径穿越读写 API ({config_dir}/shared_data/)
-│   ├── cron.rs              # Cron 表达式解析与定时器唤醒调度
-│   └── system_utils.rs      # Windows 原生系统通知、桌面快捷方式与底层初始化 Bridge 脚本
-```
-
-### ⚠️ 特殊架构设计说明
-
-* **主窗口按需静默构建**：`src-tauri/tauri.conf.json` 中配置的 `app.windows` 数组被特意保持留空（`"windows": []`）。这是因为本软件需要支持快捷方式的 `--open-app` 静默模式参数分支（逻辑在 `src-tauri/src/lib.rs` 的窗口构建流程中实现），主窗口完全是在 Rust 后端代码中动态判断并进行构建的，而非配置遗漏。
+| 文档名称 | 存放路径 | 核心内容 |
+| :--- | :--- | :--- |
+| **系统概览与文档地图** | [docs/overview.md](file:///d:/Temp/Demo/WebAppBox/docs/overview.md) | 系统工作原理、核心技术架构全景与文档快速跳转导览 |
+| **前端界面设计规范** | [docs/design/frontend-design-spec.md](file:///d:/Temp/Demo/WebAppBox/docs/design/frontend-design-spec.md) | Codex 莫兰迪视觉规范、标题栏控制、网格系统与 CSS Token 规范 |
+| **插件与 API 开发手册** | [docs/design/plugin-developer-guide.md](file:///d:/Temp/Demo/WebAppBox/docs/design/plugin-developer-guide.md) | 插件清单规范、TypeScript 声明、API 参考手册与宿主命令声明 |
+| **强化层：行为规则** | [docs/notes/enforcement-notes.md](file:///d:/Temp/Demo/WebAppBox/docs/notes/enforcement-notes.md) | **每次会话唯一必读**的代码规范、安全红线与开发铁律 |
+| **事实层：开发避坑档案** | [docs/notes/development-pitfalls.md](file:///d:/Temp/Demo/WebAppBox/docs/notes/development-pitfalls.md) | 真实踩坑案例、WinRT/GSMTC 投影陷阱与 GPU 优化事故档案 |
+| **代码质量重构规划** | [docs/plans/refactoring-and-quality-plan.md](file:///d:/Temp/Demo/WebAppBox/docs/plans/refactoring-and-quality-plan.md) | 前端巨石解耦、去内联样式、样式模块化与治理路线图 |
+| **全栈代码质量审计报告** | [docs/reports/code-quality-audit-report.md](file:///d:/Temp/Demo/WebAppBox/docs/reports/code-quality-audit-report.md) | 自动化 Doctor 扫描结果、耦合度分析与安全暴露面评估 |
 
 ---
 
-## 开发者支持与技术文档
-
-为了方便其他开发者（或 AI 开发代理）快速上手参与项目，项目中提供了详尽的架构与开发文档：
-
-- **系统技术概览**：[系统概览与技术架构 (Overview)](file:///d:/Temp/Demo/WebAppBox/docs/overview.md) - 详细拆解了 WebBox 的双通道 Bridge 注入、网络隔离、IIFE 插件沙箱以及 GPU 功耗优化等底层技术架构原理。
-- **插件开发指南**：[插件与 API 开发者开发指南](file:///d:/Temp/Demo/WebAppBox/docs/webbox_plugin_developer_guide.md) - 介绍如何利用插件机制扩展插槽，以及如何调用全局 WebBox 的底层 API。
-- **TypeScript 类型定义**：[webbox.d.ts](file:///d:/Temp/Demo/WebAppBox/webbox.d.ts) - 配合 IDE 实现完整的参数补全与类型静态校验。
-- **前端界面设计规范**：[前端设计规范 (Codex spec)](file:///d:/Temp/Demo/WebAppBox/docs/frontend_design_spec.md) - 阐述了静谧极简主义的视觉字重规范。
-- **避坑与安全防护手册**：[踩坑指南 (development pitfalls)](file:///d:/Temp/Demo/WebAppBox/docs/development_pitfalls.md) - 记录技术避险及安全机制设计细节。
-
----
-
-##  本地开发与构建
+## 本地开发与构建
 
 ### 运行环境要求
 - **Node.js** >= 18
 - **Rust / Cargo** (MSRV 1.75+)
 
-### 命令说明
+### 常用命令
 
 ```bash
-# 安装前端依赖
+# 1. 安装前端依赖
 npm install
 
-# 启动开发调试服务 (运行 Vite 前端 + Tauri 桌面应用)
+# 2. 启动桌面端开发调试服务 (Vite 前端 + Tauri 桌面应用)
 npm run tauri dev
 
-# 编译后端指令与代码语法校验
+# 3. 运行全栈代码质量自动化体检 (Doctor 脚本)
+node scripts/code_doctor.cjs
+
+# 4. 后端 Rust 语法与指令校验
 cargo check --manifest-path src-tauri/Cargo.toml
 
-# 打包生成生产环境安装包
+# 5. 打包生成生产环境桌面安装包
 npm run tauri build
 ```
