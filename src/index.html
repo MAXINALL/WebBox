@@ -329,35 +329,51 @@
               </div>
             </div>
 
-            <!-- 7. 关于盒子 Tab -->
-            <div id="tab-content-about" class="tab-content tab-content-hidden about-view-content">
-              <!-- Hero 区域：大气、空气感、高大上排版 -->
-              <div class="about-hero-card">
-                <div class="about-hero-logo-box">
-                  <svg class="about-hero-logo" viewBox="0 0 1024 1024" fill="none">
-                    <path d="M853.333333 341.333333v469.333334c0 47.104-38.229333 85.333333-85.333333 85.333333H256c-47.104 0-85.333333-38.229333-85.333333-85.333333V341.333333h682.666666z" fill="var(--bg-surface)" stroke="var(--border-default)" stroke-width="40"></path>
-                    <path d="M760.888889 81.777778c8.021333 0 15.701333 3.015111 21.560889 8.362666l2.787555 2.844445L930.133333 262.883556a32 32 0 0 1-46.108444 44.259555l-2.588445-2.702222-135.338666-158.634667H306.318222l-135.196444 158.890667c-10.638222 12.487111-28.814222 14.791111-42.126222 5.859555l-2.986667-2.247111a32 32 0 0 1-5.888-42.126222l2.275555-2.986667 144.782223-170.126222c5.205333-6.115556 12.515556-10.012444 20.394666-11.008l3.982223-0.256h469.333333z" fill="var(--accent)"></path>
-                  </svg>
-                </div>
-                <div class="about-hero-info">
-                  <div class="about-title-row">
-                    <h2 class="about-app-title">网页盒子 WebBox</h2>
-                    <span class="about-version-badge">v1.0.2 Desktop</span>
+            <!-- 7. 关于 Tab (100% 复用全局基座规范) -->
+            <div id="tab-content-about" class="tab-content tab-content-hidden">
+              <h2 class="settings-page-title" style="margin-top: 0;">关于</h2>
+
+              <div class="codex-card-group">
+                <div class="codex-settings-row">
+                  <div class="codex-row-text">
+                    <div class="codex-row-title">网页盒子 WebBox</div>
+                    <div class="codex-row-desc">轻量、独立、现代的本地网页应用宿主与插件扩展桌面平台</div>
                   </div>
-                  <div class="about-hero-desc">现代、独立、轻量的本地网页应用宿主与插件扩展桌面平台</div>
+                  <div class="settings-row-control">
+                    <span class="plugin-version-tag">v1.0.2 Desktop</span>
+                  </div>
+                </div>
+
+                <div class="codex-settings-row">
+                  <div class="codex-row-text">
+                    <div class="codex-row-title">系统内核架构</div>
+                    <div class="codex-row-desc">Tauri v2 + Rust 异步驱动 · WebView2 强隔离沙箱 · 双通道 API 同构</div>
+                  </div>
+                  <div class="settings-row-control">
+                    <span class="plugin-version-tag">Rust 2021 / Tokio</span>
+                  </div>
+                </div>
+
+                <div class="codex-settings-row">
+                  <div class="codex-row-text">
+                    <div class="codex-row-title">视觉设计规范</div>
+                    <div class="codex-row-desc">莫兰迪静谧极简设计 (Morandi Typographic Minimalism) · 纯粹 CSS Token 驱动</div>
+                  </div>
+                  <div class="settings-row-control">
+                    <span class="plugin-version-tag">Pure CSS Tokens</span>
+                  </div>
                 </div>
               </div>
 
-              <!-- 诊断与状态卡片组 -->
               <div class="settings-group-section-title">系统状态与诊断</div>
               <div class="codex-card-group">
                 <div class="codex-settings-row plugin-settings-row-flex">
                   <div class="codex-row-text">
-                    <div class="codex-row-title">系统日志与运行诊断</div>
+                    <div class="codex-row-title">系统运行日志</div>
                     <div class="codex-row-desc">实时查看全链路运行时事件、插件调用拦截与错误回溯</div>
                   </div>
                   <div class="storage-row-actions">
-                    <button id="btn-about-view-logs" class="btn-primary btn-compact">查看系统日志</button>
+                    <button id="btn-about-view-logs" class="btn-codex-action">查看系统日志</button>
                   </div>
                 </div>
 
@@ -367,39 +383,22 @@
                     <div class="codex-row-desc">配置文件、独立 Web 存储、插件扩展与离线备份目录</div>
                   </div>
                   <div class="storage-row-actions">
-                    <button id="btn-about-open-config" class="btn-codex-action btn-compact">打开数据目录</button>
+                    <button id="btn-about-open-config" class="btn-codex-action">打开数据目录</button>
                   </div>
                 </div>
               </div>
 
-              <!-- 核心架构与哲学 -->
-              <div class="settings-group-section-title">架构与设计规范</div>
+              <div class="settings-group-section-title">开源协议</div>
               <div class="codex-card-group">
                 <div class="codex-settings-row">
                   <div class="codex-row-text">
-                    <div class="codex-row-title">内核驱动</div>
-                    <div class="codex-row-desc">Tauri v2 + Rust 异步运行时 (Tokio + Axum) · 双通道 API Bridge 同构</div>
+                    <div class="codex-row-title">MIT License</div>
+                    <div class="codex-row-desc">WebBox Desktop Application · 开放源代码软件</div>
                   </div>
                   <div class="settings-row-control">
-                    <span class="plugin-version-tag">Rust 2021 / Tauri 2.x</span>
+                    <span class="plugin-version-tag">开源许可</span>
                   </div>
                 </div>
-
-                <div class="codex-settings-row">
-                  <div class="codex-row-text">
-                    <div class="codex-row-title">视觉系统</div>
-                    <div class="codex-row-desc">莫兰迪静谧极简设计 (Morandi Typographic Minimalism) · 零行内样式 · GPU 护栏停帧</div>
-                  </div>
-                  <div class="settings-row-control">
-                    <span class="plugin-version-tag">Pure CSS Tokens</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- 底部版权 -->
-              <div class="about-footer-block">
-                <div>WebBox Desktop Application · MIT License</div>
-                <div class="about-sub-copyright">Crafted with precision & minimalism</div>
               </div>
             </div>
           </div>
