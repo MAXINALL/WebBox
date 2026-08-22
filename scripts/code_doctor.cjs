@@ -125,11 +125,25 @@ function analyzeCSS() {
 // 2. 扫描 JavaScript 代码架构与异味 (Code Smells)
 function analyzeJS() {
   logSection('2. JavaScript 架构、单文件体量与内联样式硬编码检查');
-  const jsFiles = [
-    { name: 'src/main.js', path: path.join(ROOT, 'src', 'main.js') },
-    { name: 'src/apps.js', path: path.join(ROOT, 'src', 'apps.js') },
-    { name: 'src/ipc.js', path: path.join(ROOT, 'src', 'ipc.js') },
-  ];
+  
+  function getJSFiles(dir) {
+    const list = [];
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        list.push(...getJSFiles(fullPath));
+      } else if (entry.isFile() && entry.name.endsWith('.js')) {
+        list.push({
+          name: path.relative(ROOT, fullPath).replace(/\\/g, '/'),
+          path: fullPath
+        });
+      }
+    }
+    return list;
+  }
+
+  const jsFiles = getJSFiles(path.join(ROOT, 'src'));
 
   for (const { name, path: filePath } of jsFiles) {
     if (!fs.existsSync(filePath)) continue;
