@@ -27,7 +27,7 @@
 | **插件与 API 开发手册** | [docs/design/plugin-developer-guide.md](file:///d:/Temp/Demo/WebAppBox/docs/design/plugin-developer-guide.md) | 插件清单规范、TypeScript 声明、API 参考手册与宿主命令声明 |
 | **强化层：行为规则** | [docs/notes/enforcement-notes.md](file:///d:/Temp/Demo/WebAppBox/docs/notes/enforcement-notes.md) | **每次会话唯一必读**的代码规范、安全红线与开发铁律 |
 | **事实层：开发避坑档案** | [docs/notes/development-pitfalls.md](file:///d:/Temp/Demo/WebAppBox/docs/notes/development-pitfalls.md) | 真实踩坑案例、WinRT/GSMTC 投影陷阱与 GPU 优化事故档案 |
-| **代码质量重构规划** | [docs/plans/refactoring-and-quality-plan.md](file:///d:/Temp/Demo/WebAppBox/docs/plans/refactoring-and-quality-plan.md) | 前端巨石解耦、去内联样式、样式模块化与治理路线图 |
+| **代码质量重构规划** | [docs/plans/code-quality-refactoring-plan.md](file:///d:/Temp/Demo/WebAppBox/docs/plans/code-quality-refactoring-plan.md) | 前端巨石解耦、去内联样式、样式模块化与治理路线图 |
 | **全栈代码质量审计报告** | [docs/reports/code-quality-audit-report.md](file:///d:/Temp/Demo/WebAppBox/docs/reports/code-quality-audit-report.md) | 自动化 Doctor 扫描结果、耦合度分析与安全暴露面评估 |
 
 ---

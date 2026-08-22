@@ -79,7 +79,7 @@ docs/
 │   ├── enforcement-notes.md                 # 【强化层】每次会话唯一必读的行为规则
 │   └── development-pitfalls.md              # 【事实层】历史真实踩坑案例与事故排查档案
 ├── plans/                                   # 规划与治理方案
-│   └── refactoring-and-quality-plan.md      # 前端巨石解耦、去内联样式与治理规划
+│   └── code-quality-refactoring-plan.md     # 前端巨石解耦、去内联样式与治理规划
 └── reports/                                 # 质量与安全审计报告
     └── code-quality-audit-report.md         # 全栈代码质量与安全审计全景报告
 ```
