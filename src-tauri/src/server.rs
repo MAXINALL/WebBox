@@ -52,9 +52,8 @@ pub async fn spawn_server(
             Path::new(path).join(entry),
         ));
 
-    // ⚠️ axum 关键规则：`.layer()` 只作用于「在它之前已注册」的路由。
-    // fallback_service（提供全部导入应用的静态 HTML）必须放在 .layer() 之前，
-    // 否则 inject_bridge 不会作用到 HTML 上——这正是此前“脚本从未注入”的根因。
+    // Axum 中间件顺序：layer 作用于在其之前注册的路由和服务。
+    // fallback_service 必须声明在 inject_bridge layer 之前以拦截静态 HTML 响应。
     let router = axum::Router::new()
         .route("/api/invoke", axum::routing::post(handle_http_invoke))
         .route("/_webbox_lan_bridge.js", axum::routing::get(serve_lan_bridge))

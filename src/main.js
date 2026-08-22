@@ -14,10 +14,12 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /**
- * 纯正组件化 CustomSelect 下拉选择控件（彻底淘汰原生 select 标签与后期 DOM 节点隐蔽找补逻辑）
- * @param {Array<{label: string, value: string}>} options
- * @param {string} value
- * @param {function(string): void} onChange
+ * 创建自定义 CustomSelect 下拉选择控件
+ * @param {Object} config
+ * @param {Array<{label: string, value: string}>} config.options
+ * @param {string} config.value
+ * @param {function(string): void} config.onChange
+ * @param {string} [config.containerId]
  */
 export function createCustomSelectComponent({ options, value, onChange, containerId }) {
   const container = document.createElement('div');

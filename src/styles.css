@@ -1,68 +1,62 @@
 :root {
   /* 背景层级 */
-  --bg-base:       #fafafa;     /* 页面底色 — 清爽微灰 */
-  --bg-surface:    #ffffff;     /* 卡片/面板 — 纯白 */
-  --bg-elevated:   #ffffff;     /* 悬浮/弹窗 — 纯白 */
+  --bg-base:       #fafafa;     /* 页面底色 */
+  --bg-surface:    #ffffff;     /* 卡片/面板 */
+  --bg-elevated:   #ffffff;     /* 悬浮/弹窗 */
   --bg-hover:      #fafafa;     /* 悬停态背景 */
-  --bg-active:     #f4f4f5;     /* 按下态背景 */
-  --bg-overlay:    rgba(15, 23, 42, 0.45);
 
-  /* 纯粹超浅纯暖灰按钮背景 (绝对不带冷蓝灰色) */
+  /* 暖灰按钮背景 */
   --bg-btn-grey:   #f4f4f5;
   --bg-btn-grey-hover: #e4e4e7;
 
-  /* 极浅边框令牌 (精准 G2 连续视觉) */
+  /* 边框令牌 */
   --border-default:     #e4e4e7;
   --border-hover:       #d4d4d8;
   --border-focus:       #2563eb;
-  --border-codex-card:  #e4e4e7;  /* 极其干净薄浅的灰边框 */
-  --border-codex-row:   #f4f4f5;  /* 极其浅薄的内部划线 */
+  --border-codex-card:  #e4e4e7;  /* 容器边框 */
+  --border-codex-row:   #f4f4f5;  /* 列表分割线 */
 
   /* 文字 */
-  --text-primary:    #18181b;   /* 主文字 — 清爽近黑 */
-  --text-secondary:  #71717a;   /* 副文字/弱化子项 — 标准中灰 */
-  --text-muted:      #a1a1aa;   /* 提示文字 — 浅灰 */
-  --text-inverse:    #ffffff;
+  --text-primary:    #18181b;   /* 主文字 */
+  --text-secondary:  #71717a;   /* 次要文字 */
+  --text-muted:      #a1a1aa;   /* 占位/弱化提示 */
 
   /* 强调色 */
   --accent:          #2563eb;
   --accent-hover:    #1d4ed8;
   --accent-light:    rgba(37, 99, 235, 0.08);
 
-  /* 状态色（曾因缺失导致运行状态点/成功文字/局域网标签全部透明不可见） */
-  --status-running:     #10b981;   /* 运行中 — 实心绿点、呼吸环、成功文字 */
-  --status-running-bg:  rgba(16, 185, 129, 0.12);  /* 极淡绿晕、局域网标签底 */
-  --status-stopped:     #a1a1aa;   /* 已停止 — 灰点 */
-  --status-error:       #ef4444;   /* 错误文字 — 红 */
-  --status-error-bg:    rgba(239, 68, 68, 0.10);   /* 危险按钮悬停底 */
+  /* 状态色 */
+  --status-running:     #10b981;   /* 运行状态 */
+  --status-running-bg:  rgba(16, 185, 129, 0.12);  /* 运行态背景徽章 */
+  --status-stopped:     #a1a1aa;   /* 停止状态 */
+  --status-error:       #ef4444;   /* 错误状态 */
+  --status-error-bg:    rgba(239, 68, 68, 0.10);   /* 危险操作背景 */
 
-  /* 浅色填充令牌（曾因缺失导致拖拽区/推荐卡背景透明） */
-  --accent-subtle:      rgba(37, 99, 235, 0.06);   /* 虚线拖拽高亮区底 */
-  --bg-main:            #ffffff;                    /* 推荐卡底 */
+  /* 浅色填充令牌 */
+  --accent-subtle:      rgba(37, 99, 235, 0.06);   /* 拖拽高亮底色 */
+  --bg-main:            #ffffff;                    /* 卡片底色 */
 
-  /* 阴影令牌（iOS 风：轻、柔、低透明度。曾因缺失导致全站阴影全部不显示） */
+  /* 阴影令牌 */
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.06);
   --shadow-md: 0 2px 6px rgba(15, 23, 42, 0.06), 0 6px 16px rgba(15, 23, 42, 0.06);
   --shadow-lg: 0 10px 30px rgba(15, 23, 42, 0.10), 0 3px 10px rgba(15, 23, 42, 0.06);
 
-  /* 间距与 G2 连续圆角 */
+  /* 间距与圆角 */
   --radius-sm:          6px;
   --radius-md:          8px;
   --radius-lg:          12px;
   --radius-codex-card:  14px;
   --border-width:       1px;
 
-  /* 显式中英文现代无衬线字体栈 (彻底杜绝退化为宋体) */
+  /* 字体栈 */
   --font-sans:   -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
   --font-mono:   'JetBrains Mono', 'SF Mono', monospace;
 
-  /* 字号 Scale 令牌 (R4) */
+  /* 字号 Scale 令牌 */
   --font-size-xs:   10px;
-  --font-size-sm:   11px;
   --font-size-md:   12px;
   --font-size-base: 13px;
-  --font-size-lg:   14px;
-  --font-size-xl:   15px;
 
   /* 动效 */
   --ease-out:        cubic-bezier(0.16, 1, 0.3, 1);
@@ -70,7 +64,6 @@
   --ease-spring:     cubic-bezier(0.34, 1.56, 0.64, 1);
   --duration-fast:   120ms;
   --duration-normal: 250ms;
-  --duration-slow:   400ms;
 }
 
 /* ===== 全局重置与基础样式 ===== */
@@ -2735,7 +2728,7 @@ input::-webkit-calendar-picker-indicator {
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
 }
 
-/* 优化插件管理页留白与滚动容器防遮挡 - 彻底消除 84px 叠加死白天坑 */
+/* 插件管理页布局与间距 */
 #tab-content-plugins {
   gap: 6px !important;
 }

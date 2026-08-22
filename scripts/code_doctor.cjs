@@ -250,7 +250,13 @@ function analyzeBackend() {
   // 提取 generate_handler 中注册的所有命令
   const handlerMatch = libContent.match(/invoke_handler\s*\(\s*tauri::generate_handler!\[([\s\S]*?)\]\s*\)/);
   const registeredCommands = handlerMatch 
-    ? handlerMatch[1].split(',').map(s => s.trim().replace(/^commands::/, '')).filter(Boolean)
+    ? handlerMatch[1]
+        .split('\n')
+        .map(line => line.replace(/\/\/.*$/, '').trim())
+        .join(' ')
+        .split(',')
+        .map(s => s.trim().replace(/^commands::/, ''))
+        .filter(Boolean)
     : [];
 
   // 提取 server.rs 中的局域网允许命令
