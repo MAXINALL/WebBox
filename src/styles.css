@@ -1850,26 +1850,31 @@ select.form-select:hover {
   border: 1px solid var(--border-default);
   border-radius: 12px;
   box-shadow: var(--shadow-lg);
-  z-index: 9999;
-  display: none;
+  z-index: 99999;
+  display: flex;
   flex-direction: column;
   padding: 6px;
   opacity: 0;
   transform: translateY(-8px) scale(0.96);
   transform-origin: top center;
-  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out), visibility 150ms;
 }
 
 .custom-select-dropdown.show {
-  display: flex;
   opacity: 1;
   transform: translateY(0) scale(1);
+  pointer-events: auto;
+  visibility: visible;
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
 }
 
 .custom-select-dropdown.is-closing {
-  display: flex;
   opacity: 0;
   transform: translateY(-6px) scale(0.96);
+  pointer-events: none;
+  visibility: hidden;
   transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out);
 }
 
@@ -2532,26 +2537,31 @@ input::-webkit-calendar-picker-indicator {
   border-radius: 12px;
   box-shadow: var(--shadow-lg);
   z-index: 1000;
-  display: none;
+  display: flex;
   flex-direction: column;
   padding: 4px;
   opacity: 0;
-  transform: translateY(8px) scale(0.96);
+  transform: translateY(8px) scale(0.95);
   transform-origin: bottom right;
-  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out), visibility 150ms;
 }
 
 .card-more-dropdown.show .card-more-menu,
 .card-more-dropdown:focus-within .card-more-menu {
-  display: flex;
   opacity: 1;
   transform: translateY(0) scale(1);
+  pointer-events: auto;
+  visibility: visible;
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
 }
 
 .card-more-dropdown.is-closing .card-more-menu {
-  display: flex;
   opacity: 0;
-  transform: translateY(6px) scale(0.96);
+  transform: translateY(6px) scale(0.95);
+  pointer-events: none;
+  visibility: hidden;
   transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out);
 }
 
@@ -2606,15 +2616,15 @@ input::-webkit-calendar-picker-indicator {
   border-radius: 12px !important;
   box-shadow: var(--shadow-lg) !important;
   z-index: 1010;
-  display: none;
+  display: flex;
   flex-direction: column;
   padding: 4px !important;
   opacity: 0;
   transform: translateX(-6px) scale(0.96); /* 向左侧微移滑出 */
   transform-origin: bottom right;
-  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
-  /* GPU 铁律：背景是不透明纯白（--bg-elevated !important），
-     backdrop-filter 被完全遮挡看不见，纯浪费，严禁加回。 */
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out), visibility 150ms;
 }
 
 .show-as-submenu::after {
@@ -2629,9 +2639,11 @@ input::-webkit-calendar-picker-indicator {
 
 .show-as-trigger:hover .show-as-submenu,
 .show-as-trigger:focus-within .show-as-submenu {
-  display: flex;
   opacity: 1;
   transform: translateX(-2px) scale(1);
+  pointer-events: auto;
+  visibility: visible;
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
 }
 
 .submenu-item {

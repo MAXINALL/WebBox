@@ -9,13 +9,6 @@
 export function createCustomSelectComponent({ options, value, onChange, containerId }) {
   const container = document.createElement('div');
   container.className = 'custom-select';
-  if (containerId) {
-    const target = document.getElementById(containerId);
-    if (target) {
-      target.innerHTML = '';
-      target.appendChild(container);
-    }
-  }
 
   const trigger = document.createElement('div');
   trigger.className = 'custom-select-trigger';
@@ -37,7 +30,19 @@ export function createCustomSelectComponent({ options, value, onChange, containe
   dropdown.className = 'custom-select-dropdown';
 
   container.appendChild(trigger);
-  container.appendChild(dropdown);
+  document.body.appendChild(dropdown);
+  container._dropdown = dropdown;
+
+  if (containerId) {
+    const target = document.getElementById(containerId);
+    if (target) {
+      target.querySelectorAll('.custom-select').forEach(cs => {
+        if (cs._dropdown) cs._dropdown.remove();
+      });
+      target.innerHTML = '';
+      target.appendChild(container);
+    }
+  }
 
   let currentOptions = options || [];
   let currentValue = value || (currentOptions[0] ? currentOptions[0].value : '');
@@ -94,7 +99,7 @@ export function createCustomSelectComponent({ options, value, onChange, containe
 
   const updatePosition = () => {
     const rect = trigger.getBoundingClientRect();
-    dropdown.style.top = `${rect.bottom + 6}px`;
+    dropdown.style.top = `${rect.bottom + 4}px`;
     dropdown.style.left = `${rect.left}px`;
     dropdown.style.width = `${rect.width}px`;
   };
@@ -124,6 +129,12 @@ export function createCustomSelectComponent({ options, value, onChange, containe
     }
   });
 
+  window.addEventListener('scroll', () => {
+    if (dropdown.classList.contains('show')) {
+      updatePosition();
+    }
+  }, true);
+
   document.addEventListener('click', () => {
     closeDropdown();
   });
@@ -139,6 +150,9 @@ export function createCustomSelectComponent({ options, value, onChange, containe
       currentOptions = newOptions || [];
       if (newVal !== undefined) currentValue = newVal;
       renderDropdown();
+    },
+    destroy: () => {
+      dropdown.remove();
     }
   };
 }
