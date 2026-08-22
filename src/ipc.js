@@ -41,4 +41,12 @@ export const api = {
 
   // 媒体模拟控制命令
   controlMedia:         (action)          => invoke('control_media', { action }),
+
+  // 系统日志与诊断
+  getLogSettings:       ()                => invoke('get_log_settings'),
+  updateLogSettings:    (enabled, level)  => invoke('update_log_settings', { enabled, level }),
+  getLogs:              (lines)           => invoke('get_logs', { lines }),
+  clearLogs:            ()                => invoke('clear_logs'),
+  openLogsFolder:       ()                => invoke('open_logs_folder'),
+  logClientMessage:     (level, message, stack) => invoke('log_client_message', { level, message, stack }),
 };

@@ -6,6 +6,7 @@ import { renderAppList, addAppFromPath, setFilterGroup } from './features/cards/
 import { renderGroupBar, initSettingsEvents, toggleView, setGlobalConfig } from './features/settings/global-settings.js';
 import { requestDashboardRefresh, renderDashboardSlots } from './features/dashboard/dashboard-slots.js';
 import { loadPluginsData } from './features/plugins/plugin-manager.js';
+import { initLogger } from './utils/logger.js';
 
 // ── GPU 护栏：页面不可见时暂停一切 CSS 动画 ──
 document.addEventListener('visibilitychange', () => {
@@ -13,6 +14,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 async function init() {
+  await initLogger();
   initTitlebar();
   initSettingsEvents();
   toggleView(false);

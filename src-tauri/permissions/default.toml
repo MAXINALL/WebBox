@@ -48,5 +48,11 @@ commands.allow = [
     "set_active_media_session",
     "invoke_plugin_command",
     "reorder_apps",
-    "notify_dashboard_updated"
+    "notify_dashboard_updated",
+    "get_log_settings",
+    "update_log_settings",
+    "get_logs",
+    "clear_logs",
+    "open_logs_folder",
+    "log_client_message"
 ]

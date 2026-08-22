@@ -5,6 +5,7 @@ import { createCustomSelectComponent } from '../../components/custom-select.js';
 import { getCachedApps, getActiveGroup, setFilterGroup } from '../cards/app-manager.js';
 import { loadStorageData } from './storage-manager.js';
 import { loadPluginsData, closePluginSettings } from '../plugins/plugin-manager.js';
+import { loadLogsData, initLogViewerEvents } from './log-viewer.js';
 
 let globalConfig = null;
 let tempCustomCategories = [];
@@ -208,8 +209,9 @@ export function switchGlobalTab(tabName) {
   const backupContent = document.getElementById('tab-content-backup');
   const storageContent = document.getElementById('tab-content-storage');
   const pluginsContent = document.getElementById('tab-content-plugins');
+  const logsContent = document.getElementById('tab-content-logs');
 
-  const allContents = [generalContent, categoriesContent, backupContent, storageContent, pluginsContent];
+  const allContents = [generalContent, categoriesContent, backupContent, storageContent, pluginsContent, logsContent];
   allContents.forEach(c => {
     if (c) {
       c.classList.remove('is-flex');
@@ -222,7 +224,8 @@ export function switchGlobalTab(tabName) {
     categories: categoriesContent,
     backup: backupContent,
     storage: storageContent,
-    plugins: pluginsContent
+    plugins: pluginsContent,
+    logs: logsContent
   };
 
   const target = activeMap[tabName];
@@ -234,6 +237,7 @@ export function switchGlobalTab(tabName) {
   if (tabName === 'categories') renderCustomCategoriesWall();
   if (tabName === 'storage') loadStorageData();
   if (tabName === 'plugins') loadPluginsData();
+  if (tabName === 'logs') loadLogsData();
 }
 
 export function toggleView(isSettings) {
@@ -437,6 +441,8 @@ export function initSettingsEvents() {
       });
     });
   }
+
+  initLogViewerEvents();
 }
 
 bus.on('apps-updated', (apps) => {

@@ -83,6 +83,7 @@ pub async fn add_app(
     let mut cfg = config.lock().await;
     cfg.apps.push(app_meta.clone());
     crate::config::save_config(&cfg)?;
+    crate::logger::log_message("info", "APP_CONFIG", &format!("成功导入应用: 名称={}, ID={}, 入口={}", app_meta.name, app_meta.id, app_meta.entry));
 
     Ok(app_meta)
 }
@@ -120,6 +121,7 @@ pub async fn remove_app(
         }
 
         crate::config::save_config(&cfg)?;
+        crate::logger::log_message("info", "APP_CONFIG", &format!("已彻底删除应用: 名称={}, ID={}", app.name, id));
     }
     Ok(())
 }

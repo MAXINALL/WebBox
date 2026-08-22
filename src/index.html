@@ -77,9 +77,12 @@
             <span>存储空间</span>
           </button>
           
-          <div class="sidebar-group-title">集成</div>
+          <div class="sidebar-group-title">集成与诊断</div>
           <button class="settings-tab-btn sidebar-btn" data-tab="plugins">
             <span>插件扩展</span>
+          </button>
+          <button class="settings-tab-btn sidebar-btn" data-tab="logs">
+            <span>日志与诊断</span>
           </button>
         </div>
       </aside>
@@ -265,6 +268,59 @@
                 <div id="plugin-detail-form-body" class="codex-card-group">
                   <!-- 动态渲染 Codex 卡片行表单 -->
                 </div>
+              </div>
+            </div>
+
+            <!-- 6. 系统日志与诊断 Tab -->
+            <div id="tab-content-logs" class="tab-content tab-content-hidden">
+              <h2 class="settings-page-title">日志与诊断</h2>
+              
+              <div class="codex-card-group">
+                <div class="codex-settings-row">
+                  <div class="codex-row-text">
+                    <div class="codex-row-title">启用本地日志记录</div>
+                    <div class="codex-row-desc">将系统运行状况、插件调用与异常记录至本地日志文件</div>
+                  </div>
+                  <div class="settings-row-control">
+                    <div class="switch-container">
+                      <input type="checkbox" id="log-enabled-toggle" class="form-switch-checkbox" />
+                      <label for="log-enabled-toggle" class="form-switch-label"></label>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="codex-settings-row">
+                  <div class="codex-row-text">
+                    <div class="codex-row-title">日志记录级别</div>
+                    <div class="codex-row-desc">设置写入日志文件的最低事件过滤阈值（Debug / Info / Warn / Error）</div>
+                  </div>
+                  <div class="settings-row-control">
+                    <div id="container-log-level-select"></div>
+                  </div>
+                </div>
+
+                <div class="codex-settings-row plugin-settings-row-flex">
+                  <div class="codex-row-text">
+                    <div class="codex-row-title">日志文件管理</div>
+                    <div class="codex-row-desc">日志文件保存于应用配置目录下的 logs 文件夹</div>
+                  </div>
+                  <div class="storage-row-actions">
+                    <button id="btn-open-logs-folder" class="btn-codex-action">打开日志目录</button>
+                    <button id="btn-clear-logs" class="btn-codex-action danger">清空日志</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-group-section-title log-viewer-header-row">
+                <span>实时日志视窗 (最近 150 条)</span>
+                <div class="storage-row-actions">
+                  <button id="btn-refresh-logs" class="btn-codex-action btn-compact">刷新</button>
+                  <button id="btn-copy-logs" class="btn-codex-action btn-compact">复制全部</button>
+                </div>
+              </div>
+
+              <div class="log-viewer-container">
+                <pre id="log-viewer-box" class="log-viewer-box">正在加载日志...</pre>
               </div>
             </div>
           </div>

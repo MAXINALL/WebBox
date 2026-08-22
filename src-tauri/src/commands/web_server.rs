@@ -101,6 +101,7 @@ pub async fn start_app(
 
     let local_ip = crate::server::get_local_ip();
     let lan_url = local_ip.map(|ip| format!("http://{}:{}", ip, port));
+    crate::logger::log_message("info", "APP_SERVER", &format!("应用启动成功: ID={}, 端口={}, URL={}", id, port, url));
     Ok(StartResult { port, url, lan_url })
 }
 
@@ -113,6 +114,7 @@ pub async fn stop_app(
     let mut running = servers.running.lock().await;
     if let Some(app) = running.remove(&id) {
         app.handle.abort();
+        crate::logger::log_message("info", "APP_SERVER", &format!("应用服务已停止: ID={}, 原端口={}", id, app.port));
     }
 
     let window_label = format!("app_win_{}", id);

@@ -2866,3 +2866,76 @@ input::-webkit-calendar-picker-indicator {
 
 /* 卡片小组件容器 */
 .card-widget-container { position: absolute; inset: 0; z-index: 5; display: flex; width: 100%; height: 100%; }
+
+/* 日志视窗与诊断样式 */
+.log-viewer-header-row {
+  display: flex !important;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 18px !important;
+  margin-bottom: 8px !important;
+}
+
+.log-viewer-container {
+  width: 100%;
+  border-radius: var(--radius-md);
+  border: var(--border-width) solid var(--border-default);
+  background: var(--bg-surface);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.log-viewer-box {
+  width: 100%;
+  height: 280px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 12px 14px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  background: #fdfdfd;
+  white-space: pre-wrap;
+  word-break: break-all;
+  box-sizing: border-box;
+}
+
+/* 浮动 Toast 提示组件 */
+.webbox-toast-container {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.webbox-toast {
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: var(--border-width) solid var(--border-default);
+  box-shadow: var(--shadow-md);
+  opacity: 0;
+  transform: translateY(12px) scale(0.96);
+  transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
+  pointer-events: auto;
+}
+
+.webbox-toast.toast-show {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.webbox-toast.webbox-toast-error {
+  border-color: var(--status-error);
+  color: var(--status-error);
+  background: var(--status-error-bg);
+}
+

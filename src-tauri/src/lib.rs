@@ -5,6 +5,7 @@ mod config;
 mod server;
 mod thumbnail;
 mod commands;
+pub mod logger;
 
 /// GPU 护栏：主窗口隐藏/显示时，同步暂停/恢复页面内所有 CSS 动画。
 /// 背景：WebView2 不会因窗口 hide() 自动挂起渲染（需宿主显式设 IsVisible=false），
@@ -126,6 +127,12 @@ pub fn run() {
             commands::get_media_sessions,
             commands::set_active_media_session,
             commands::invoke_plugin_command,
+            logger::get_log_settings,
+            logger::update_log_settings,
+            logger::get_logs,
+            logger::clear_logs,
+            logger::open_logs_folder,
+            logger::log_client_message,
         ])
 
         // ── 窗口事件拦截（最小化到托盘） ──

@@ -269,7 +269,7 @@ function analyzeBackend() {
         .map(line => line.replace(/\/\/.*$/, '').trim())
         .join(' ')
         .split(',')
-        .map(s => s.trim().replace(/^commands::/, ''))
+        .map(s => s.trim().replace(/^[a-zA-Z0-9_]+::/, ''))
         .filter(Boolean)
     : [];
 
