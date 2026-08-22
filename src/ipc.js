@@ -48,5 +48,6 @@ export const api = {
   getLogs:              (lines)           => invoke('get_logs', { lines }),
   clearLogs:            ()                => invoke('clear_logs'),
   openLogsFolder:       ()                => invoke('open_logs_folder'),
+  openConfigFolder:     ()                => invoke('open_config_folder'),
   logClientMessage:     (level, message, stack) => invoke('log_client_message', { level, message, stack }),
 };

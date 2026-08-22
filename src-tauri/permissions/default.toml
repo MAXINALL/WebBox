@@ -54,5 +54,6 @@ commands.allow = [
     "get_logs",
     "clear_logs",
     "open_logs_folder",
+    "open_config_folder",
     "log_client_message"
 ]

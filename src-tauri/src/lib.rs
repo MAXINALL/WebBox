@@ -127,6 +127,7 @@ pub fn run() {
             commands::get_media_sessions,
             commands::set_active_media_session,
             commands::invoke_plugin_command,
+            commands::open_config_folder,
             logger::get_log_settings,
             logger::update_log_settings,
             logger::get_logs,

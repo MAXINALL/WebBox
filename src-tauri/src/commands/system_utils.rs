@@ -675,3 +675,16 @@ pub async fn set_active_media_session(app_id: Option<String>) -> Result<(), Stri
     let _ = app_id;
     Err("仅支持 Windows".into())
 }
+
+#[tauri::command]
+pub async fn open_config_folder(app_handle: tauri::AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let config_dir = crate::config::config_dir();
+    if let Some(path_str) = config_dir.to_str() {
+        app_handle
+            .opener()
+            .open_path(path_str, None::<&str>)
+            .map_err(|e| format!("打开配置目录失败: {}", e))?;
+    }
+    Ok(())
+}

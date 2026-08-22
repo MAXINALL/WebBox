@@ -210,8 +210,9 @@ export function switchGlobalTab(tabName) {
   const storageContent = document.getElementById('tab-content-storage');
   const pluginsContent = document.getElementById('tab-content-plugins');
   const logsContent = document.getElementById('tab-content-logs');
+  const aboutContent = document.getElementById('tab-content-about');
 
-  const allContents = [generalContent, categoriesContent, backupContent, storageContent, pluginsContent, logsContent];
+  const allContents = [generalContent, categoriesContent, backupContent, storageContent, pluginsContent, logsContent, aboutContent];
   allContents.forEach(c => {
     if (c) {
       c.classList.remove('is-flex');
@@ -225,7 +226,8 @@ export function switchGlobalTab(tabName) {
     backup: backupContent,
     storage: storageContent,
     plugins: pluginsContent,
-    logs: logsContent
+    logs: logsContent,
+    about: aboutContent
   };
 
   const target = activeMap[tabName];
@@ -443,6 +445,24 @@ export function initSettingsEvents() {
   }
 
   initLogViewerEvents();
+
+  const btnAboutViewLogs = document.getElementById('btn-about-view-logs');
+  if (btnAboutViewLogs) {
+    btnAboutViewLogs.addEventListener('click', () => {
+      switchGlobalTab('logs');
+    });
+  }
+
+  const btnAboutOpenConfig = document.getElementById('btn-about-open-config');
+  if (btnAboutOpenConfig) {
+    btnAboutOpenConfig.addEventListener('click', async () => {
+      try {
+        await api.openConfigFolder();
+      } catch (e) {
+        alert(`打开配置目录失败: ${e}`);
+      }
+    });
+  }
 }
 
 bus.on('apps-updated', (apps) => {
