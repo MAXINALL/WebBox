@@ -64,6 +64,19 @@ export interface LogSettings {
 
 export type SettingsTab = 'general' | 'storage' | 'plugins' | 'diagnostics';
 
+export interface MediaInfo {
+  ok: boolean;
+  title: string;
+  artist: string;
+  album: string;
+  position: number;
+  duration: number;
+  playing: boolean;
+  status: string;
+  thumbnail?: string | null;
+  app_name: string;
+}
+
 export interface PluginSettingField {
   key: string;
   type: 'toggle' | 'select' | 'textarea' | 'number' | 'text';

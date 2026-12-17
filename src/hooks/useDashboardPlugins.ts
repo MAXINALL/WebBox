@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
+import { detectNativeWidgetKind, type NativeWidgetKind } from '@/components/NativeWidgets';
 import { isTauriRuntime } from '@/ipc';
 import type { AppMeta } from '@/types';
 
@@ -17,12 +18,6 @@ export interface RecommendationItem {
   appName: string;
   completed?: boolean;
   icon?: string;
-}
-
-interface WidgetPreviewDef {
-  id: string;
-  name: string;
-  render?: (appName: string) => Promise<{ type?: string; html?: string } | null>;
 }
 
 interface WebBoxDashboardApi {
@@ -49,11 +44,6 @@ interface WebBoxDashboardApi {
         pluginName: string;
         getItems?: () => Promise<SidebarPluginItem[]>;
       }>;
-      'card-preview'?: Array<{
-        pluginName: string;
-        getPreviews?: (appName: string) => Promise<WidgetPreviewDef[]>;
-        getPreview?: (appName: string) => Promise<{ type?: string; html?: string } | null>;
-      }>;
     };
   };
 }
@@ -65,7 +55,7 @@ function getWebBoxApi(): WebBoxDashboardApi | undefined {
 export interface DashboardPluginState {
   widgetsByAppId: Record<string, AppWidgetOption[]>;
   activeModeByAppId: Record<string, string>;
-  widgetHtmlByAppId: Record<string, string>;
+  activeNativeWidgetByAppId: Record<string, NativeWidgetKind>;
   badgesByAppName: Record<string, string>;
   pluginIconsByAppId: Record<string, string>;
   recommendations: RecommendationItem[];
@@ -79,7 +69,9 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
   const [previewSettings, setPreviewSettings] = useState<Record<string, string>>({});
   const [widgetsByAppId, setWidgetsByAppId] = useState<Record<string, AppWidgetOption[]>>({});
   const [activeModeByAppId, setActiveModeByAppId] = useState<Record<string, string>>({});
-  const [widgetHtmlByAppId, setWidgetHtmlByAppId] = useState<Record<string, string>>({});
+  const [activeNativeWidgetByAppId, setActiveNativeWidgetByAppId] = useState<
+    Record<string, NativeWidgetKind>
+  >({});
   const [badgesByAppName, setBadgesByAppName] = useState<Record<string, string>>({});
   const [pluginIconsByAppId, setPluginIconsByAppId] = useState<Record<string, string>>({});
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([]);
@@ -92,12 +84,11 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
   useEffect(() => {
     let active = true;
     const wb = getWebBoxApi();
-    if (!wb) return;
 
     const loadAll = async () => {
       let disabledList: string[] = [];
       try {
-        const raw = await wb.fs?.read('_disabled_plugins.json');
+        const raw = await wb?.fs?.read('_disabled_plugins.json');
         if (raw) disabledList = JSON.parse(raw);
       } catch {
         disabledList = [];
@@ -105,13 +96,13 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
 
       let savedPrefs: Record<string, string> = {};
       try {
-        const rawPrefs = await wb.fs?.read('app_preview_settings.json');
+        const rawPrefs = await wb?.fs?.read('native_widget_settings.json');
         if (rawPrefs) savedPrefs = JSON.parse(rawPrefs);
       } catch {
         savedPrefs = {};
       }
 
-      const slots = wb.dashboard?.slots || {};
+      const slots = wb?.dashboard?.slots || {};
       const recSlots = (slots.recommendations || []).filter(
         (s) => !disabledList.includes(s.pluginName),
       );
@@ -122,9 +113,6 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
         (s) => !disabledList.includes(s.pluginName),
       );
       const sidebarSlots = (slots['sidebar-items'] || []).filter(
-        (s) => !disabledList.includes(s.pluginName),
-      );
-      const previewSlots = (slots['card-preview'] || []).filter(
         (s) => !disabledList.includes(s.pluginName),
       );
 
@@ -172,7 +160,7 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
 
       const nextWidgets: Record<string, AppWidgetOption[]> = {};
       const nextModes: Record<string, string> = {};
-      const nextHtml: Record<string, string> = {};
+      const nextNativeWidgets: Record<string, NativeWidgetKind> = {};
       const nextIcons: Record<string, string> = {};
 
       await Promise.all(
@@ -196,58 +184,25 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
             const trimmed = customIcon.trim();
             if (trimmed.startsWith('<svg')) {
               nextIcons[app.id] = trimmed;
-            } else if (typeof wb.getIcon === 'function') {
+            } else if (typeof wb?.getIcon === 'function') {
               const svg = wb.getIcon(trimmed);
               if (svg) nextIcons[app.id] = svg;
             }
           }
 
-          const appWidgets: WidgetPreviewDef[] = [];
-          for (const s of previewSlots) {
-            if (typeof s.getPreviews === 'function') {
-              try {
-                const list = await s.getPreviews(app.name);
-                if (Array.isArray(list)) appWidgets.push(...list);
-              } catch {
-                // ignore
-              }
-            } else if (typeof s.getPreview === 'function') {
-              try {
-                const previewObj = await s.getPreview(app.name);
-                if (previewObj) {
-                  appWidgets.push({
-                    id: 'default_widget',
-                    name: '小组件',
-                    render: s.getPreview,
-                  });
-                }
-              } catch {
-                // ignore
-              }
-            }
-          }
+          const nativeKind = detectNativeWidgetKind(app.name);
+          const pluginEnabled =
+            (nativeKind === 'media' && !disabledList.includes('music-widgets')) ||
+            (nativeKind === 'clock' && !disabledList.includes('clock-widgets'));
 
-          if (appWidgets.length > 0) {
-            nextWidgets[app.id] = appWidgets.map((w) => ({ id: w.id, name: w.name }));
+          if (nativeKind && pluginEnabled) {
+            const label = nativeKind === 'media' ? '媒体控制小组件' : '实时时钟小组件';
+            nextWidgets[app.id] = [{ id: nativeKind, name: label }];
             const preferred = savedPrefs[app.id];
-            const validMode =
-              preferred === 'icon' || appWidgets.some((w) => w.id === preferred)
-                ? preferred
-                : appWidgets[0].id;
-            nextModes[app.id] = validMode;
-
-            if (validMode !== 'icon') {
-              const target = appWidgets.find((w) => w.id === validMode);
-              if (target?.render) {
-                try {
-                  const res = await target.render(app.name);
-                  if (res?.type === 'html' && res.html) {
-                    nextHtml[app.id] = res.html;
-                  }
-                } catch {
-                  // ignore
-                }
-              }
+            const mode = preferred === 'icon' ? 'icon' : nativeKind;
+            nextModes[app.id] = mode;
+            if (mode !== 'icon') {
+              nextNativeWidgets[app.id] = nativeKind;
             }
           }
         }),
@@ -257,7 +212,7 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
       setPreviewSettings(savedPrefs);
       setWidgetsByAppId(nextWidgets);
       setActiveModeByAppId(nextModes);
-      setWidgetHtmlByAppId(nextHtml);
+      setActiveNativeWidgetByAppId(nextNativeWidgets);
       setBadgesByAppName(badgesMap);
       setPluginIconsByAppId(nextIcons);
       setRecommendations(recs.filter((r) => !r.completed));
@@ -304,7 +259,7 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
       setPreviewSettings(next);
       const wb = getWebBoxApi();
       try {
-        await wb?.fs?.write('app_preview_settings.json', JSON.stringify(next, null, 2));
+        await wb?.fs?.write('native_widget_settings.json', JSON.stringify(next, null, 2));
       } catch {
         // ignore persistence error
       }
@@ -316,7 +271,7 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
   return {
     widgetsByAppId,
     activeModeByAppId,
-    widgetHtmlByAppId,
+    activeNativeWidgetByAppId,
     badgesByAppName,
     pluginIconsByAppId,
     recommendations,

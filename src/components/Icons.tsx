@@ -320,3 +320,38 @@ export function CloseGlyph() {
     </svg>
   );
 }
+
+export function PrevTrackGlyph({ className = 'size-3.5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="currentColor" className={className} aria-hidden>
+      <rect x="4" y="4.5" width="1.8" height="11" rx="0.9" />
+      <path d="M15 4.8a.9.9 0 0 1 1.4.75v8.9a.9.9 0 0 1-1.4.75l-7.2-4.45a.9.9 0 0 1 0-1.5L15 4.8Z" />
+    </svg>
+  );
+}
+
+export function NextTrackGlyph({ className = 'size-3.5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="currentColor" className={className} aria-hidden>
+      <rect x="14.2" y="4.5" width="1.8" height="11" rx="0.9" />
+      <path d="M5 4.8a.9.9 0 0 0-1.4.75v8.9a.9.9 0 0 0 1.4.75l7.2-4.45a.9.9 0 0 0 0-1.5L5 4.8Z" />
+    </svg>
+  );
+}
+
+export function PlayGlyph({ className = 'size-3.5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="currentColor" className={className} aria-hidden>
+      <path d="M6.2 4.3a1 1 0 0 1 1.52-.85l8.8 5.7a1 1 0 0 1 0 1.7l-8.8 5.7A1 1 0 0 1 6.2 15.7V4.3Z" />
+    </svg>
+  );
+}
+
+export function PauseGlyph({ className = 'size-3.5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="currentColor" className={className} aria-hidden>
+      <rect x="5.5" y="4.2" width="3.2" height="11.6" rx="1.2" />
+      <rect x="11.3" y="4.2" width="3.2" height="11.6" rx="1.2" />
+    </svg>
+  );
+}

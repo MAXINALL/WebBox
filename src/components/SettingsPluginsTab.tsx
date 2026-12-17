@@ -1,9 +1,4 @@
 import { useEffect, useState } from 'react';
-import {
-  GlassButtonGroup,
-  GlassButtonGroupItem,
-  GlassButtonGroupSeparator,
-} from '@/components/liquid-glass';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { api } from '@/ipc';
@@ -31,7 +26,13 @@ function getWebBoxGlobal(): WebBoxWindowApi | undefined {
   return (globalThis as unknown as { WebBox?: WebBoxWindowApi }).WebBox;
 }
 
-export function PluginsSettingsTab({ onPluginsChanged }: { onPluginsChanged: () => void }) {
+export function PluginsSettingsTab({
+  reloadNonce,
+  onPluginsChanged,
+}: {
+  reloadNonce: number;
+  onPluginsChanged: () => void;
+}) {
   const [plugins, setPlugins] = useState<PluginInfo[]>([]);
   const [disabled, setDisabled] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -58,7 +59,7 @@ export function PluginsSettingsTab({ onPluginsChanged }: { onPluginsChanged: () 
 
   useEffect(() => {
     void loadPlugins();
-  }, []);
+  }, [reloadNonce]);
 
   const togglePlugin = async (name: string, nextEnabled: boolean) => {
     const nextDisabled = nextEnabled
@@ -212,23 +213,7 @@ export function PluginsSettingsTab({ onPluginsChanged }: { onPluginsChanged: () 
   }
 
   return (
-    <div className="flex max-w-2xl flex-col gap-3.5 pr-2">
-      <div className="flex items-center justify-between gap-3 px-0.5">
-        <span className="text-[12.5px] text-[var(--ink-secondary)]">拖入 .zip 安装</span>
-        <GlassButtonGroup
-          size="sm"
-          material="tinted"
-          aria-label="插件目录操作"
-          className="bg-[var(--glass-elevated-bg)] text-[var(--ink-primary)]"
-        >
-          <GlassButtonGroupItem onClick={() => void loadPlugins()}>刷新</GlassButtonGroupItem>
-          <GlassButtonGroupSeparator />
-          <GlassButtonGroupItem onClick={() => void api.openPluginsFolder()}>
-            打开目录
-          </GlassButtonGroupItem>
-        </GlassButtonGroup>
-      </div>
-
+    <div className="flex max-w-2xl flex-col gap-3 pr-2">
       <div className="settings-surface overflow-hidden rounded-[18px]">
         {loading ? (
           <div className="px-5 py-6 text-[13px] text-[var(--ink-secondary)]">加载中...</div>
@@ -281,6 +266,7 @@ export function PluginsSettingsTab({ onPluginsChanged }: { onPluginsChanged: () 
           })
         )}
       </div>
+      <span className="px-1 text-[12px] text-[var(--text-muted)]">将 .zip 压缩包拖入窗口即可安装</span>
     </div>
   );
 }

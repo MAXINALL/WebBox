@@ -1,10 +1,5 @@
-import { useEffect, useState } from 'react';
-import {
-  GlassButtonGroup,
-  GlassButtonGroupItem,
-  GlassButtonGroupSeparator,
-  GlassTabs,
-} from '@/components/liquid-glass';
+import { useCallback, useEffect, useState, type MutableRefObject } from 'react';
+import { GlassTabs } from '@/components/liquid-glass';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { api } from '@/ipc';
@@ -19,12 +14,22 @@ const LOG_LEVEL_OPTIONS = [
   { value: 'error', label: '错误' },
 ] as const;
 
-export function DiagnosticsAboutTab() {
+export interface DiagnosticsActions {
+  refresh: () => void;
+  copy: () => void;
+  clear: () => void;
+}
+
+export function DiagnosticsAboutTab({
+  actionsRef,
+}: {
+  actionsRef: MutableRefObject<DiagnosticsActions | null>;
+}) {
   const [settings, setSettings] = useState<LogSettings>({ enabled: true, level: 'info' });
   const [lines, setLines] = useState<string[]>([]);
   const [clearConfirm, setClearConfirm] = useState(false);
 
-  const loadLogs = async () => {
+  const loadLogs = useCallback(async () => {
     try {
       const [cfg, logLines] = await Promise.all([api.getLogSettings(), api.getLogs(150)]);
       setSettings(cfg);
@@ -32,11 +37,31 @@ export function DiagnosticsAboutTab() {
     } catch (err) {
       setLines([`读取日志失败: ${err}`]);
     }
-  };
+  }, []);
 
   useEffect(() => {
     void loadLogs();
-  }, []);
+  }, [loadLogs]);
+
+  useEffect(() => {
+    actionsRef.current = {
+      refresh: () => void loadLogs(),
+      copy: () => {
+        void (async () => {
+          try {
+            await navigator.clipboard.writeText(lines.join('\n'));
+            toast.success('已复制日志');
+          } catch {
+            toast.error('复制失败');
+          }
+        })();
+      },
+      clear: () => setClearConfirm(true),
+    };
+    return () => {
+      actionsRef.current = null;
+    };
+  }, [actionsRef, lines, loadLogs]);
 
   const updateLogCfg = async (enabled: boolean, level: string) => {
     try {
@@ -73,42 +98,12 @@ export function DiagnosticsAboutTab() {
               options={LOG_LEVEL_OPTIONS}
             />
           </div>
+          <div className="settings-row px-5 py-4">
+            <pre className="log-box h-44 overflow-y-auto rounded-[12px] p-3.5">
+              {lines.length > 0 ? lines.join('\n') : '暂无日志'}
+            </pre>
+          </div>
         </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <span className="text-[12.5px] font-medium text-[var(--ink-secondary)]">最近 150 条</span>
-          <GlassButtonGroup
-            size="sm"
-            material="tinted"
-            aria-label="日志操作"
-            className="bg-[var(--glass-elevated-bg)] text-[var(--ink-primary)]"
-          >
-            <GlassButtonGroupItem onClick={() => void loadLogs()}>刷新</GlassButtonGroupItem>
-            <GlassButtonGroupSeparator />
-            <GlassButtonGroupItem
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(lines.join('\n'));
-                  toast.success('已复制日志');
-                } catch {
-                  toast.error('复制失败');
-                }
-              }}
-            >
-              复制
-            </GlassButtonGroupItem>
-            <GlassButtonGroupSeparator />
-            <GlassButtonGroupItem onClick={() => void api.openLogsFolder()}>
-              打开目录
-            </GlassButtonGroupItem>
-            <GlassButtonGroupSeparator />
-            <GlassButtonGroupItem onClick={() => setClearConfirm(true)}>清空</GlassButtonGroupItem>
-          </GlassButtonGroup>
-        </div>
-
-        <pre className="log-box h-52 overflow-y-auto rounded-[16px] p-4">
-          {lines.length > 0 ? lines.join('\n') : '暂无日志'}
-        </pre>
       </section>
 
       <section className="flex flex-col">

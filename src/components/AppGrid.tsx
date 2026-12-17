@@ -6,6 +6,7 @@ import { usePointerDragSort } from '@/hooks/usePointerDragSort';
 import type { AppMeta, RunningInfo } from '@/types';
 import { CardContextMenu, type ContextMenuState } from './CardContextMenu';
 import { AppEmblem, DotsGlyph, FolderGlyph, PlusGlyph } from './Icons';
+import { NativeClockCardBody, NativeMediaCardBody, type NativeWidgetKind } from './NativeWidgets';
 
 interface AppGridProps {
   apps: AppMeta[];
@@ -15,7 +16,7 @@ interface AppGridProps {
   badgesByAppName: Record<string, string>;
   widgetsByAppId: Record<string, AppWidgetOption[]>;
   activeModeByAppId: Record<string, string>;
-  widgetHtmlByAppId: Record<string, string>;
+  activeNativeWidgetByAppId: Record<string, NativeWidgetKind>;
   runningMap: Map<string, RunningInfo>;
   onLaunch: (app: AppMeta) => void;
   onImport: () => void;
@@ -29,35 +30,6 @@ interface AppGridProps {
   onReorder: (orderedIds: string[]) => void;
 }
 
-function PluginWidgetSlot({ html }: { html: string }) {
-  const hostRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
-    host.innerHTML = html;
-    const scripts = Array.from(host.querySelectorAll('script'));
-    scripts.forEach((oldScript) => {
-      const nextScript = document.createElement('script');
-      nextScript.textContent = oldScript.textContent || '';
-      oldScript.parentNode?.replaceChild(nextScript, oldScript);
-    });
-  }, [html]);
-
-  return (
-    <div
-      ref={hostRef}
-      onClick={(e) => {
-        const target = e.target as HTMLElement | null;
-        if (target?.closest('button, a, input, [data-mw-act]')) {
-          e.stopPropagation();
-        }
-      }}
-      className="card-widget-host px-4 py-3"
-    />
-  );
-}
-
 export function AppGrid({
   apps,
   covers,
@@ -66,7 +38,7 @@ export function AppGrid({
   badgesByAppName,
   widgetsByAppId,
   activeModeByAppId,
-  widgetHtmlByAppId,
+  activeNativeWidgetByAppId,
   runningMap,
   onLaunch,
   onImport,
@@ -128,12 +100,12 @@ export function AppGrid({
   const sortedApps = [...apps].sort(
     (a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)),
   );
-  const rawWidgetApps = sortedApps.filter((a) => Boolean(widgetHtmlByAppId[a.id]));
+  const rawWidgetApps = sortedApps.filter((a) => Boolean(activeNativeWidgetByAppId[a.id]));
   const rawCoveredApps = sortedApps.filter(
-    (a) => !widgetHtmlByAppId[a.id] && Boolean(covers[a.id]),
+    (a) => !activeNativeWidgetByAppId[a.id] && Boolean(covers[a.id]),
   );
   const rawCompactApps = sortedApps.filter(
-    (a) => !widgetHtmlByAppId[a.id] && !covers[a.id],
+    (a) => !activeNativeWidgetByAppId[a.id] && !covers[a.id],
   );
 
   const applyPreviewOrder = (list: AppMeta[]) => {
@@ -149,7 +121,7 @@ export function AppGrid({
   const handleCardClick = (app: AppMeta, target: EventTarget | null) => {
     if (shouldSuppressClick()) return;
     const el = target as HTMLElement | null;
-    if (el?.closest('.card-corner-btn, button, a, input, [data-mw-act]')) return;
+    if (el?.closest('.card-corner-btn, button, a, input, [data-no-drag]')) return;
     onLaunch(app);
   };
 
@@ -160,7 +132,7 @@ export function AppGrid({
       onClick={(e) => {
         e.stopPropagation();
         const rect = e.currentTarget.getBoundingClientRect();
-        setContextMenu({ app, x: rect.right - 184, y: rect.bottom + 6 });
+        setContextMenu({ app, x: rect.right - 176, y: rect.bottom + 6 });
       }}
       className="card-corner-btn absolute top-2.5 right-2.5 flex size-7 cursor-pointer items-center justify-center rounded-full opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
     >
@@ -188,7 +160,7 @@ export function AppGrid({
   const activeMenuMode = contextMenu ? activeModeByAppId[contextMenu.app.id] || 'icon' : 'icon';
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       {widgetApps.length > 0 && (
         <div
           ref={widgetGridRef}
@@ -196,6 +168,7 @@ export function AppGrid({
         >
           {widgetApps.map((app) => {
             const sectionIds = widgetApps.map((x) => x.id);
+            const widgetKind = activeNativeWidgetByAppId[app.id];
             return (
               <div
                 key={app.id}
@@ -218,25 +191,27 @@ export function AppGrid({
                   e.stopPropagation();
                   setContextMenu({ app, x: e.clientX, y: e.clientY });
                 }}
-                className={`app-tile group relative flex cursor-pointer flex-col overflow-hidden rounded-[16px] text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+                className={`app-tile group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-[16px] text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                   draggingId === app.id ? 'is-drag-source' : ''
                 }`}
               >
-                <div className="flex items-center justify-between gap-2.5 px-4 py-3 pr-10">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <AppEmblem
-                      compact
-                      name={app.name}
-                      iconSrc={icons[app.id]}
-                      pluginSvg={pluginIcons[app.id]}
-                    />
-                    <span className="truncate text-[14px] font-semibold tracking-tight">
-                      {app.name}
-                    </span>
-                  </div>
+                <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-1.5 pr-10">
+                  <span className="truncate text-[12px] font-medium text-[var(--ink-secondary)]">
+                    {app.name}
+                  </span>
                   {renderBadges(app)}
                 </div>
-                <PluginWidgetSlot html={widgetHtmlByAppId[app.id]} />
+
+                {widgetKind === 'media' ? (
+                  <NativeMediaCardBody
+                    appName={app.name}
+                    iconSrc={icons[app.id]}
+                    pluginSvg={pluginIcons[app.id]}
+                  />
+                ) : (
+                  <NativeClockCardBody />
+                )}
+
                 {renderCornerBtn(app)}
               </div>
             );
@@ -356,7 +331,11 @@ export function AppGrid({
             ref={floatingRef}
             className="app-tile drag-floating-card flex items-center gap-3 rounded-[16px] px-4"
           >
-            <AppEmblem name={dragLabel} iconSrc={icons[draggingId]} pluginSvg={pluginIcons[draggingId]} />
+            <AppEmblem
+              name={dragLabel}
+              iconSrc={icons[draggingId]}
+              pluginSvg={pluginIcons[draggingId]}
+            />
             <span className="truncate text-[14.5px] font-semibold tracking-tight">{dragLabel}</span>
           </div>,
           document.body,

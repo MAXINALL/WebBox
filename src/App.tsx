@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { GlassButton, GlassStyles, setGlassTempo } from '@/components/liquid-glass';
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassStyles,
+  setGlassTempo,
+} from '@/components/liquid-glass';
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast';
 import { api, isTauriRuntime } from '@/ipc';
 import type { AppConfig, AppMeta, RunningInfo, SettingsTab } from '@/types';
 import { AppGrid } from './components/AppGrid';
 import { AppSettingsDialog, ConflictDialog, ConfirmDialog, LanShareDialog } from './components/AppModals';
 import { FolderGlyph, PlusGlyph } from './components/Icons';
-import { DiagnosticsAboutTab } from './components/SettingsDiagnosticsTabs';
+import { DiagnosticsAboutTab, type DiagnosticsActions } from './components/SettingsDiagnosticsTabs';
 import { GeneralSettingsTab } from './components/SettingsGeneralTabs';
 import { PluginsSettingsTab } from './components/SettingsPluginsTab';
 import { StorageSettingsTab } from './components/SettingsStorageTab';
@@ -36,6 +43,7 @@ export default function App() {
   const [activeSettingsTab, setActiveSettingsTab] = useState<SettingsTab>('general');
   const [darkTheme, setDarkTheme] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
+  const [pluginReloadNonce, setPluginReloadNonce] = useState(0);
 
   const [editingApp, setEditingApp] = useState<AppMeta | null>(null);
   const [lanShareModal, setLanShareModal] = useState<{ app: AppMeta; url: string } | null>(null);
@@ -44,6 +52,7 @@ export default function App() {
   const viewModeRef = useRef(viewMode);
   const activeSettingsTabRef = useRef(activeSettingsTab);
   const appsRef = useRef(apps);
+  const diagnosticsActionsRef = useRef<DiagnosticsActions | null>(null);
 
   useEffect(() => {
     viewModeRef.current = viewMode;
@@ -291,7 +300,7 @@ export default function App() {
           <header
             data-tauri-drag-region
             onDoubleClick={handleHeaderDoubleClick}
-            className="flex h-[54px] shrink-0 items-center justify-between px-6"
+            className="workspace-header flex h-[54px] shrink-0 items-center justify-between px-6"
           >
             <div className="flex items-center gap-2" data-tauri-drag-region>
               <h1 className="text-[15.5px] font-semibold tracking-tight" data-tauri-drag-region>
@@ -314,11 +323,54 @@ export default function App() {
                   添加
                 </GlassButton>
               )}
+
+              {viewMode === 'settings' && activeSettingsTab === 'plugins' && (
+                <GlassButtonGroup
+                  size="sm"
+                  material="tinted"
+                  aria-label="插件目录操作"
+                  className="bg-[var(--glass-elevated-bg)] text-[var(--ink-primary)]"
+                >
+                  <GlassButtonGroupItem onClick={() => setPluginReloadNonce((n) => n + 1)}>
+                    刷新
+                  </GlassButtonGroupItem>
+                  <GlassButtonGroupSeparator />
+                  <GlassButtonGroupItem onClick={() => void api.openPluginsFolder()}>
+                    打开目录
+                  </GlassButtonGroupItem>
+                </GlassButtonGroup>
+              )}
+
+              {viewMode === 'settings' && activeSettingsTab === 'diagnostics' && (
+                <GlassButtonGroup
+                  size="sm"
+                  material="tinted"
+                  aria-label="日志操作"
+                  className="bg-[var(--glass-elevated-bg)] text-[var(--ink-primary)]"
+                >
+                  <GlassButtonGroupItem onClick={() => diagnosticsActionsRef.current?.refresh()}>
+                    刷新
+                  </GlassButtonGroupItem>
+                  <GlassButtonGroupSeparator />
+                  <GlassButtonGroupItem onClick={() => diagnosticsActionsRef.current?.copy()}>
+                    复制
+                  </GlassButtonGroupItem>
+                  <GlassButtonGroupSeparator />
+                  <GlassButtonGroupItem onClick={() => void api.openLogsFolder()}>
+                    打开目录
+                  </GlassButtonGroupItem>
+                  <GlassButtonGroupSeparator />
+                  <GlassButtonGroupItem onClick={() => diagnosticsActionsRef.current?.clear()}>
+                    清空
+                  </GlassButtonGroupItem>
+                </GlassButtonGroup>
+              )}
+
               <WindowControls />
             </div>
           </header>
 
-          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 pb-6 pt-1">
+          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 pt-4 pb-6">
             {viewMode === 'apps' ? (
               <AppGrid
                 apps={visibleApps}
@@ -328,7 +380,7 @@ export default function App() {
                 badgesByAppName={pluginState.badgesByAppName}
                 widgetsByAppId={pluginState.widgetsByAppId}
                 activeModeByAppId={pluginState.activeModeByAppId}
-                widgetHtmlByAppId={pluginState.widgetHtmlByAppId}
+                activeNativeWidgetByAppId={pluginState.activeNativeWidgetByAppId}
                 runningMap={runningMap}
                 onLaunch={(app) => void handleLaunchApp(app)}
                 onImport={() => void handleImportPicker()}
@@ -363,13 +415,14 @@ export default function App() {
               />
             ) : activeSettingsTab === 'plugins' ? (
               <PluginsSettingsTab
+                reloadNonce={pluginReloadNonce}
                 onPluginsChanged={() => {
                   pluginState.refreshPlugins();
                   void refreshData();
                 }}
               />
             ) : (
-              <DiagnosticsAboutTab />
+              <DiagnosticsAboutTab actionsRef={diagnosticsActionsRef} />
             )}
           </div>
         </main>
