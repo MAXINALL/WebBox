@@ -62,14 +62,7 @@ export interface LogSettings {
   level: 'debug' | 'info' | 'warn' | 'error' | string;
 }
 
-export type SettingsTab =
-  | 'general'
-  | 'categories'
-  | 'backup'
-  | 'storage'
-  | 'plugins'
-  | 'logs'
-  | 'about';
+export type SettingsTab = 'general' | 'storage' | 'plugins' | 'diagnostics';
 
 export interface PluginSettingField {
   key: string;

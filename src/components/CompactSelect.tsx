@@ -17,7 +17,7 @@ export function CompactSelect({
   value,
   options,
   onValueChange,
-  surfaceClass = 'bg-[var(--glass-control-bg)] text-[var(--ink-primary)]',
+  surfaceClass = 'bg-[var(--glass-elevated-bg)] text-[var(--ink-primary)]',
 }: {
   ariaLabel: string;
   value: string;

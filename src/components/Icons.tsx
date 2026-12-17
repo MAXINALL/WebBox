@@ -19,17 +19,37 @@ type SemanticKind =
   | 'layers'
   | 'globe';
 
-function detectSemanticKind(appName: string): SemanticKind {
-  const n = (appName || '').toLowerCase();
-  if (/(音乐|歌曲|歌单|播客|音频|遥控|music|audio|player|spotify)/.test(n)) return 'music';
-  if (/(锻炼|运动|健康|健身|跑步|训练|workout|fit|health)/.test(n)) return 'activity';
-  if (/(刷题|题库|客观题|试题|习题|考试|代码|开发|编程|code|quiz)/.test(n)) return 'code';
-  if (/(专注|番茄|时钟|计时|倒计时|timer|clock)/.test(n)) return 'clock';
-  if (/(阅读|图书|小说|日记|英语|词汇|词|书|book|note)/.test(n)) return 'book';
-  if (/(账本|记账|财富|钱包|理财|money|budget)/.test(n)) return 'finance';
-  if (/(工具|计算|转换|设置|配置|tool|calc)/.test(n)) return 'tool';
+type EmblemTone = 'tone-indigo' | 'tone-teal' | 'tone-amber' | 'tone-rose' | 'tone-slate';
 
-  const fallbacks: SemanticKind[] = ['compass', 'layers', 'globe'];
+function detectKindAndTone(appName: string): { kind: SemanticKind; tone: EmblemTone } {
+  const n = (appName || '').toLowerCase();
+  if (/(音乐|歌曲|歌单|播客|音频|遥控|music|audio|player|spotify)/.test(n)) {
+    return { kind: 'music', tone: 'tone-rose' };
+  }
+  if (/(锻炼|运动|健康|健身|跑步|训练|workout|fit|health)/.test(n)) {
+    return { kind: 'activity', tone: 'tone-rose' };
+  }
+  if (/(刷题|题库|客观题|试题|习题|考试|代码|开发|编程|code|quiz)/.test(n)) {
+    return { kind: 'code', tone: 'tone-indigo' };
+  }
+  if (/(专注|番茄|时钟|计时|倒计时|timer|clock)/.test(n)) {
+    return { kind: 'clock', tone: 'tone-amber' };
+  }
+  if (/(阅读|图书|小说|日记|英语|词汇|词|书|book|note)/.test(n)) {
+    return { kind: 'book', tone: 'tone-teal' };
+  }
+  if (/(账本|记账|财富|钱包|理财|money|budget)/.test(n)) {
+    return { kind: 'finance', tone: 'tone-amber' };
+  }
+  if (/(工具|计算|转换|设置|配置|tool|calc)/.test(n)) {
+    return { kind: 'tool', tone: 'tone-slate' };
+  }
+
+  const fallbacks: Array<{ kind: SemanticKind; tone: EmblemTone }> = [
+    { kind: 'compass', tone: 'tone-indigo' },
+    { kind: 'layers', tone: 'tone-teal' },
+    { kind: 'globe', tone: 'tone-slate' },
+  ];
   let hash = 0;
   for (let i = 0; i < n.length; i++) {
     hash = n.charCodeAt(i) + ((hash << 5) - hash);
@@ -37,89 +57,133 @@ function detectSemanticKind(appName: string): SemanticKind {
   return fallbacks[Math.abs(hash) % fallbacks.length];
 }
 
-export function AppSemanticMark({
+export function AppEmblem({
   name,
-  className = 'size-5',
+  iconSrc,
+  pluginSvg,
+  compact = false,
 }: {
   name: string;
-  className?: string;
+  iconSrc?: string | null;
+  pluginSvg?: string | null;
+  compact?: boolean;
 }) {
-  const kind = detectSemanticKind(name);
+  const { kind, tone } = detectKindAndTone(name);
+  const sizeClass = compact ? 'size-8 rounded-[9px]' : '';
+
+  if (iconSrc) {
+    return (
+      <span className={`app-emblem tone-slate ${sizeClass}`}>
+        <img src={iconSrc} alt="" draggable={false} className="size-6 rounded-[6px] object-contain" />
+      </span>
+    );
+  }
+
+  if (pluginSvg) {
+    return (
+      <span
+        className={`app-emblem ${tone} ${sizeClass} [&>svg]:size-5`}
+        dangerouslySetInnerHTML={{ __html: pluginSvg }}
+      />
+    );
+  }
 
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden
-    >
-      {kind === 'music' && (
-        <>
-          <path d="M9 18V5l11-2v13" />
-          <circle cx="6.5" cy="18" r="2.5" />
-          <circle cx="17.5" cy="16" r="2.5" />
-        </>
-      )}
-      {kind === 'clock' && (
-        <>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 7.5V12l3 2" />
-        </>
-      )}
-      {kind === 'code' && (
-        <>
-          <polyline points="16 17 21 12 16 7" />
-          <polyline points="8 7 3 12 8 17" />
-          <line x1="13.5" y1="5.5" x2="10.5" y2="18.5" />
-        </>
-      )}
-      {kind === 'activity' && <polyline points="21.5 12 17.5 12 14.5 20 9.5 4 6.5 12 2.5 12" />}
-      {kind === 'book' && (
-        <>
-          <path d="M2 4.5h6a3.5 3.5 0 0 1 3.5 3.5v11.5a2.5 2.5 0 0 0-2.5-2.5H2z" />
-          <path d="M22 4.5h-6A3.5 3.5 0 0 0 12.5 8v11.5A2.5 2.5 0 0 1 15 17h7z" />
-        </>
-      )}
-      {kind === 'finance' && (
-        <>
-          <rect x="3" y="6" width="18" height="13" rx="3" />
-          <path d="M3 10.5h18" />
-          <circle cx="16.5" cy="14.5" r="1" fill="currentColor" stroke="none" />
-        </>
-      )}
-      {kind === 'tool' && (
-        <>
-          <line x1="4" y1="8" x2="20" y2="8" />
-          <line x1="4" y1="16" x2="20" y2="16" />
-          <circle cx="9" cy="8" r="2" fill="currentColor" />
-          <circle cx="15" cy="16" r="2" fill="currentColor" />
-        </>
-      )}
-      {kind === 'compass' && (
-        <>
-          <circle cx="12" cy="12" r="9" />
-          <polygon points="15.5 8.5 13.8 13.8 8.5 15.5 10.2 10.2 15.5 8.5" />
-        </>
-      )}
-      {kind === 'layers' && (
-        <>
-          <polygon points="12 3 21 7.8 12 12.6 3 7.8 12 3" />
-          <polyline points="3 12.2 12 17 21 12.2" />
-          <polyline points="3 16.5 12 21.3 21 16.5" />
-        </>
-      )}
-      {kind === 'globe' && (
-        <>
-          <circle cx="12" cy="12" r="9" />
-          <line x1="3" y1="12" x2="21" y2="12" />
-          <ellipse cx="12" cy="12" rx="4" ry="9" />
-        </>
-      )}
-    </svg>
+    <span className={`app-emblem ${tone} ${sizeClass}`}>
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={compact ? 'size-[17px]' : 'size-5'}
+        aria-hidden
+      >
+        {kind === 'music' && (
+          <>
+            <path d="M9 17.5V6l11-2v11.5" />
+            <circle cx="6.5" cy="17.5" r="2.5" fill="currentColor" fillOpacity="0.22" />
+            <circle cx="17.5" cy="15.5" r="2.5" fill="currentColor" fillOpacity="0.22" />
+          </>
+        )}
+        {kind === 'clock' && (
+          <>
+            <circle cx="12" cy="12.5" r="8.5" fill="currentColor" fillOpacity="0.14" />
+            <path d="M12 8v4.5l3 2" />
+            <path d="M9.5 2.5h5" />
+          </>
+        )}
+        {kind === 'code' && (
+          <>
+            <rect
+              x="3.5"
+              y="4.5"
+              width="17"
+              height="15"
+              rx="3.5"
+              fill="currentColor"
+              fillOpacity="0.13"
+              stroke="none"
+            />
+            <polyline points="15.5 16 19.5 12 15.5 8" />
+            <polyline points="8.5 8 4.5 12 8.5 16" />
+            <line x1="13.2" y1="6.5" x2="10.8" y2="17.5" />
+          </>
+        )}
+        {kind === 'activity' && (
+          <>
+            <circle cx="12" cy="12" r="8.5" fill="currentColor" fillOpacity="0.13" stroke="none" />
+            <polyline points="20.5 12 17 12 14.5 19 9.5 5 7 12 3.5 12" />
+          </>
+        )}
+        {kind === 'book' && (
+          <>
+            <path
+              d="M3 5h6a3.5 3.5 0 0 1 3 1.7V19a2.5 2.5 0 0 0-2.5-2H3V5Z"
+              fill="currentColor"
+              fillOpacity="0.16"
+            />
+            <path d="M21 5h-6a3.5 3.5 0 0 0-3 1.7V19a2.5 2.5 0 0 1 2.5-2H21V5Z" />
+          </>
+        )}
+        {kind === 'finance' && (
+          <>
+            <rect x="3" y="6" width="18" height="12.5" rx="3" fill="currentColor" fillOpacity="0.14" />
+            <path d="M3 10.5h18" />
+            <circle cx="16.5" cy="14.5" r="1.2" fill="currentColor" stroke="none" />
+          </>
+        )}
+        {kind === 'tool' && (
+          <>
+            <line x1="4" y1="8.5" x2="20" y2="8.5" />
+            <line x1="4" y1="15.5" x2="20" y2="15.5" />
+            <circle cx="9" cy="8.5" r="2.2" fill="currentColor" />
+            <circle cx="15" cy="15.5" r="2.2" fill="currentColor" />
+          </>
+        )}
+        {kind === 'compass' && (
+          <>
+            <circle cx="12" cy="12" r="8.5" fill="currentColor" fillOpacity="0.12" />
+            <polygon points="15.5 8.5 13.8 13.8 8.5 15.5 10.2 10.2 15.5 8.5" fill="currentColor" fillOpacity="0.24" />
+          </>
+        )}
+        {kind === 'layers' && (
+          <>
+            <polygon points="12 3.5 20.5 8 12 12.5 3.5 8 12 3.5" fill="currentColor" fillOpacity="0.18" />
+            <polyline points="3.5 12.2 12 16.7 20.5 12.2" />
+            <polyline points="3.5 16.3 12 20.8 20.5 16.3" />
+          </>
+        )}
+        {kind === 'globe' && (
+          <>
+            <circle cx="12" cy="12" r="8.5" fill="currentColor" fillOpacity="0.12" />
+            <line x1="3.5" y1="12" x2="20.5" y2="12" />
+            <ellipse cx="12" cy="12" rx="3.8" ry="8.5" />
+          </>
+        )}
+      </svg>
+    </span>
   );
 }
 

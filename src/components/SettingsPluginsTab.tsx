@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  GlassButton,
   GlassButtonGroup,
   GlassButtonGroupItem,
   GlassButtonGroupSeparator,
@@ -29,7 +28,7 @@ interface WebBoxWindowApi {
 }
 
 function getWebBoxGlobal(): WebBoxWindowApi | undefined {
-  return (window as unknown as { WebBox?: WebBoxWindowApi }).WebBox;
+  return (globalThis as unknown as { WebBox?: WebBoxWindowApi }).WebBox;
 }
 
 export function PluginsSettingsTab({ onPluginsChanged }: { onPluginsChanged: () => void }) {
@@ -75,7 +74,7 @@ export function PluginsSettingsTab({ onPluginsChanged }: { onPluginsChanged: () 
         if (!document.querySelector(selector)) {
           const jsCode = await api.getPluginScript(name);
           if (jsCode) {
-            const win = window as unknown as {
+            const win = globalThis as unknown as {
               createPluginSandbox?: (w: unknown, n: string) => unknown;
               WebBox?: unknown;
             };
@@ -119,6 +118,7 @@ export function PluginsSettingsTab({ onPluginsChanged }: { onPluginsChanged: () 
         (s) => s.pluginName === pluginName,
       );
       slot?.onSettingsChanged?.(next);
+      onPluginsChanged();
     } catch (err) {
       toast.error(`保存插件配置失败: ${err}`);
     }
@@ -129,21 +129,18 @@ export function PluginsSettingsTab({ onPluginsChanged }: { onPluginsChanged: () 
       (s) => s.pluginName === editingPlugin,
     );
     const schema = slot?.getSchema?.() || [];
+    const pluginMeta = plugins.find((p) => p.name === editingPlugin);
 
     return (
       <div className="flex max-w-2xl flex-col gap-4 pr-2">
         <div className="flex items-center gap-3">
-          <GlassButton
-            size="sm"
-            material="tinted"
-            className="bg-[var(--glass-elevated-bg)] text-[var(--ink-primary)]"
-            icon={<BackGlyph />}
-            iconPosition="start"
-            onClick={() => setEditingPlugin(null)}
-          >
-            返回
-          </GlassButton>
-          <span className="text-[14px] font-semibold">{editingPlugin}</span>
+          <button type="button" onClick={() => setEditingPlugin(null)} className="quiet-btn">
+            <BackGlyph className="size-3.5" />
+            <span>返回</span>
+          </button>
+          <span className="text-[14px] font-semibold">
+            {pluginMeta?.displayName || editingPlugin}
+          </span>
         </div>
 
         <div className="settings-surface overflow-hidden rounded-[18px]">
@@ -155,7 +152,7 @@ export function PluginsSettingsTab({ onPluginsChanged }: { onPluginsChanged: () 
               return (
                 <div
                   key={field.key}
-                  className="settings-row flex flex-wrap items-center justify-between gap-3 px-5 py-4"
+                  className="settings-row flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
                 >
                   <div className="flex flex-col gap-0.5">
                     <span className="text-[14px] font-medium">{field.label}</span>
@@ -264,14 +261,13 @@ export function PluginsSettingsTab({ onPluginsChanged }: { onPluginsChanged: () 
 
                 <div className="flex shrink-0 items-center gap-3">
                   {isEnabled && hasSettings && (
-                    <GlassButton
-                      size="sm"
-                      material="tinted"
-                      className="bg-[var(--glass-control-bg)] text-[var(--ink-primary)]"
+                    <button
+                      type="button"
                       onClick={() => void openPluginConfig(p.name)}
+                      className="quiet-btn"
                     >
                       配置
-                    </GlassButton>
+                    </button>
                   )}
                   <Switch
                     label=""

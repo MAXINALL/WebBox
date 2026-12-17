@@ -1,43 +1,20 @@
 import { GlassLens } from '@/components/liquid-glass';
+import type { RecommendationItem, SidebarPluginItem } from '@/hooks/useDashboardPlugins';
 import type { SettingsTab } from '@/types';
 import { BackGlyph, BrandMark, MoonGlyph, SettingsGlyph, SunGlyph } from './Icons';
 
-export const SETTINGS_NAV: Array<{
-  section: string;
-  items: Array<{ id: SettingsTab; label: string }>;
-}> = [
-  {
-    section: '偏好',
-    items: [
-      { id: 'general', label: '常规' },
-      { id: 'categories', label: '分类' },
-    ],
-  },
-  {
-    section: '数据',
-    items: [
-      { id: 'backup', label: '备份' },
-      { id: 'storage', label: '存储' },
-    ],
-  },
-  {
-    section: '扩展与诊断',
-    items: [
-      { id: 'plugins', label: '插件' },
-      { id: 'logs', label: '日志' },
-      { id: 'about', label: '关于' },
-    ],
-  },
+export const SETTINGS_NAV: Array<{ id: SettingsTab; label: string }> = [
+  { id: 'general', label: '通用' },
+  { id: 'storage', label: '数据与存储' },
+  { id: 'plugins', label: '插件' },
+  { id: 'diagnostics', label: '诊断与关于' },
 ];
 
 export const SETTINGS_TITLES: Record<SettingsTab, string> = {
-  general: '常规',
-  categories: '分类',
-  backup: '备份',
-  storage: '存储',
+  general: '通用',
+  storage: '数据与存储',
   plugins: '插件',
-  logs: '日志',
-  about: '关于',
+  diagnostics: '诊断与关于',
 };
 
 export function Sidebar({
@@ -46,8 +23,11 @@ export function Sidebar({
   activeGroup,
   activeSettingsTab,
   darkTheme,
+  recommendations,
+  sidebarItems,
   countInGroup,
   onSelectGroup,
+  onLaunchRecommendation,
   onToggleTheme,
   onOpenSettings,
   onCloseSettings,
@@ -58,18 +38,21 @@ export function Sidebar({
   activeGroup: string;
   activeSettingsTab: SettingsTab;
   darkTheme: boolean;
+  recommendations: RecommendationItem[];
+  sidebarItems: SidebarPluginItem[];
   countInGroup: (group: string) => number;
   onSelectGroup: (group: string) => void;
+  onLaunchRecommendation: (appName: string) => void;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
   onCloseSettings: () => void;
   onSelectSettingsTab: (tab: SettingsTab) => void;
 }) {
   return (
-    <aside className="flex w-[212px] shrink-0 flex-col justify-between px-3 py-4">
+    <aside className="flex w-[208px] shrink-0 flex-col justify-between px-3 py-4">
       {viewMode === 'apps' ? (
         <>
-          <div className="flex flex-col gap-5">
+          <div className="flex min-h-0 flex-1 flex-col gap-5">
             <div className="flex items-center gap-2.5 px-3 pt-0.5" data-tauri-drag-region>
               <BrandMark className="size-[22px] shrink-0 text-[var(--brand-mark)]" />
               <span className="text-[14.5px] font-semibold tracking-tight" data-tauri-drag-region>
@@ -115,6 +98,36 @@ export function Sidebar({
                 );
               })}
             </nav>
+
+            {(recommendations.length > 0 || sidebarItems.length > 0) && (
+              <div className="flex flex-col gap-0.5">
+                <div className="sidebar-section-label px-3 pb-1 text-[11px] font-medium">
+                  扩展快捷
+                </div>
+                {recommendations.map((rec) => (
+                  <button
+                    key={rec.appName}
+                    type="button"
+                    onClick={() => onLaunchRecommendation(rec.appName)}
+                    className="sidebar-nav-btn flex h-8 w-full cursor-pointer items-center rounded-[10px] px-3 text-[12.5px] font-medium outline-none"
+                  >
+                    <span className="truncate">{rec.appName}</span>
+                  </button>
+                ))}
+                {sidebarItems.map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => item.onClick?.()}
+                    className="sidebar-nav-btn flex h-8 w-full cursor-pointer items-center rounded-[10px] px-3 text-[12.5px] font-medium outline-none"
+                  >
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="min-h-4 flex-1" data-tauri-drag-region />
           </div>
 
           <div className="flex flex-col gap-0.5">
@@ -137,58 +150,55 @@ export function Sidebar({
           </div>
         </>
       ) : (
-        <div className="flex flex-col gap-4">
-          <button
-            type="button"
-            onClick={onCloseSettings}
-            className="sidebar-nav-btn flex h-8.5 w-full cursor-pointer items-center gap-2 rounded-[11px] px-3 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40"
-          >
-            <BackGlyph className="size-4" />
-            <span>返回</span>
-          </button>
+        <div className="flex flex-1 flex-col gap-4">
+          <div className="flex items-center" data-tauri-drag-region>
+            <button
+              type="button"
+              onClick={onCloseSettings}
+              className="sidebar-nav-btn flex h-8.5 w-full cursor-pointer items-center gap-2 rounded-[11px] px-3 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40"
+            >
+              <BackGlyph className="size-4" />
+              <span>返回</span>
+            </button>
+          </div>
 
           <nav
             role="radiogroup"
             aria-label="设置导航"
             aria-orientation="vertical"
             data-glass-host=""
-            className="relative isolate flex flex-col gap-4"
+            className="relative isolate flex flex-col gap-0.5"
           >
             <GlassLens value={activeSettingsTab} orientation="vertical" />
-            {SETTINGS_NAV.map((group) => (
-              <div key={group.section} className="flex flex-col gap-0.5">
-                <div className="sidebar-section-label relative z-20 px-3 pb-1 text-[11px] font-medium">
-                  {group.section}
-                </div>
-                {group.items.map((item) => {
-                  const selected = activeSettingsTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => onSelectSettingsTab(item.id)}
-                      className={`relative flex h-8.5 w-full cursor-pointer items-center rounded-[11px] px-3 text-[13px] transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40 ${
-                        selected
-                          ? 'font-semibold text-[var(--ink-primary)] [[data-glass-traveling]_&]:text-[var(--ink-secondary)]'
-                          : 'font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                      }`}
-                    >
-                      {selected && (
-                        <span
-                          aria-hidden
-                          data-glass-highlight=""
-                          className="sidebar-lens-pill absolute inset-0 rounded-[11px] [[data-glass-moving]_&]:opacity-0"
-                        />
-                      )}
-                      <span className="relative z-20">{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
+            {SETTINGS_NAV.map((item) => {
+              const selected = activeSettingsTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => onSelectSettingsTab(item.id)}
+                  className={`relative flex h-8.5 w-full cursor-pointer items-center rounded-[11px] px-3 text-[13px] transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40 ${
+                    selected
+                      ? 'font-semibold text-[var(--ink-primary)] [[data-glass-traveling]_&]:text-[var(--ink-secondary)]'
+                      : 'font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  {selected && (
+                    <span
+                      aria-hidden
+                      data-glass-highlight=""
+                      className="sidebar-lens-pill absolute inset-0 rounded-[11px] [[data-glass-moving]_&]:opacity-0"
+                    />
+                  )}
+                  <span className="relative z-20">{item.label}</span>
+                </button>
+              );
+            })}
           </nav>
+
+          <div className="min-h-4 flex-1" data-tauri-drag-region />
         </div>
       )}
     </aside>

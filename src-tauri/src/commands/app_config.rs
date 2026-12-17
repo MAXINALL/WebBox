@@ -510,3 +510,180 @@ pub async fn clear_app_cover(id: String) -> Result<(), String> {
     .await
     .map_err(|e| format!("清除封面任务失败: {}", e))?
 }
+
+const MAX_ICON_BYTES: u64 = 512 * 1024;
+const MAX_DATA_ICON_LEN: usize = 256 * 1024;
+const ICON_FILENAMES: [&str; 7] = [
+    "favicon.svg",
+    "favicon.png",
+    "favicon.ico",
+    "icon.svg",
+    "icon.png",
+    "logo.svg",
+    "logo.png",
+];
+
+fn icon_mime(ext: &str) -> Option<&'static str> {
+    match ext.to_ascii_lowercase().as_str() {
+        "svg" => Some("image/svg+xml"),
+        "png" => Some("image/png"),
+        "ico" => Some("image/x-icon"),
+        "webp" => Some("image/webp"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        _ => None,
+    }
+}
+
+fn read_icon_data_uri(path: &std::path::Path) -> Option<String> {
+    if !path.is_file() {
+        return None;
+    }
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let mime = icon_mime(ext)?;
+    let meta = std::fs::metadata(path).ok()?;
+    if meta.len() == 0 || meta.len() > MAX_ICON_BYTES {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    use base64::prelude::*;
+    Some(format!("data:{};base64,{}", mime, BASE64_STANDARD.encode(bytes)))
+}
+
+fn extract_attr_value(tag: &str, attr_name: &str) -> Option<String> {
+    let lower = tag.to_ascii_lowercase();
+    let needle = format!("{}=", attr_name);
+    let mut search_from = 0;
+    while let Some(pos) = lower[search_from..].find(&needle) {
+        let abs = search_from + pos;
+        let prev_ok = abs == 0
+            || lower.as_bytes()[abs - 1].is_ascii_whitespace();
+        let after_eq = abs + needle.len();
+        if prev_ok && after_eq <= tag.len() {
+            let rest = tag[after_eq..].trim_start();
+            if let Some(first) = rest.chars().next() {
+                if first == '"' || first == '\'' {
+                    let inner = &rest[1..];
+                    if let Some(end) = inner.find(first) {
+                        return Some(inner[..end].trim().to_string());
+                    }
+                } else {
+                    let end = rest.find(|c: char| c.is_ascii_whitespace() || c == '>').unwrap_or(rest.len());
+                    return Some(rest[..end].trim().to_string());
+                }
+            }
+        }
+        search_from = after_eq;
+    }
+    None
+}
+
+pub fn extract_html_icon_href(html: &str) -> Option<String> {
+    let limit = html.char_indices().take(16384).last().map(|(i, c)| i + c.len_utf8()).unwrap_or(0);
+    let slice = &html[..limit];
+    let lower = slice.to_ascii_lowercase();
+    let mut cursor = 0;
+    while let Some(start) = lower[cursor..].find("<link") {
+        let tag_start = cursor + start;
+        let next_char = lower.as_bytes().get(tag_start + 5).copied().unwrap_or(b' ');
+        if !next_char.is_ascii_whitespace() && next_char != b'>' {
+            cursor = tag_start + 5;
+            continue;
+        }
+        let Some(end_rel) = lower[tag_start..].find('>') else {
+            break;
+        };
+        let tag = &slice[tag_start..=tag_start + end_rel];
+        if let Some(rel) = extract_attr_value(tag, "rel") {
+            let is_icon = rel
+                .to_ascii_lowercase()
+                .split_whitespace()
+                .any(|tok| tok == "icon" || tok == "shortcut" || tok == "apple-touch-icon");
+            if is_icon {
+                if let Some(href) = extract_attr_value(tag, "href") {
+                    if !href.is_empty() {
+                        return Some(href);
+                    }
+                }
+            }
+        }
+        cursor = tag_start + end_rel + 1;
+    }
+    None
+}
+
+#[tauri::command]
+pub async fn get_app_icon(
+    id: String,
+    config: State<'_, Mutex<AppConfig>>,
+) -> Result<Option<String>, String> {
+    let (app_path, app_entry) = {
+        let cfg = config.lock().await;
+        match cfg.apps.iter().find(|a| a.id == id) {
+            Some(a) => (a.path.clone(), a.entry.clone()),
+            None => return Ok(None),
+        }
+    };
+
+    tokio::task::spawn_blocking(move || -> Result<Option<String>, String> {
+        let dir = std::path::Path::new(&app_path);
+        if !dir.is_dir() {
+            return Ok(None);
+        }
+
+        for name in ICON_FILENAMES {
+            if let Some(uri) = read_icon_data_uri(&dir.join(name)) {
+                return Ok(Some(uri));
+            }
+        }
+
+        let entry_path = dir.join(app_entry);
+        if let Ok(bytes) = std::fs::read(&entry_path) {
+            let html = String::from_utf8_lossy(&bytes);
+            if let Some(href) = extract_html_icon_href(&html) {
+                let lower = href.to_ascii_lowercase();
+                if lower.starts_with("data:image/") && href.len() <= MAX_DATA_ICON_LEN {
+                    return Ok(Some(href));
+                }
+                if !lower.starts_with("http://") && !lower.starts_with("https://") && !href.starts_with("//") {
+                    let clean_rel = href.split(&['?', '#'][..]).next().unwrap_or("").trim_start_matches("./").trim_start_matches('/');
+                    if !clean_rel.is_empty() && !clean_rel.contains("..") && !clean_rel.contains(':') {
+                        if let (Ok(dir_canon), Ok(target_canon)) = (dir.canonicalize(), dir.join(clean_rel).canonicalize()) {
+                            if target_canon.starts_with(&dir_canon) {
+                                if let Some(uri) = read_icon_data_uri(&target_canon) {
+                                    return Ok(Some(uri));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(None)
+    })
+    .await
+    .map_err(|e| format!("读取应用图标任务失败: {}", e))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn html_icon_href_extracts_inline_and_relative_links() {
+        let html1 = r#"<!doctype html><html><head><link rel="icon" href="data:image/svg+xml;utf8,%3Csvg%3E%3C/svg%3E"></head></html>"#;
+        assert_eq!(
+            extract_html_icon_href(html1).as_deref(),
+            Some("data:image/svg+xml;utf8,%3Csvg%3E%3C/svg%3E")
+        );
+
+        let html2 = r#"<html><head><LINK HREF="./assets/app-icon.png?v=2" REL="shortcut icon" /></head></html>"#;
+        assert_eq!(
+            extract_html_icon_href(html2).as_deref(),
+            Some("./assets/app-icon.png?v=2")
+        );
+
+        let html3 = r#"<html><head><link rel="stylesheet" href="app.css"></head></html>"#;
+        assert_eq!(extract_html_icon_href(html3), None);
+    }
+}

@@ -94,6 +94,7 @@ pub fn run() {
             commands::detect_entry,
             commands::get_thumbnail,
             commands::get_app_cover,
+            commands::get_app_icon,
             commands::pick_app_cover,
             commands::clear_app_cover,
             commands::open_app_window,

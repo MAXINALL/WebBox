@@ -1,10 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import {
-  GlassButton,
-  GlassButtonGroup,
-  GlassButtonGroupItem,
-  GlassButtonGroupSeparator,
-} from '@/components/liquid-glass';
+import { GlassButton } from '@/components/liquid-glass';
 import {
   GlassDialog,
   GlassDialogClose,
@@ -213,49 +208,59 @@ export function AppSettingsDialog({
                 {coverUrl ? (
                   <img src={coverUrl} alt="封面预览" className="h-10 w-16 rounded-[7px] object-cover" />
                 ) : (
-                  <span className="pl-1 text-xs text-[var(--ink-muted)]">未设置封面</span>
+                  <span className="pl-1 text-xs text-[var(--text-muted)]">未设置封面</span>
                 )}
                 <div className="flex items-center gap-2">
-                  <GlassButton
-                    type="button"
-                    size="sm"
-                    material="tinted"
-                    className="bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
-                    onClick={handlePickCover}
-                  >
+                  <button type="button" onClick={handlePickCover} className="quiet-btn">
                     选择图片
-                  </GlassButton>
+                  </button>
                   {coverUrl && (
-                    <GlassButton
-                      type="button"
-                      size="sm"
-                      material="tinted"
-                      className="bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
-                      onClick={handleClearCover}
-                    >
+                    <button type="button" onClick={handleClearCover} className="quiet-btn">
                       清除
-                    </GlassButton>
+                    </button>
                   )}
                 </div>
               </div>
             </div>
 
             <div className="flex pt-1">
-              <GlassButtonGroup
-                size="sm"
-                material="tinted"
-                aria-label="应用维护操作"
-                disabled={busy}
-                className="bg-[var(--glass-control-bg)] text-[var(--ink-primary)]"
-              >
-                <GlassButtonGroupItem onClick={handleBackupNow}>立即备份</GlassButtonGroupItem>
-                <GlassButtonGroupSeparator />
-                <GlassButtonGroupItem onClick={handleOpenRestore}>还原备份</GlassButtonGroupItem>
-                <GlassButtonGroupSeparator />
-                <GlassButtonGroupItem onClick={handleExport}>导出</GlassButtonGroupItem>
-                <GlassButtonGroupSeparator />
-                <GlassButtonGroupItem onClick={handleShortcut}>桌面快捷方式</GlassButtonGroupItem>
-              </GlassButtonGroup>
+              <div className="quiet-group">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleBackupNow}
+                  className="quiet-group-item"
+                >
+                  立即备份
+                </button>
+                <span className="quiet-group-divider" />
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleOpenRestore}
+                  className="quiet-group-item"
+                >
+                  还原备份
+                </button>
+                <span className="quiet-group-divider" />
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleExport}
+                  className="quiet-group-item"
+                >
+                  导出
+                </button>
+                <span className="quiet-group-divider" />
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleShortcut}
+                  className="quiet-group-item"
+                >
+                  桌面快捷方式
+                </button>
+              </div>
             </div>
 
             {restoreOpen && backups.length > 0 && (
@@ -282,15 +287,13 @@ export function AppSettingsDialog({
                   })}
                 </div>
                 <div className="flex justify-end gap-2">
-                  <GlassButton
+                  <button
                     type="button"
-                    size="sm"
-                    material="tinted"
-                    className="bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
                     onClick={() => setRestoreOpen(false)}
+                    className="quiet-btn"
                   >
                     收起
-                  </GlassButton>
+                  </button>
                   <GlassButton
                     type="button"
                     size="sm"
@@ -353,11 +356,8 @@ export function LanShareDialog({
         <GlassDialogDescription>同一局域网设备可通过下方地址直接访问。</GlassDialogDescription>
         <div className="flex items-center gap-2">
           <input readOnly value={lanUrl} className="native-field font-mono text-xs" />
-          <GlassButton
+          <button
             type="button"
-            size="sm"
-            material="tinted"
-            className="bg-[var(--glass-control-bg)] text-[var(--ink-primary)]"
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(lanUrl);
@@ -367,9 +367,10 @@ export function LanShareDialog({
                 toast.error('复制地址失败');
               }
             }}
+            className="quiet-btn shrink-0"
           >
             {copied ? '已复制' : '复制'}
-          </GlassButton>
+          </button>
         </div>
         <GlassDialogFooter>
           <GlassDialogClose>关闭</GlassDialogClose>

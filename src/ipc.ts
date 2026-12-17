@@ -11,7 +11,10 @@ import type {
 } from './types';
 
 export function isTauriRuntime(): boolean {
-  return typeof window !== 'undefined' && Boolean((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__);
+  return (
+    typeof window !== 'undefined' &&
+    Boolean((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__)
+  );
 }
 
 // Standalone Vite preview state (active only when running outside Tauri desktop host)
@@ -21,10 +24,20 @@ const previewState: {
   running: RunningInfo[];
   logSettings: LogSettings;
   plugins: PluginInfo[];
+  sharedFiles: Record<string, string>;
 } = {
   config: {
     version: 1,
     apps: [
+      {
+        id: 'music001',
+        name: '音乐遥控',
+        path: 'D:\\Tools\\music',
+        entry: 'index.html',
+        created_at: new Date().toISOString(),
+        tags: ['效率'],
+        pinned: true,
+      },
       {
         id: 'mayuan01',
         name: '马原期末题库',
@@ -32,7 +45,7 @@ const previewState: {
         entry: 'index.html',
         created_at: new Date().toISOString(),
         tags: ['刷题'],
-        pinned: true,
+        pinned: false,
         backup_enabled: true,
       },
       {
@@ -54,9 +67,9 @@ const previewState: {
         pinned: false,
       },
       {
-        id: 'focus004',
-        name: '番茄专注',
-        path: 'D:\\Tools\\pomodoro',
+        id: 'clock005',
+        name: '全屏3D时钟',
+        path: 'D:\\Tools\\clock3d',
         entry: 'index.html',
         created_at: new Date().toISOString(),
         tags: ['效率'],
@@ -73,9 +86,6 @@ const previewState: {
     mayuan01: `data:image/svg+xml;utf8,${encodeURIComponent(
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#eef1f6"/><rect x="48" y="48" width="544" height="304" rx="22" fill="#ffffff" stroke="#d9dfe8" stroke-width="2"/><rect x="84" y="88" width="112" height="24" rx="12" fill="#eef2f8"/><rect x="84" y="138" width="380" height="22" rx="8" fill="#181c24" opacity="0.82"/><rect x="84" y="176" width="260" height="16" rx="6" fill="#181c24" opacity="0.22"/><rect x="84" y="230" width="224" height="58" rx="14" fill="#edf7f0" stroke="#79ba92" stroke-width="2"/><rect x="328" y="230" width="224" height="58" rx="14" fill="#f7f8fa" stroke="#e1e5ec" stroke-width="2"/></svg>',
     )}`,
-    focus004: `data:image/svg+xml;utf8,${encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#f3f4f7"/><circle cx="240" cy="200" r="96" fill="none" stroke="#dce1e8" stroke-width="14"/><path d="M240 104 A96 96 0 1 1 152 240" fill="none" stroke="#181c24" stroke-width="14" stroke-linecap="round"/><text x="372" y="218" font-family="monospace" font-size="68" font-weight="700" fill="#181c24">25:00</text></svg>',
-    )}`,
   },
   running: [
     {
@@ -87,8 +97,128 @@ const previewState: {
     },
   ],
   logSettings: { enabled: true, level: 'info' },
-  plugins: [],
+  plugins: [
+    {
+      name: 'music-widgets',
+      displayName: '音乐小组件',
+      version: '1.0.0',
+      description: '为主面板「音乐遥控」卡片提供媒体播放控制与进度预览小组件',
+    },
+    {
+      name: 'clock-widgets',
+      displayName: '3D 时钟小组件',
+      version: '1.0.0',
+      description: '为主面板「全屏3D时钟」提供实时时间小组件预览',
+    },
+    {
+      name: 'quiz-helper',
+      displayName: '题库刷题助手',
+      version: '1.0.0',
+      description: '在主页显示刷题任务角标并支持快捷跳转',
+    },
+  ],
+  sharedFiles: {
+    '_disabled_plugins.json': '[]',
+    'app_preview_settings.json': '{}',
+  },
 };
+
+function installPreviewWebBoxStub() {
+  if (isTauriRuntime() || typeof globalThis === 'undefined') return;
+  const host = globalThis as Record<string, unknown>;
+  if (host.WebBox) return;
+
+  const stub = {
+    fs: {
+      read: async (filename: string) => previewState.sharedFiles[filename] ?? '',
+      write: async (filename: string, content: string) => {
+        previewState.sharedFiles[filename] = content;
+      },
+    },
+    dashboard: {
+      slots: {
+        'card-badges': [
+          {
+            pluginName: 'quiz-helper',
+            getBadges: async () => [{ appName: '近代史客观题', badge: '待复习 18 题' }],
+          },
+        ],
+        'card-preview': [
+          {
+            pluginName: 'music-widgets',
+            getPreviews: async (appName: string) => {
+              if (!appName.includes('音乐')) return [];
+              return [
+                {
+                  id: 'music_player',
+                  name: '正在播放',
+                  render: async () => ({
+                    type: 'html',
+                    html: '<div class="flex items-center justify-between gap-3"><div class="min-w-0 flex-1"><div class="truncate text-[12.5px] font-semibold text-[var(--text-primary)]">Clair de Lune</div><div class="truncate text-[11px] text-[var(--text-secondary)]">Debussy · 媒体会话已连接</div></div><div class="flex items-center gap-1.5" data-mw-act="controls"><button type="button" data-mw-act="prev" class="quiet-btn flex size-7 items-center justify-center rounded-full text-[11px]">上一曲</button><button type="button" data-mw-act="toggle" class="quiet-btn flex h-7 items-center justify-center rounded-full px-2.5 text-[11px]">暂停</button></div></div>',
+                  }),
+                },
+                {
+                  id: 'music_compact',
+                  name: '极简信息',
+                  render: async () => ({
+                    type: 'html',
+                    html: '<div class="text-[12px] text-[var(--text-secondary)]">当前输出 · 系统默认音频设备</div>',
+                  }),
+                },
+              ];
+            },
+          },
+          {
+            pluginName: 'clock-widgets',
+            getPreviews: async (appName: string) => {
+              if (!appName.includes('时钟')) return [];
+              const now = new Date();
+              const hh = String(now.getHours()).padStart(2, '0');
+              const mm = String(now.getMinutes()).padStart(2, '0');
+              return [
+                {
+                  id: 'clock_flip',
+                  name: '翻牌时间',
+                  render: async () => ({
+                    type: 'html',
+                    html: `<div class="flex items-baseline justify-between"><span class="font-mono text-[20px] font-semibold tracking-tight tabular-nums text-[var(--text-primary)]">${hh}:${mm}</span><span class="text-[11px] text-[var(--text-muted)]">实时同步</span></div>`,
+                  }),
+                },
+              ];
+            },
+          },
+        ],
+        settings: [
+          {
+            pluginName: 'clock-widgets',
+            getSchema: () => [
+              {
+                key: 'format24h',
+                type: 'toggle',
+                label: '24 小时制',
+                description: '控制预览小组件的时间格式',
+                default: true,
+              },
+              {
+                key: 'faceStyle',
+                type: 'select',
+                label: '表盘样式',
+                default: 'flip',
+                options: [
+                  { value: 'flip', label: '翻牌数字' },
+                  { value: 'minimal', label: '极简刻度' },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
+  host.WebBox = stub;
+}
+
+installPreviewWebBoxStub();
 
 async function call<T>(cmd: string, args: Record<string, unknown> | undefined, fallback: () => T): Promise<T> {
   if (isTauriRuntime()) {
@@ -165,6 +295,8 @@ export const api = {
     call<void>('stop_app', { id }, () => {
       previewState.running = previewState.running.filter((r) => r.id !== id);
     }),
+  launchAppByName: (name: string) =>
+    call<void>('launch_app_by_name', { name }, () => undefined),
   getRunning: () => call<RunningInfo[]>('get_running_apps', undefined, () => [...previewState.running]),
   setAppLanShare: (id: string, shared: boolean) =>
     call<void>('set_app_lan_share', { id, shared }, () => {
@@ -185,6 +317,7 @@ export const api = {
   pickFolder: () => call<string | null>('pick_folder', undefined, () => null),
   detectEntry: (path: string) => call<string>('detect_entry', { path }, () => 'index.html'),
   getAppCover: (id: string) => call<string | null>('get_app_cover', { id }, () => previewState.covers[id] ?? null),
+  getAppIcon: (id: string) => call<string | null>('get_app_icon', { id }, () => null),
   pickAppCover: (id: string) =>
     call<string | null>('pick_app_cover', { id }, () => previewState.covers[id] ?? null),
   clearAppCover: (id: string) =>

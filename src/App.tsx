@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { GlassButton, GlassStyles, setGlassTempo } from '@/components/liquid-glass';
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast';
 import { api, isTauriRuntime } from '@/ipc';
@@ -6,13 +7,14 @@ import type { AppConfig, AppMeta, RunningInfo, SettingsTab } from '@/types';
 import { AppGrid } from './components/AppGrid';
 import { AppSettingsDialog, ConflictDialog, ConfirmDialog, LanShareDialog } from './components/AppModals';
 import { FolderGlyph, PlusGlyph } from './components/Icons';
-import { AboutSettingsTab, LogsSettingsTab } from './components/SettingsDiagnosticsTabs';
-import { BackupSettingsTab, CategoriesSettingsTab, GeneralSettingsTab } from './components/SettingsGeneralTabs';
+import { DiagnosticsAboutTab } from './components/SettingsDiagnosticsTabs';
+import { GeneralSettingsTab } from './components/SettingsGeneralTabs';
 import { PluginsSettingsTab } from './components/SettingsPluginsTab';
 import { StorageSettingsTab } from './components/SettingsStorageTab';
 import { SETTINGS_TITLES, Sidebar } from './components/Sidebar';
 import { WindowControls } from './components/WindowControls';
 import { useAppImporter } from './hooks/useAppImporter';
+import { useDashboardPlugins } from './hooks/useDashboardPlugins';
 
 export default function App() {
   const [config, setConfig] = useState<AppConfig>({
@@ -27,6 +29,7 @@ export default function App() {
   const [apps, setApps] = useState<AppMeta[]>([]);
   const [runningList, setRunningList] = useState<RunningInfo[]>([]);
   const [covers, setCovers] = useState<Record<string, string>>({});
+  const [icons, setIcons] = useState<Record<string, string>>({});
 
   const [viewMode, setViewMode] = useState<'apps' | 'settings'>('apps');
   const [activeGroup, setActiveGroup] = useState<string>('全部');
@@ -61,22 +64,24 @@ export default function App() {
     }
   }, [darkTheme]);
 
-  const loadCovers = useCallback(async (appList: AppMeta[]) => {
+  const loadAssets = useCallback(async (appList: AppMeta[]) => {
     const entries = await Promise.all(
       appList.map(async (a) => {
-        try {
-          const uri = await api.getAppCover(a.id);
-          return [a.id, uri] as const;
-        } catch {
-          return [a.id, null] as const;
-        }
+        const [cover, icon] = await Promise.all([
+          api.getAppCover(a.id).catch(() => null),
+          api.getAppIcon(a.id).catch(() => null),
+        ]);
+        return { id: a.id, cover, icon };
       }),
     );
-    const next: Record<string, string> = {};
-    for (const [id, uri] of entries) {
-      if (uri) next[id] = uri;
+    const nextCovers: Record<string, string> = {};
+    const nextIcons: Record<string, string> = {};
+    for (const item of entries) {
+      if (item.cover) nextCovers[item.id] = item.cover;
+      if (item.icon) nextIcons[item.id] = item.icon;
     }
-    setCovers(next);
+    setCovers(nextCovers);
+    setIcons(nextIcons);
   }, []);
 
   const refreshData = useCallback(async () => {
@@ -93,8 +98,8 @@ export default function App() {
     }
     setApps(appsRes);
     setRunningList(runningRes);
-    await loadCovers(appsRes);
-  }, [loadCovers]);
+    await loadAssets(appsRes);
+  }, [loadAssets]);
 
   useEffect(() => {
     void (async () => {
@@ -112,9 +117,9 @@ export default function App() {
       ]);
       setApps(appList);
       setRunningList(running);
-      await loadCovers(appList);
+      await loadAssets(appList);
     })();
-  }, [loadCovers]);
+  }, [loadAssets]);
 
   const { dragHover, conflictState, addAppFromPath } = useAppImporter({
     appsRef,
@@ -123,6 +128,8 @@ export default function App() {
     refreshData,
     setCovers,
   });
+
+  const pluginState = useDashboardPlugins(apps);
 
   const runningMap = useMemo(() => {
     const map = new Map<string, RunningInfo>();
@@ -171,7 +178,7 @@ export default function App() {
       if (isTauriRuntime()) {
         await api.openAppWindow(app.id, res.url, app.name);
       } else {
-        toast.success(`已在窗口打开「${app.name}」`);
+        toast.success(`已打开「${app.name}」`);
       }
       setRunningList(await api.getRunning().catch(() => []));
     } catch (err) {
@@ -251,6 +258,12 @@ export default function App() {
     }
   };
 
+  const handleHeaderDoubleClick = (e: React.MouseEvent<HTMLElement>) => {
+    if (!isTauriRuntime()) return;
+    if ((e.target as HTMLElement).closest('button')) return;
+    void getCurrentWindow().toggleMaximize().catch(() => {});
+  };
+
   return (
     <div className="desktop-shell relative flex h-dvh w-screen overflow-hidden">
       <GlassStyles />
@@ -262,8 +275,11 @@ export default function App() {
         activeGroup={activeGroup}
         activeSettingsTab={activeSettingsTab}
         darkTheme={darkTheme}
+        recommendations={pluginState.recommendations}
+        sidebarItems={pluginState.sidebarItems}
         countInGroup={countInGroup}
         onSelectGroup={setActiveGroup}
+        onLaunchRecommendation={(name) => void api.launchAppByName(name)}
         onToggleTheme={() => void handleToggleTheme(!darkTheme)}
         onOpenSettings={() => setViewMode('settings')}
         onCloseSettings={() => setViewMode('apps')}
@@ -272,7 +288,11 @@ export default function App() {
 
       <div className="flex min-w-0 flex-1 p-2.5 pl-0">
         <main className="workspace-pane relative flex h-full w-full flex-col overflow-hidden rounded-[20px]">
-          <header className="flex h-[54px] shrink-0 items-center justify-between px-6">
+          <header
+            data-tauri-drag-region
+            onDoubleClick={handleHeaderDoubleClick}
+            className="flex h-[54px] shrink-0 items-center justify-between px-6"
+          >
             <div className="flex items-center gap-2" data-tauri-drag-region>
               <h1 className="text-[15.5px] font-semibold tracking-tight" data-tauri-drag-region>
                 {viewMode === 'apps' ? activeGroup : SETTINGS_TITLES[activeSettingsTab]}
@@ -303,6 +323,12 @@ export default function App() {
               <AppGrid
                 apps={visibleApps}
                 covers={covers}
+                icons={icons}
+                pluginIcons={pluginState.pluginIconsByAppId}
+                badgesByAppName={pluginState.badgesByAppName}
+                widgetsByAppId={pluginState.widgetsByAppId}
+                activeModeByAppId={pluginState.activeModeByAppId}
+                widgetHtmlByAppId={pluginState.widgetHtmlByAppId}
                 runningMap={runningMap}
                 onLaunch={(app) => void handleLaunchApp(app)}
                 onImport={() => void handleImportPicker()}
@@ -312,6 +338,7 @@ export default function App() {
                 onOpenInBrowser={(app) => void handleOpenInBrowser(app)}
                 onStopApp={(app) => void handleStopApp(app)}
                 onRemoveApp={(app) => setRemoveTarget(app)}
+                onSetDisplayMode={(id, mode) => void pluginState.setAppDisplayMode(id, mode)}
                 onReorder={(ids) => void handleReorderVisible(ids)}
               />
             ) : activeSettingsTab === 'general' ? (
@@ -327,18 +354,22 @@ export default function App() {
                 }}
                 onConfigUpdated={refreshData}
               />
-            ) : activeSettingsTab === 'categories' ? (
-              <CategoriesSettingsTab config={config} apps={apps} onConfigUpdated={refreshData} />
-            ) : activeSettingsTab === 'backup' ? (
-              <BackupSettingsTab config={config} onConfigUpdated={refreshData} />
             ) : activeSettingsTab === 'storage' ? (
-              <StorageSettingsTab apps={apps} runningMap={runningMap} />
+              <StorageSettingsTab
+                config={config}
+                apps={apps}
+                runningMap={runningMap}
+                onConfigUpdated={refreshData}
+              />
             ) : activeSettingsTab === 'plugins' ? (
-              <PluginsSettingsTab onPluginsChanged={() => void refreshData()} />
-            ) : activeSettingsTab === 'logs' ? (
-              <LogsSettingsTab />
+              <PluginsSettingsTab
+                onPluginsChanged={() => {
+                  pluginState.refreshPlugins();
+                  void refreshData();
+                }}
+              />
             ) : (
-              <AboutSettingsTab onOpenLogs={(tab) => setActiveSettingsTab(tab)} />
+              <DiagnosticsAboutTab />
             )}
           </div>
         </main>
