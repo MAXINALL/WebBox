@@ -5,7 +5,7 @@ import { showToast } from '../../utils/logger.js';
 import { bus } from '../../utils/event-bus.js';
 import { getAppGradient, getAppIcon } from './card-icons.js';
 import { isDragLocked, onCardPointerDown, setReorderHandler } from './drag-sort.js';
-import { openAppSettings } from './app-settings-modal.js';
+import { openAppSettings, openMobileConnectModal } from './app-settings-modal.js';
 
 setReorderHandler(reorderAppList);
 
@@ -22,6 +22,7 @@ export function closeDropdownWithAnimation(dropdown) {
 let cachedApps = [];
 let cachedRunning = [];
 let activeGroup = '全部';
+let conflictModalAC = null;
 
 export function getCachedApps() { return cachedApps; }
 export function getCachedRunning() { return cachedRunning; }
@@ -72,18 +73,21 @@ function showConflictModal(name) {
     modal.classList.remove('is-hidden');
     modal.classList.add('is-active');
 
+    if (conflictModalAC) conflictModalAC.abort();
+    conflictModalAC = new AbortController();
+    const { signal } = conflictModalAC;
+
     const handleResolve = (action) => {
-      closeModalWithAnimation(modal, () => {
-        overwriteBtn.replaceWith(overwriteBtn.cloneNode(true));
-        renameBtn.replaceWith(renameBtn.cloneNode(true));
-        cancelBtn.replaceWith(cancelBtn.cloneNode(true));
-        resolve(action);
-      });
+      if (conflictModalAC) {
+        conflictModalAC.abort();
+        conflictModalAC = null;
+      }
+      closeModalWithAnimation(modal, () => resolve(action));
     };
 
-    document.getElementById('btn-conflict-overwrite').addEventListener('click', () => handleResolve('overwrite'));
-    document.getElementById('btn-conflict-rename').addEventListener('click', () => handleResolve('rename'));
-    document.getElementById('btn-conflict-cancel').addEventListener('click', () => handleResolve('cancel'));
+    overwriteBtn.addEventListener('click', () => handleResolve('overwrite'), { signal });
+    renameBtn.addEventListener('click', () => handleResolve('rename'), { signal });
+    cancelBtn.addEventListener('click', () => handleResolve('cancel'), { signal });
   });
 }
 
@@ -161,7 +165,7 @@ export async function addAppFromPath(path) {
     renderAppList(cachedApps, cachedRunning);
     bus.emit('apps-updated', cachedApps);
   } catch (error) {
-    alert(`导入网页失败: ${error}`);
+    showToast(`导入网页失败: ${error}`, 'error');
   }
 }
 
@@ -351,44 +355,10 @@ function bindCardEvents(card, app, runningInfo) {
   }
 
   if (btnShowLanQr) {
-    btnShowLanQr.addEventListener('click', async (e) => {
+    btnShowLanQr.addEventListener('click', (e) => {
       e.stopPropagation();
       closeDropdownWithAnimation(dropdown);
-
-      if (lanUrl) {
-        const qrModal = document.getElementById('mobile-connect-modal');
-        const qrImg = document.getElementById('mobile-connect-qr');
-        const urlInput = document.getElementById('mobile-connect-url-input');
-        const closeBtn = document.getElementById('btn-mobile-connect-close');
-        const copyBtn = document.getElementById('btn-mobile-connect-copy');
-
-        if (qrModal && qrImg && urlInput) {
-          urlInput.value = lanUrl;
-          qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(lanUrl)}`;
-          qrModal.classList.remove('is-hidden');
-          qrModal.classList.add('is-flex');
-
-          const newCopyBtn = copyBtn.cloneNode(true);
-          copyBtn.replaceWith(newCopyBtn);
-          newCopyBtn.addEventListener('click', async () => {
-            try {
-              await navigator.clipboard.writeText(lanUrl);
-              newCopyBtn.textContent = '已复制!';
-              setTimeout(() => {
-                newCopyBtn.textContent = '复制';
-              }, 1500);
-            } catch (err) {
-              alert('复制链接失败');
-            }
-          });
-
-          const newCloseBtn = closeBtn.cloneNode(true);
-          closeBtn.replaceWith(newCloseBtn);
-          newCloseBtn.addEventListener('click', () => {
-            closeModalWithAnimation(qrModal);
-          });
-        }
-      }
+      if (lanUrl) openMobileConnectModal(lanUrl);
     });
   }
 
@@ -415,7 +385,7 @@ function bindCardEvents(card, app, runningInfo) {
         runningUrl = null;
         cachedRunning = await api.getRunning();
       } catch (error) {
-        alert(`停止服务失败: ${error}`);
+        showToast(`停止服务失败: ${error}`, 'error');
       }
     } else {
       btnStart.textContent = '启动中...';
@@ -442,7 +412,7 @@ function bindCardEvents(card, app, runningInfo) {
         
         cachedRunning = await api.getRunning();
       } catch (error) {
-        alert(`启动服务失败: ${error}`);
+        showToast(`启动服务失败: ${error}`, 'error');
         btnStart.textContent = '启动';
         btnStart.disabled = false;
       }
@@ -462,7 +432,7 @@ function bindCardEvents(card, app, runningInfo) {
           bus.emit('apps-updated', cachedApps);
         });
       } catch (error) {
-        alert(`删除应用失败: ${error}`);
+        showToast(`删除应用失败: ${error}`, 'error');
       }
     }
   });

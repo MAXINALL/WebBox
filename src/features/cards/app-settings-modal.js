@@ -1,7 +1,52 @@
 import { api } from '../../ipc.js';
 import { escapeHtml, formatBytes, closeModalWithAnimation } from '../../utils/dom.js';
 import { bus } from '../../utils/event-bus.js';
-import { getCachedRunning, renderAppList, getCachedApps } from './app-manager.js';
+import { showToast } from '../../utils/logger.js';
+import { getCachedRunning, renderAppList } from './app-manager.js';
+
+let modalAbortController = null;
+let mobileModalAC = null;
+
+export function openMobileConnectModal(lanUrl) {
+  const qrModal = document.getElementById('mobile-connect-modal');
+  const qrImg = document.getElementById('mobile-connect-qr');
+  const urlInput = document.getElementById('mobile-connect-url-input');
+  const closeBtn = document.getElementById('btn-mobile-connect-close');
+  const copyBtn = document.getElementById('btn-mobile-connect-copy');
+
+  if (!qrModal || !qrImg || !urlInput) return;
+
+  urlInput.value = lanUrl;
+  qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(lanUrl)}`;
+  qrModal.classList.remove('is-hidden');
+  qrModal.classList.add('is-flex');
+
+  if (mobileModalAC) mobileModalAC.abort();
+  mobileModalAC = new AbortController();
+  const { signal } = mobileModalAC;
+
+  if (copyBtn) {
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(lanUrl);
+        copyBtn.textContent = '已复制!';
+        setTimeout(() => { copyBtn.textContent = '复制'; }, 1500);
+      } catch (err) {
+        showToast('复制链接失败', 'error');
+      }
+    }, { signal });
+  }
+
+  if (closeBtn) {
+    closeBtn.addEventListener('click', () => {
+      if (mobileModalAC) {
+        mobileModalAC.abort();
+        mobileModalAC = null;
+      }
+      closeModalWithAnimation(qrModal);
+    }, { signal });
+  }
+}
 
 export function openAppSettings(app) {
   const modal = document.getElementById('settings-modal');
@@ -24,6 +69,12 @@ export function openAppSettings(app) {
   const restoreCancelBtn = document.getElementById('btn-settings-restore-cancel');
 
   if (!modal) return;
+
+  if (modalAbortController) {
+    modalAbortController.abort();
+  }
+  modalAbortController = new AbortController();
+  const { signal } = modalAbortController;
 
   nameInput.value = app.name || '';
   if (groupInput) {
@@ -51,27 +102,20 @@ export function openAppSettings(app) {
     lanSection.classList.add('is-hidden');
   }
 
-  const newBackupNowBtn = backupNowBtn.cloneNode(true);
-  backupNowBtn.replaceWith(newBackupNowBtn);
-  const newCopyLanBtn = copyLanBtn.cloneNode(true);
-  copyLanBtn.replaceWith(newCopyLanBtn);
-  const newSaveBtn = saveBtn.cloneNode(true);
-  saveBtn.replaceWith(newSaveBtn);
-  const newCancelBtn = cancelBtn.cloneNode(true);
-  cancelBtn.replaceWith(newCancelBtn);
-  const newRestoreBtn = restoreBtn.cloneNode(true);
-  restoreBtn.replaceWith(newRestoreBtn);
-  const newShortcutBtn = shortcutBtn.cloneNode(true);
-  shortcutBtn.replaceWith(newShortcutBtn);
+  const closeAndCleanup = () => {
+    if (modalAbortController) {
+      modalAbortController.abort();
+      modalAbortController = null;
+    }
+    closeModalWithAnimation(modal);
+  };
 
-  if (newCancelBtn) {
-    newCancelBtn.addEventListener('click', () => {
-      closeModalWithAnimation(modal);
-    });
+  if (cancelBtn) {
+    cancelBtn.addEventListener('click', closeAndCleanup, { signal });
   }
 
-  if (newShortcutBtn) {
-    newShortcutBtn.addEventListener('click', async () => {
+  if (shortcutBtn) {
+    shortcutBtn.addEventListener('click', async () => {
       if (shortcutStatus) {
         shortcutStatus.textContent = '创建中...';
         shortcutStatus.className = 'status-msg';
@@ -88,52 +132,50 @@ export function openAppSettings(app) {
           shortcutStatus.className = 'status-msg error';
         }
       }
-    });
+    }, { signal });
   }
 
-  newRestoreBtn.addEventListener('click', async () => {
-    if (!restoreExpandArea || !restoreSelect) return;
-    
-    let backups = [];
-    try {
-      backups = await api.listAppBackups(app.id);
-    } catch (e) {
-      alert(`获取备份列表失败: ${e}`);
-      return;
-    }
+  if (restoreBtn) {
+    restoreBtn.addEventListener('click', async () => {
+      if (!restoreExpandArea || !restoreSelect) return;
 
-    if (backups.length === 0) {
-      alert('暂无可用历史备份版本！');
-      return;
-    }
+      let backups = [];
+      try {
+        backups = await api.listAppBackups(app.id);
+      } catch (e) {
+        showToast(`获取备份列表失败: ${e}`, 'error');
+        return;
+      }
 
-    restoreSelect.innerHTML = backups.map(b => {
-      const sizeStr = formatBytes(b.size);
-      return `<option value="${escapeHtml(b.folder_name)}">${escapeHtml(b.formatted_time)} (大小: ${sizeStr})</option>`;
-    }).join('');
+      if (backups.length === 0) {
+        showToast('暂无可用历史备份版本', 'warn');
+        return;
+      }
 
-    restoreExpandArea.classList.remove('is-hidden');
-    restoreExpandArea.classList.add('is-flex');
-  });
+      restoreSelect.innerHTML = backups.map(b => {
+        const sizeStr = formatBytes(b.size);
+        return `<option value="${escapeHtml(b.folder_name)}">${escapeHtml(b.formatted_time)} (大小: ${sizeStr})</option>`;
+      }).join('');
+
+      restoreExpandArea.classList.remove('is-hidden');
+      restoreExpandArea.classList.add('is-flex');
+    }, { signal });
+  }
 
   if (restoreCancelBtn) {
-    const newRestoreCancel = restoreCancelBtn.cloneNode(true);
-    restoreCancelBtn.replaceWith(newRestoreCancel);
-    newRestoreCancel.addEventListener('click', () => {
+    restoreCancelBtn.addEventListener('click', () => {
       if (restoreExpandArea) {
         restoreExpandArea.classList.remove('is-flex');
         restoreExpandArea.classList.add('is-hidden');
       }
-    });
+    }, { signal });
   }
 
   if (restoreConfirmBtn) {
-    const newRestoreConfirm = restoreConfirmBtn.cloneNode(true);
-    restoreConfirmBtn.replaceWith(newRestoreConfirm);
-    newRestoreConfirm.addEventListener('click', async () => {
+    restoreConfirmBtn.addEventListener('click', async () => {
       const selectedFolder = restoreSelect.value;
       if (!selectedFolder) return;
-      newRestoreConfirm.disabled = true;
+      restoreConfirmBtn.disabled = true;
       backupStatus.textContent = '还原中...';
       backupStatus.className = 'status-msg';
       try {
@@ -148,57 +190,63 @@ export function openAppSettings(app) {
         backupStatus.textContent = `还原失败: ${e}`;
         backupStatus.className = 'status-msg error';
       } finally {
-        newRestoreConfirm.disabled = false;
+        restoreConfirmBtn.disabled = false;
       }
-    });
+    }, { signal });
   }
 
-  newBackupNowBtn.addEventListener('click', async () => {
-    backupStatus.textContent = '备份中...';
-    backupStatus.className = 'status-msg';
-    try {
-      await api.backupApp(app.id);
-      backupStatus.textContent = '备份成功';
-      backupStatus.className = 'status-msg success';
-    } catch (e) {
-      backupStatus.textContent = `备份失败: ${e}`;
-      backupStatus.className = 'status-msg error';
-    }
-  });
+  if (backupNowBtn) {
+    backupNowBtn.addEventListener('click', async () => {
+      backupStatus.textContent = '备份中...';
+      backupStatus.className = 'status-msg';
+      try {
+        await api.backupApp(app.id);
+        backupStatus.textContent = '备份成功';
+        backupStatus.className = 'status-msg success';
+      } catch (e) {
+        backupStatus.textContent = `备份失败: ${e}`;
+        backupStatus.className = 'status-msg error';
+      }
+    }, { signal });
+  }
 
-  newCopyLanBtn.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(lanUrlCode.textContent);
-      newCopyLanBtn.textContent = '已复制!';
-      setTimeout(() => {
-        newCopyLanBtn.textContent = '复制网址';
-      }, 1500);
-    } catch (e) {
-      alert('复制失败');
-    }
-  });
+  if (copyLanBtn) {
+    copyLanBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(lanUrlCode.textContent);
+        copyLanBtn.textContent = '已复制!';
+        setTimeout(() => {
+          copyLanBtn.textContent = '复制网址';
+        }, 1500);
+      } catch (e) {
+        showToast('复制失败', 'error');
+      }
+    }, { signal });
+  }
 
-  newSaveBtn.addEventListener('click', async () => {
-    const name = nameInput.value.trim();
-    if (!name) {
-      alert('应用名称不能为空');
-      return;
-    }
-    const group = groupInput ? groupInput.value.trim() : '';
-    const tags = group ? [group] : [];
+  if (saveBtn) {
+    saveBtn.addEventListener('click', async () => {
+      const name = nameInput.value.trim();
+      if (!name) {
+        showToast('应用名称不能为空', 'warn');
+        return;
+      }
+      const group = groupInput ? groupInput.value.trim() : '';
+      const tags = group ? [group] : [];
 
-    try {
-      await api.updateApp(app.id, { name, tags });
-      closeModalWithAnimation(modal);
+      try {
+        await api.updateApp(app.id, { name, tags });
+        closeAndCleanup();
 
-      const updatedApps = await api.listApps();
-      const updatedRunning = await api.getRunning();
-      renderAppList(updatedApps, updatedRunning);
-      bus.emit('apps-updated', updatedApps);
-    } catch (e) {
-      alert(`保存失败: ${e}`);
-    }
-  });
+        const updatedApps = await api.listApps();
+        const updatedRunning = await api.getRunning();
+        renderAppList(updatedApps, updatedRunning);
+        bus.emit('apps-updated', updatedApps);
+      } catch (e) {
+        showToast(`保存失败: ${e}`, 'error');
+      }
+    }, { signal });
+  }
 
   modal.classList.remove('is-hidden');
   modal.classList.add('is-flex');

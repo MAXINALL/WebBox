@@ -17,7 +17,6 @@ tauri-plugin-opener = "2"        # 系统默认浏览器打开 URL
 tauri-plugin-dialog = "2"        # 原生文件夹选择对话框
 tauri-plugin-single-instance = "2"
 tauri-plugin-mcp-bridge = "0.12"
-raw-window-handle = "0.6"        # 窗口句柄
 
 
 
@@ -38,10 +37,8 @@ nanoid = "0.4"                   # 生成短 ID（8 位，人类可读）
 chrono = { version = "0.4", features = ["serde"] }  # 时间戳
 dirs = "6"                       # 跨平台系统配置目录
 base64 = "0.22"                  # 缩略图 base64 编码
-socket2 = "0.6"
 
 [target."cfg(target_os = \"windows\")".dependencies]
-win-screenshot = "4.0"
 window-vibrancy = "0.5.2"
 # ── Windows 原生媒体控制（GSMTC）：直接调 WinRT ──
 # 注意：windows crate 的特性名用下划线、不带 Windows. 前缀（与代码里的 `windows::Media::Control` 命名空间不同）

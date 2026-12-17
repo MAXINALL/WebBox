@@ -123,21 +123,23 @@ export function createCustomSelectComponent({ options, value, onChange, containe
     }
   });
 
+  const ac = new AbortController();
+
   window.addEventListener('resize', () => {
     if (dropdown.classList.contains('show')) {
       updatePosition();
     }
-  });
+  }, { signal: ac.signal });
 
   window.addEventListener('scroll', () => {
     if (dropdown.classList.contains('show')) {
       updatePosition();
     }
-  }, true);
+  }, { capture: true, signal: ac.signal });
 
   document.addEventListener('click', () => {
     closeDropdown();
-  });
+  }, { signal: ac.signal });
 
   return {
     element: container,
@@ -152,6 +154,7 @@ export function createCustomSelectComponent({ options, value, onChange, containe
       renderDropdown();
     },
     destroy: () => {
+      ac.abort();
       dropdown.remove();
     }
   };

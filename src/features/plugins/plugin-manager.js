@@ -4,6 +4,33 @@ import { bus } from '../../utils/event-bus.js';
 import { createCustomSelectComponent } from '../../components/custom-select.js';
 
 let currentEditingPlugin = null;
+let activePluginSelects = [];
+let saveDebounceTimer = null;
+
+function destroyActivePluginSelects() {
+  activePluginSelects.forEach(cs => {
+    if (cs && typeof cs.destroy === 'function') cs.destroy();
+  });
+  activePluginSelects = [];
+}
+
+function flushPendingPluginSave() {
+  if (saveDebounceTimer) {
+    clearTimeout(saveDebounceTimer);
+    saveDebounceTimer = null;
+    if (currentEditingPlugin) {
+      autoSavePluginSettings(currentEditingPlugin);
+    }
+  }
+}
+
+function debouncedAutoSave(pluginName) {
+  if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
+  saveDebounceTimer = setTimeout(() => {
+    saveDebounceTimer = null;
+    autoSavePluginSettings(pluginName);
+  }, 300);
+}
 
 export async function loadPluginsData() {
   const listEl = document.getElementById('installed-plugins-list');
@@ -79,10 +106,15 @@ export async function loadPluginsData() {
           currentDisabled = currentDisabled.filter(n => n !== name);
           if (!window.WebBoxPlugins[name] || Object.keys(window.WebBoxPlugins[name]).length === 0) {
             try {
-              const jsCode = await api.getPluginScript(name);
-              const scriptEl = document.createElement('script');
-              scriptEl.textContent = `(function(WebBox, exports) {\n${jsCode}\n})(window.createPluginSandbox(window.WebBox, '${name}'), window.WebBoxPlugins['${name}'] = {});`;
-              document.body.appendChild(scriptEl);
+              const selector = `script[data-plugin-name="${CSS.escape(name)}"]`;
+              if (!document.querySelector(selector)) {
+                const jsCode = await api.getPluginScript(name);
+                const pluginNameJson = JSON.stringify(name);
+                const scriptEl = document.createElement('script');
+                scriptEl.dataset.pluginName = name;
+                scriptEl.textContent = `(function(WebBox, exports) {\n${jsCode}\n})(window.createPluginSandbox(window.WebBox, ${pluginNameJson}), window.WebBoxPlugins[${pluginNameJson}] = {});`;
+                document.body.appendChild(scriptEl);
+              }
             } catch (err) {
               console.error(`动态加载并执行插件 ${name} 失败:`, err);
             }
@@ -141,6 +173,8 @@ async function autoSavePluginSettings(pluginName) {
 }
 
 export async function openPluginSettings(pluginName) {
+  flushPendingPluginSave();
+  destroyActivePluginSelects();
   currentEditingPlugin = pluginName;
   
   const listView = document.getElementById('plugins-list-view');
@@ -255,6 +289,7 @@ export async function openPluginSettings(pluginName) {
             autoSavePluginSettings(pluginName);
           }
         });
+        activePluginSelects.push(customSelect);
 
         controlWrapper.appendChild(hiddenField);
         controlWrapper.appendChild(customSelect.element);
@@ -266,7 +301,7 @@ export async function openPluginSettings(pluginName) {
         inputEl.dataset.key = field.key;
         inputEl.dataset.type = 'textarea';
         if (field.placeholder) inputEl.placeholder = field.placeholder;
-        inputEl.addEventListener('input', () => autoSavePluginSettings(pluginName));
+        inputEl.addEventListener('input', () => debouncedAutoSave(pluginName));
         controlWrapper.appendChild(inputEl);
       } else if (field.type === 'number') {
         const inputEl = document.createElement('input');
@@ -277,7 +312,7 @@ export async function openPluginSettings(pluginName) {
         inputEl.dataset.type = 'number';
         if (field.min !== undefined) inputEl.min = field.min;
         if (field.max !== undefined) inputEl.max = field.max;
-        inputEl.addEventListener('input', () => autoSavePluginSettings(pluginName));
+        inputEl.addEventListener('input', () => debouncedAutoSave(pluginName));
         controlWrapper.appendChild(inputEl);
       } else if (field.type === 'button') {
         const btnEl = document.createElement('button');
@@ -315,7 +350,7 @@ export async function openPluginSettings(pluginName) {
         inputEl.dataset.key = field.key;
         inputEl.dataset.type = 'text';
         if (field.placeholder) inputEl.placeholder = field.placeholder;
-        inputEl.addEventListener('input', () => autoSavePluginSettings(pluginName));
+        inputEl.addEventListener('input', () => debouncedAutoSave(pluginName));
         controlWrapper.appendChild(inputEl);
       }
 
@@ -343,6 +378,8 @@ export async function openPluginSettings(pluginName) {
 }
 
 export function closePluginSettings() {
+  flushPendingPluginSave();
+  destroyActivePluginSelects();
   const listView = document.getElementById('plugins-list-view');
   const detailView = document.getElementById('plugin-detail-view');
   if (listView) {

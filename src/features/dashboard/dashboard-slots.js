@@ -198,7 +198,8 @@ async function renderDashboardSlotsInner() {
 
   document.querySelectorAll('.card-badge-plugin').forEach(b => b.remove());
   for (const item of badges) {
-    const cardEl = document.querySelector(`.app-card[data-app-name="${item.appName}"]`);
+    if (!item || !item.appName) continue;
+    const cardEl = document.querySelector(`.app-card[data-app-name="${CSS.escape(item.appName)}"]`);
     if (cardEl) {
       const badgeEl = document.createElement('div');
       badgeEl.className = 'card-badge card-badge-plugin';
@@ -335,25 +336,6 @@ async function renderDashboardSlotsInner() {
     if (!widgetRendered && glassIconEl) {
       glassIconEl.classList.remove('is-hidden');
       glassIconEl.classList.add('is-flex');
-    }
-  }
-
-  document.querySelectorAll('.sidebar-plugin-item').forEach(item => item.remove());
-  const sidebarNav = document.querySelector('.group-tabs-list');
-  if (sidebarNav) {
-    for (const item of sidebarItems) {
-      const itemEl = document.createElement('div');
-      itemEl.className = 'sidebar-plugin-item';
-      itemEl.innerHTML = `
-        <span class="icon">${item.icon || '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>'}</span>
-        <span>${escapeHtml(item.label)}</span>
-      `;
-      itemEl.addEventListener('click', () => {
-        if (typeof item.onClick === 'function') {
-          item.onClick();
-        }
-      });
-      sidebarNav.appendChild(itemEl);
     }
   }
 }
