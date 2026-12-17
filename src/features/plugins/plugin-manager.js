@@ -46,7 +46,7 @@ export async function loadPluginsData() {
     const disabledList = JSON.parse(disabledStr);
 
     if (plugins.length === 0) {
-      listEl.innerHTML = '<div class="settings-empty-tip">未安装任何插件。拖入 .zip 插件包或点击上方按钮进行安装。</div>';
+      listEl.innerHTML = '<div class="settings-empty-tip">暂无插件</div>';
       return;
     }
 
@@ -368,7 +368,7 @@ export async function openPluginSettings(pluginName) {
         <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
         <polyline points="22 4 12 14.01 9 11.01"></polyline>
       </svg>
-      <span>更改已实时自动持久化保存</span>
+      <span>自动保存</span>
     `;
     detailView.appendChild(footerTip);
     

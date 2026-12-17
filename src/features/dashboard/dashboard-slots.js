@@ -1,6 +1,7 @@
 import { api } from '../../ipc.js';
 import { escapeHtml } from '../../utils/dom.js';
 import { bus } from '../../utils/event-bus.js';
+import { showToast } from '../../utils/logger.js';
 
 let appPreviewSettings = null;
 let dashRefreshTimer = null;
@@ -37,7 +38,7 @@ async function loadAppPreviewSettings() {
       }
     }
   } catch (e) {
-    console.error("加载卡片展示偏好配置失败:", e);
+    console.error('加载卡片展示偏好配置失败:', e);
   }
   if (!appPreviewSettings) {
     appPreviewSettings = {};
@@ -55,7 +56,7 @@ async function saveAppPreviewSettings(appId, mode) {
       renderDashboardSlots();
     }
   } catch (e) {
-    console.error("保存卡片展示偏好配置失败:", e);
+    console.error('保存卡片展示偏好配置失败:', e);
   }
 }
 
@@ -80,10 +81,10 @@ async function renderDashboardSlotsInner() {
   await loadAppPreviewSettings();
   const focusSection = document.getElementById('sidebar-focus-section');
   const focusNav = document.getElementById('sidebar-focus-nav');
-  
+
   let disabledList = [];
   try {
-    const s = await window.WebBox.fs.read('_disabled_plugins.json') || '[]';
+    const s = await window.WebBox?.fs?.read('_disabled_plugins.json') || '[]';
     disabledList = JSON.parse(s);
   } catch (err) {}
 
@@ -98,12 +99,10 @@ async function renderDashboardSlotsInner() {
       try {
         if (typeof slot.getCards === 'function') {
           const cards = await slot.getCards();
-          if (Array.isArray(cards)) {
-            recommendations.push(...cards);
-          }
+          if (Array.isArray(cards)) recommendations.push(...cards);
         }
       } catch (e) {
-        console.error("加载推荐卡片失败:", e);
+        console.error('加载推荐卡片失败:', e);
       }
     }
   }
@@ -119,12 +118,10 @@ async function renderDashboardSlotsInner() {
     try {
       if (typeof slot.getBadges === 'function') {
         const result = await slot.getBadges();
-        if (Array.isArray(result)) {
-          badges.push(...result);
-        }
+        if (Array.isArray(result)) badges.push(...result);
       }
     } catch (e) {
-      console.error("加载插件角标失败:", e);
+      console.error('加载插件角标失败:', e);
     }
   }
 
@@ -134,42 +131,35 @@ async function renderDashboardSlotsInner() {
     try {
       if (typeof slot.getItems === 'function') {
         const result = await slot.getItems();
-        if (Array.isArray(result)) {
-          sidebarItems.push(...result);
-        }
+        if (Array.isArray(result)) sidebarItems.push(...result);
       }
     } catch (e) {
-      console.error("加载侧边栏插件条目失败:", e);
+      console.error('加载侧边栏插件条目失败:', e);
     }
   }
 
   if (focusSection && focusNav) {
     focusNav.innerHTML = '';
-    if (recommendations && recommendations.length > 0) {
-      const uncompletedCards = recommendations.filter(card => !card.completed);
-      if (uncompletedCards.length === 0) {
-        focusNav.innerHTML = `<div class="sidebar-empty-hint">今日待办全完成</div>`;
-      } else {
-        for (const card of uncompletedCards) {
-          const btnEl = document.createElement('button');
-          btnEl.className = 'sidebar-btn';
-          btnEl.innerHTML = `<span class="sidebar-btn-text" title="${escapeHtml(card.appName)}">${escapeHtml(card.appName)}</span>`;
-
-          btnEl.addEventListener('click', async () => {
-            try {
-              await api.launchAppByName(card.appName);
-            } catch (e) {
-              alert(`启动应用失败: ${e}`);
-            }
-          });
-          focusNav.appendChild(btnEl);
-        }
+    const uncompletedCards = recommendations.filter(card => !card.completed);
+    if (uncompletedCards.length > 0) {
+      for (const card of uncompletedCards) {
+        const btnEl = document.createElement('button');
+        btnEl.type = 'button';
+        btnEl.className = 'sidebar-btn';
+        btnEl.innerHTML = `<span class="sidebar-btn-text" title="${escapeHtml(card.appName)}">${escapeHtml(card.appName)}</span>`;
+        btnEl.addEventListener('click', async () => {
+          try {
+            await api.launchAppByName(card.appName);
+          } catch (e) {
+            showToast(`打开失败: ${e}`, 'error');
+          }
+        });
+        focusNav.appendChild(btnEl);
       }
+      focusSection.classList.remove('is-hidden');
     } else {
-      focusNav.innerHTML = `<div class="sidebar-empty-hint">暂无聚焦</div>`;
+      focusSection.classList.add('is-hidden');
     }
-    focusSection.classList.remove('is-hidden');
-    focusSection.classList.add('is-flex');
   }
 
   const pluginsSection = document.getElementById('sidebar-plugins-section');
@@ -177,46 +167,42 @@ async function renderDashboardSlotsInner() {
 
   if (pluginsSection && pluginsNav) {
     pluginsNav.innerHTML = '';
-    if (sidebarItems && sidebarItems.length > 0) {
+    if (sidebarItems.length > 0) {
       for (const item of sidebarItems) {
         const btnEl = document.createElement('button');
+        btnEl.type = 'button';
         btnEl.className = 'sidebar-btn';
         btnEl.innerHTML = `<span class="sidebar-btn-text" title="${escapeHtml(item.label)}">${escapeHtml(item.label)}</span>`;
         btnEl.addEventListener('click', () => {
-          if (typeof item.onClick === 'function') {
-            item.onClick();
-          }
+          if (typeof item.onClick === 'function') item.onClick();
         });
         pluginsNav.appendChild(btnEl);
       }
+      pluginsSection.classList.remove('is-hidden');
     } else {
-      pluginsNav.innerHTML = `<div class="sidebar-empty-hint">暂无插件</div>`;
+      pluginsSection.classList.add('is-hidden');
     }
-    pluginsSection.classList.remove('is-hidden');
-    pluginsSection.classList.add('is-flex');
   }
 
   document.querySelectorAll('.card-badge-plugin').forEach(b => b.remove());
   for (const item of badges) {
     if (!item || !item.appName) continue;
     const cardEl = document.querySelector(`.app-card[data-app-name="${CSS.escape(item.appName)}"]`);
-    if (cardEl) {
-      const badgeEl = document.createElement('div');
-      badgeEl.className = 'card-badge card-badge-plugin';
+    const titleLine = cardEl?.querySelector('.card-title-line');
+    if (titleLine) {
+      const badgeEl = document.createElement('span');
+      badgeEl.className = 'card-badge-plugin';
       badgeEl.textContent = item.badge;
-      badgeEl.style.backgroundColor = item.color || 'var(--accent)';
-      cardEl.appendChild(badgeEl);
+      titleLine.appendChild(badgeEl);
     }
   }
 
   const previewSlots = (window.WebBox?.dashboard?.slots?.['card-preview'] || []).filter(slot => !disabledList.includes(slot.pluginName));
-  
+
   for (const cardEl of document.querySelectorAll('.app-card')) {
     const appName = cardEl.getAttribute('data-app-name');
     const appId = cardEl.getAttribute('data-app-id');
-    const thumbnailEl = cardEl.querySelector('.card-thumbnail');
     const glassIconEl = cardEl.querySelector('.card-glass-icon');
-    if (!thumbnailEl) continue;
 
     let customIcon = null;
     for (const slot of cardIconSlots) {
@@ -250,26 +236,26 @@ async function renderDashboardSlotsInner() {
       if (typeof slot.getPreviews === 'function') {
         try {
           const list = await slot.getPreviews(appName);
-          if (Array.isArray(list)) {
-            appWidgets.push(...list);
-          }
-        } catch(e) {
+          if (Array.isArray(list)) appWidgets.push(...list);
+        } catch (e) {
           console.error(`获取 ${appName} getPreviews 列表失败:`, e);
         }
       } else if (typeof slot.getPreview === 'function') {
         try {
           const previewObj = await slot.getPreview(appName);
           if (previewObj) {
-            appWidgets.push({
-              id: 'default_widget',
-              name: '默认小组件',
-              render: slot.getPreview
-            });
+            appWidgets.push({ id: 'default_widget', name: '小组件', render: slot.getPreview });
           }
-        } catch(e) {
+        } catch (e) {
           console.error(`获取 ${appName} getPreview 失败:`, e);
         }
       }
+    }
+
+    const showAsTrigger = cardEl.querySelector('.show-as-trigger');
+    const submenuEl = cardEl.querySelector('.show-as-submenu');
+    if (showAsTrigger) {
+      showAsTrigger.classList.toggle('is-hidden', appWidgets.length === 0);
     }
 
     let currentMode = appPreviewSettings[appId];
@@ -277,14 +263,13 @@ async function renderDashboardSlotsInner() {
       currentMode = appWidgets.length > 0 ? appWidgets[0].id : 'icon';
     }
 
-    const submenuEl = cardEl.querySelector('.show-as-submenu');
-    if (submenuEl) {
+    if (submenuEl && appWidgets.length > 0) {
       submenuEl.innerHTML = '';
-      
+
       const iconItem = document.createElement('div');
       iconItem.className = 'submenu-item' + (currentMode === 'icon' ? ' active' : '');
       iconItem.setAttribute('tabindex', '0');
-      iconItem.textContent = '图标';
+      iconItem.textContent = '默认';
       iconItem.addEventListener('click', async (e) => {
         e.stopPropagation();
         await saveAppPreviewSettings(appId, 'icon');
@@ -304,10 +289,8 @@ async function renderDashboardSlotsInner() {
       });
     }
 
-    const oldWidget = thumbnailEl.querySelector('.card-widget-container');
+    const oldWidget = cardEl.querySelector('.card-widget-container');
     if (oldWidget) oldWidget.remove();
-
-    let widgetRendered = false;
 
     if (currentMode !== 'icon') {
       const targetWidget = appWidgets.find(w => w.id === currentMode);
@@ -315,27 +298,15 @@ async function renderDashboardSlotsInner() {
         try {
           const previewObj = await targetWidget.render(appName);
           if (previewObj && previewObj.type === 'html' && previewObj.html) {
-            if (glassIconEl) {
-              glassIconEl.classList.remove('is-flex');
-              glassIconEl.classList.add('is-hidden');
-            }
-
             const widgetContainer = document.createElement('div');
             widgetContainer.className = 'card-widget-container';
             widgetContainer.innerHTML = previewObj.html;
-
-            thumbnailEl.appendChild(widgetContainer);
-            widgetRendered = true;
+            cardEl.appendChild(widgetContainer);
           }
         } catch (e) {
           console.error(`渲染 ${appName} 的插件小组件失败:`, e);
         }
       }
-    }
-
-    if (!widgetRendered && glassIconEl) {
-      glassIconEl.classList.remove('is-hidden');
-      glassIconEl.classList.add('is-flex');
     }
   }
 }

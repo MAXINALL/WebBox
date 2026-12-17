@@ -1,5 +1,6 @@
 import { api } from '../../ipc.js';
 import { createCustomSelectComponent } from '../../components/custom-select.js';
+import { confirmDialog } from '../../utils/dom.js';
 import { updateLoggerConfig, showToast } from '../../utils/logger.js';
 
 let logLevelSelectComponent = null;
@@ -7,10 +8,10 @@ let currentLogLevel = 'info';
 let isLoggingEnabled = true;
 
 const LOG_LEVEL_OPTIONS = [
-  { label: 'Debug (全部详细调试)', value: 'debug' },
-  { label: 'Info (普通业务运行)', value: 'info' },
-  { label: 'Warn (仅警告与异常)', value: 'warn' },
-  { label: 'Error (仅严重错误)', value: 'error' },
+  { label: '调试', value: 'debug' },
+  { label: '常规', value: 'info' },
+  { label: '警告', value: 'warn' },
+  { label: '错误', value: 'error' },
 ];
 
 export async function loadLogsData() {
@@ -48,7 +49,7 @@ export async function loadLogsData() {
 
     await refreshLogContent();
   } catch (e) {
-    viewerEl.textContent = `加载日志配置失败: ${e}`;
+    viewerEl.textContent = `加载日志失败: ${e}`;
   }
 }
 
@@ -59,13 +60,13 @@ export async function refreshLogContent() {
   try {
     const lines = await api.getLogs(150);
     if (lines.length === 0) {
-      viewerEl.textContent = '【暂无日志记录】';
+      viewerEl.textContent = '暂无日志';
     } else {
       viewerEl.textContent = lines.join('\n');
       viewerEl.scrollTop = viewerEl.scrollHeight;
     }
   } catch (e) {
-    viewerEl.textContent = `读取日志内容失败: ${e}`;
+    viewerEl.textContent = `读取日志失败: ${e}`;
   }
 }
 
@@ -73,9 +74,9 @@ async function saveLogSettings() {
   try {
     const updated = await api.updateLogSettings(isLoggingEnabled, currentLogLevel);
     updateLoggerConfig(updated.enabled, updated.level);
-    showToast('日志配置已保存');
+    showToast('已保存');
   } catch (e) {
-    alert(`保存日志设置失败: ${e}`);
+    showToast(`保存失败: ${e}`, 'error');
   }
 }
 
@@ -98,21 +99,26 @@ export function initLogViewerEvents() {
       try {
         await api.openLogsFolder();
       } catch (e) {
-        alert(`打开日志目录失败: ${e}`);
+        showToast(`打开日志目录失败: ${e}`, 'error');
       }
     });
   }
 
   if (btnClearLogs) {
     btnClearLogs.addEventListener('click', async () => {
-      if (confirm('确定要清空所有已保存的系统日志吗？')) {
-        try {
-          await api.clearLogs();
-          await refreshLogContent();
-          showToast('日志已清空');
-        } catch (e) {
-          alert(`清空日志失败: ${e}`);
-        }
+      const ok = await confirmDialog({
+        title: '清空日志',
+        message: '确定清空所有已保存的日志文件？',
+        confirmText: '清空',
+        danger: true
+      });
+      if (!ok) return;
+      try {
+        await api.clearLogs();
+        await refreshLogContent();
+        showToast('日志已清空');
+      } catch (e) {
+        showToast(`清空日志失败: ${e}`, 'error');
       }
     });
   }
@@ -120,7 +126,7 @@ export function initLogViewerEvents() {
   if (btnRefreshLogs) {
     btnRefreshLogs.addEventListener('click', async () => {
       await refreshLogContent();
-      showToast('日志已刷新');
+      showToast('已刷新');
     });
   }
 
@@ -130,9 +136,9 @@ export function initLogViewerEvents() {
       if (viewerEl && viewerEl.textContent) {
         try {
           await navigator.clipboard.writeText(viewerEl.textContent);
-          showToast('日志已复制到剪贴板');
+          showToast('已复制到剪贴板');
         } catch (e) {
-          alert('复制失败');
+          showToast('复制失败', 'error');
         }
       }
     });

@@ -9,106 +9,96 @@
   </head>
 
   <body>
-    <!-- 主体两栏布局区域 -->
     <div class="dashboard-layout">
-      <!-- 左侧分类侧边栏 (纵向贯穿窗口) -->
       <aside class="sidebar">
         <div class="sidebar-logo" data-tauri-drag-region>
           <div class="logo-container" data-tauri-drag-region>
-            <svg class="logo-icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+            <svg class="logo-icon" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
               <path d="M910.222222 256a28.444444 28.444444 0 0 1 28.444445 28.444444v568.888889a85.333333 85.333333 0 0 1-85.333334 85.333334H199.111111a85.333333 85.333333 0 0 1-85.333333-85.333334V284.444444a28.444444 28.444444 0 0 1 28.444444-28.444444h768z m-234.666666 256h-298.666667a35.555556 35.555556 0 0 0 0 71.111111h298.666667a35.555556 35.555556 0 0 0 0-71.111111z" fill="var(--accent)"></path>
               <path d="M760.888889 81.777778c8.021333 0 15.701333 3.015111 21.560889 8.362666l2.787555 2.844445L930.133333 262.883556a32 32 0 0 1-46.108444 44.259555l-2.588445-2.702222-135.338666-158.634667H306.318222l-135.196444 158.890667c-10.638222 12.487111-28.814222 14.791111-42.126222 5.859555l-2.986667-2.247111a32 32 0 0 1-5.888-42.126222l2.275555-2.986667 144.782223-170.126222c5.205333-6.115556 12.515556-10.012444 20.394666-11.008l3.982223-0.256h469.333333z" fill="var(--accent)"></path>
             </svg>
           </div>
           <span class="logo-text">网页盒子</span>
         </div>
-        
-        <!-- 主页导航包 -->
+
         <div id="sidebar-main-nav" class="sidebar-nav-container">
           <div class="sidebar-header">分类</div>
           <div id="group-bar" class="group-list"></div>
-          
-          <!-- 新增专区 1：今日聚焦专区 -->
-          <div id="sidebar-focus-section" class="sidebar-section" style="display: none;">
-            <div class="sidebar-group-title">今日聚焦</div>
+
+          <div id="sidebar-focus-section" class="sidebar-section is-hidden">
+            <div class="sidebar-group-title">聚焦</div>
             <div id="sidebar-focus-nav" class="sidebar-sub-list"></div>
           </div>
 
-          <!-- 新增专区 2：插件扩展专区 -->
-          <div id="sidebar-plugins-section" class="sidebar-section" style="display: none;">
-            <div class="sidebar-group-title">插件扩展</div>
+          <div id="sidebar-plugins-section" class="sidebar-section is-hidden">
+            <div class="sidebar-group-title">扩展</div>
             <div id="sidebar-plugins-nav" class="sidebar-sub-list"></div>
           </div>
 
           <div class="sidebar-footer">
-            <button id="btn-global-settings" class="sidebar-btn">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <button id="btn-global-settings" class="sidebar-btn" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="3"></circle>
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
               </svg>
-              <span>全局设置</span>
+              <span>设置</span>
             </button>
           </div>
         </div>
 
-        <!-- 设置导航包 (默认隐藏) -->
         <div id="sidebar-settings-nav" class="sidebar-nav-container tab-content-hidden">
-          <button id="btn-global-cancel" class="sidebar-btn">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <button id="btn-global-cancel" class="sidebar-btn sidebar-back-btn" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="19" y1="12" x2="5" y2="12"></line>
               <polyline points="12 19 5 12 12 5"></polyline>
             </svg>
-            <span>返回应用</span>
-          </button>
-          
-          <div class="sidebar-group-title">常规</div>
-          <button class="settings-tab-btn active sidebar-btn" data-tab="general">
-            <span>常规设置</span>
-          </button>
-          <button class="settings-tab-btn sidebar-btn" data-tab="categories">
-            <span>应用分类</span>
+            <span>返回</span>
           </button>
 
-          <div class="sidebar-group-title">系统</div>
-          <button class="settings-tab-btn sidebar-btn" data-tab="backup">
-            <span>数据与备份</span>
+          <div class="sidebar-group-title">偏好</div>
+          <button class="settings-tab-btn active sidebar-btn" data-tab="general" type="button">
+            <span>常规</span>
           </button>
-          <button class="settings-tab-btn sidebar-btn" data-tab="storage">
-            <span>存储空间</span>
-          </button>
-          
-          <div class="sidebar-group-title">扩展</div>
-          <button class="settings-tab-btn sidebar-btn" data-tab="plugins">
-            <span>插件扩展</span>
+          <button class="settings-tab-btn sidebar-btn" data-tab="categories" type="button">
+            <span>分类</span>
           </button>
 
-          <div class="sidebar-group-title">诊断与关于</div>
-          <button class="settings-tab-btn sidebar-btn" data-tab="logs">
-            <span>系统日志</span>
+          <div class="sidebar-group-title">数据</div>
+          <button class="settings-tab-btn sidebar-btn" data-tab="backup" type="button">
+            <span>备份</span>
           </button>
-          <button class="settings-tab-btn sidebar-btn" data-tab="about">
-            <span>关于盒子</span>
+          <button class="settings-tab-btn sidebar-btn" data-tab="storage" type="button">
+            <span>存储</span>
+          </button>
+
+          <div class="sidebar-group-title">扩展与诊断</div>
+          <button class="settings-tab-btn sidebar-btn" data-tab="plugins" type="button">
+            <span>插件</span>
+          </button>
+          <button class="settings-tab-btn sidebar-btn" data-tab="logs" type="button">
+            <span>日志</span>
+          </button>
+          <button class="settings-tab-btn sidebar-btn" data-tab="about" type="button">
+            <span>关于</span>
           </button>
         </div>
       </aside>
 
-      <!-- 右侧主内容区域 -->
       <main class="main-container" id="main-content">
-        <!-- 自定义窗口标题栏 -->
         <header class="window-titlebar">
           <div class="titlebar-drag-area" data-tauri-drag-region></div>
           <div class="titlebar-controls">
-            <button id="titlebar-minimize" class="titlebar-btn" title="最小化">
+            <button id="titlebar-minimize" class="titlebar-btn" title="最小化" type="button">
               <svg width="10" height="1" viewBox="0 0 10 1" fill="none" stroke="currentColor" stroke-width="1.5">
                 <line x1="0" y1="0.5" x2="10" y2="0.5" />
               </svg>
             </button>
-            <button id="titlebar-maximize" class="titlebar-btn" title="最大化">
+            <button id="titlebar-maximize" class="titlebar-btn" title="最大化" type="button">
               <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5">
                 <rect x="0.5" y="0.5" width="9" height="9" />
               </svg>
             </button>
-            <button id="titlebar-close" class="titlebar-btn" title="关闭">
+            <button id="titlebar-close" class="titlebar-btn" title="关闭" type="button">
               <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5">
                 <line x1="0.75" y1="0.75" x2="9.25" y2="9.25" />
                 <line x1="9.25" y1="0.75" x2="0.75" y2="9.25" />
@@ -116,33 +106,42 @@
             </button>
           </div>
         </header>
-        <!-- 内容滚动视图区 -->
+
         <section class="content-area">
-          <!-- 主视图包裹层 -->
-          <div id="main-apps-view" class="view-flex-col" style="height: 100%;">
-            <!-- 空状态 -->
-            <div id="empty-state" class="empty-state" style="display: none;">
-              <svg class="empty-state-icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-              </svg>
-              <h3>暂无应用</h3>
-              <p>拖放 HTML 单文件或网页项目目录到此窗口即可添加应用。</p>
+          <div id="main-apps-view" class="view-flex-col apps-view-shell">
+            <div class="page-header">
+              <div class="page-header-title-wrap">
+                <h1 id="active-group-title" class="page-title">全部</h1>
+                <span id="active-group-count" class="page-count">0</span>
+              </div>
+              <button id="btn-add-app" class="btn-secondary btn-compact" type="button">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+                <span>添加</span>
+              </button>
             </div>
 
-            <!-- 应用卡片网格 -->
+            <div id="empty-state" class="empty-state is-hidden">
+              <svg class="empty-state-icon" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+              </svg>
+              <h3>拖入网页文件或文件夹</h3>
+              <button id="btn-empty-import" class="btn-secondary" type="button">选择文件夹</button>
+            </div>
+
             <div id="app-list" class="app-grid"></div>
           </div>
 
           <div id="settings-view" class="tab-content-hidden view-flex-col">
-            
-            <!-- 1. 常规设置 Tab (1:1 Codex 全局基类) -->
             <div id="tab-content-general" class="tab-content">
-              <h2 class="settings-page-title" style="margin-top: 0;">常规设置</h2>
+              <h2 class="settings-page-title">常规</h2>
               <div class="codex-card-group">
                 <div class="codex-settings-row">
                   <div class="codex-row-text">
-                    <div class="codex-row-title">默认启动分类</div>
-                    <div class="codex-row-desc">软件启动时主界面默认选中的应用分类</div>
+                    <div class="codex-row-title">启动分类</div>
+                    <div class="codex-row-desc">打开时默认显示的分组</div>
                   </div>
                   <div class="settings-row-control">
                     <div id="container-default-category-select"></div>
@@ -150,8 +149,8 @@
                 </div>
                 <div class="codex-settings-row">
                   <div class="codex-row-text">
-                    <div class="codex-row-title">主窗口始终置顶</div>
-                    <div class="codex-row-desc">将网页盒子主窗口固定在最顶层</div>
+                    <div class="codex-row-title">窗口置顶</div>
+                    <div class="codex-row-desc">保持主窗口位于最前</div>
                   </div>
                   <div class="settings-row-control">
                     <div class="switch-container">
@@ -163,28 +162,25 @@
               </div>
             </div>
 
-            <!-- 2. 应用分类 Tab (Codex 胶囊墙与内联快捷添加) -->
             <div id="tab-content-categories" class="tab-content tab-content-hidden">
-              <h2 class="settings-page-title" style="margin-top: 0;">应用分类</h2>
+              <h2 class="settings-page-title">分类</h2>
               <div class="codex-card-group">
-                <div class="codex-settings-row" style="flex-direction: column; align-items: stretch; gap: 12px;">
+                <div class="codex-settings-row codex-row-vertical">
                   <div class="codex-row-text">
-                    <div class="codex-row-title">已配置标签分类</div>
-                    <div class="codex-row-desc">支持点击快捷管理分类或点击右侧按钮原位添加</div>
+                    <div class="codex-row-title">标签分类</div>
                   </div>
                   <div id="custom-categories-wall" class="category-chips-wall"></div>
                 </div>
               </div>
             </div>
 
-            <!-- 3. 数据与备份 Tab -->
             <div id="tab-content-backup" class="tab-content tab-content-hidden">
-              <h2 class="settings-page-title" style="margin-top: 0;">数据与备份</h2>
+              <h2 class="settings-page-title">备份</h2>
               <div class="codex-card-group">
                 <div class="codex-settings-row">
                   <div class="codex-row-text">
-                    <div class="codex-row-title">启用自动备份</div>
-                    <div class="codex-row-desc">关闭应用时自动执行全局应用数据备份</div>
+                    <div class="codex-row-title">关闭时自动备份</div>
+                    <div class="codex-row-desc">关窗后保存应用数据快照</div>
                   </div>
                   <div class="settings-row-control">
                     <div class="switch-container">
@@ -193,98 +189,73 @@
                     </div>
                   </div>
                 </div>
-                <div class="codex-settings-row" style="flex-direction: column; align-items: stretch; gap: 12px;">
+                <div class="codex-settings-row codex-row-vertical">
                   <div class="codex-row-text">
-                    <div class="codex-row-title">全局备份目标目录</div>
-                    <div class="codex-row-desc">数据自动备份及版本恢复的目标文件夹</div>
+                    <div class="codex-row-title">备份目录</div>
                   </div>
-                  <div class="input-action-group" style="display: flex; gap: 10px;">
-                    <input type="text" id="global-backup-dir" class="form-input" placeholder="未设置全局备份目录（请点击选择或留空）" readonly style="flex: 1;" />
-                    <button id="btn-select-global-backup-dir" class="btn-codex-action">选择目录</button>
+                  <div class="input-action-group">
+                    <input type="text" id="global-backup-dir" class="form-input form-input-flex" placeholder="未设置" readonly />
+                    <button id="btn-select-global-backup-dir" class="btn-codex-action" type="button">选择</button>
                   </div>
                 </div>
               </div>
             </div>
-            
-            <!-- 4. 存储空间管理 Tab (图 2 全盘 Codex 重构，彻底废除旧 table) -->
+
             <div id="tab-content-storage" class="tab-content tab-content-hidden">
-              <h2 class="settings-page-title" style="margin-top: 0;">存储空间管理</h2>
-              
-              <!-- Codex 3段式指标板 -->
+              <h2 class="settings-page-title">存储</h2>
               <div class="codex-metric-board">
                 <div class="codex-metric-card">
-                  <span class="codex-metric-label">本体占用</span>
+                  <span class="codex-metric-label">应用</span>
                   <span id="storage-total-app" class="codex-metric-value">0 B</span>
                 </div>
                 <div class="codex-metric-card">
-                  <span class="codex-metric-label">缓存占用</span>
+                  <span class="codex-metric-label">缓存</span>
                   <span id="storage-total-cache" class="codex-metric-value">0 B</span>
                 </div>
                 <div class="codex-metric-card">
-                  <span class="codex-metric-label">备份占用</span>
+                  <span class="codex-metric-label">备份</span>
                   <span id="storage-total-backup" class="codex-metric-value">0 B</span>
                 </div>
               </div>
-
-              <!-- 应用存储明细 Codex 行卡片包 -->
-              <div id="storage-app-list" class="codex-card-group">
-                <!-- Dynamic Codex Storage Rows -->
-              </div>
+              <div id="storage-app-list" class="codex-card-group"></div>
             </div>
 
-            <!-- 5. 插件管理 Tab (1:1 Codex 原版原位子视图架构) -->
             <div id="tab-content-plugins" class="tab-content tab-content-hidden">
-              <!-- 列表主视图 -->
               <div id="plugins-list-view">
-                <h2 class="settings-page-title" style="margin-top: 0;">插件管理</h2>
-                
+                <h2 class="settings-page-title">插件</h2>
                 <div class="codex-card-group">
                   <div class="codex-settings-row">
                     <div class="codex-row-text">
-                      <div class="codex-row-title">本地插件文件夹</div>
-                      <div class="codex-row-desc">插件可以直接增强网页盒子的功能，支持直接拖拽插件包（.zip）至此自动化安装。</div>
+                      <div class="codex-row-title">插件目录</div>
+                      <div class="codex-row-desc">将 .zip 插件包拖入此处安装</div>
                     </div>
-                    <button id="btn-open-plugins-folder" class="btn-codex-action">打开插件文件夹</button>
+                    <button id="btn-open-plugins-folder" class="btn-codex-action" type="button">打开目录</button>
                   </div>
                 </div>
-                
-                <div class="settings-group-section-title">已安装插件列表</div>
-                <div id="installed-plugins-list" class="codex-card-group">
-                  <!-- Dynamic plugin cards -->
-                </div>
+                <div class="settings-group-section-title">已安装</div>
+                <div id="installed-plugins-list" class="codex-card-group"></div>
               </div>
 
-              <!-- 配置子视图 (1:1 复刻 Codex 原厂列表内原位平滑切页) -->
-              <div id="plugin-detail-view" style="display: none;">
-                <div style="margin-bottom: 12px;">
-                  <button id="btn-plugin-detail-back" class="codex-bare-arrow-btn-with-text">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <div id="plugin-detail-view" class="is-hidden">
+                <div class="plugin-detail-nav">
+                  <button id="btn-plugin-detail-back" class="codex-bare-arrow-btn-with-text" type="button">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                       <polyline points="15 18 9 12 15 6"></polyline>
                     </svg>
                     <span>返回</span>
                   </button>
                 </div>
-
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
-                  <h2 id="plugin-detail-title" class="settings-page-title" style="margin: 0;">配置 插件名称</h2>
-                </div>
-                <div id="plugin-detail-desc" style="color: var(--text-secondary); font-size: 13px; margin-bottom: 16px;">配置该插件的运行参数与选项，更改将实时自动生效。</div>
-
-                <div id="plugin-detail-form-body" class="codex-card-group">
-                  <!-- 动态渲染 Codex 卡片行表单 -->
-                </div>
+                <h2 id="plugin-detail-title" class="settings-page-title">插件设置</h2>
+                <div id="plugin-detail-form-body" class="codex-card-group"></div>
               </div>
             </div>
 
-            <!-- 6. 系统日志与诊断 Tab -->
             <div id="tab-content-logs" class="tab-content tab-content-hidden">
-              <h2 class="settings-page-title">日志与诊断</h2>
-              
+              <h2 class="settings-page-title">日志</h2>
               <div class="codex-card-group">
                 <div class="codex-settings-row">
                   <div class="codex-row-text">
-                    <div class="codex-row-title">启用本地日志记录</div>
-                    <div class="codex-row-desc">将系统运行状况、插件调用与异常记录至本地日志文件</div>
+                    <div class="codex-row-title">记录日志</div>
                   </div>
                   <div class="settings-row-control">
                     <div class="switch-container">
@@ -293,110 +264,63 @@
                     </div>
                   </div>
                 </div>
-
                 <div class="codex-settings-row">
                   <div class="codex-row-text">
-                    <div class="codex-row-title">日志记录级别</div>
-                    <div class="codex-row-desc">设置写入日志文件的最低事件过滤阈值（Debug / Info / Warn / Error）</div>
+                    <div class="codex-row-title">日志级别</div>
                   </div>
                   <div class="settings-row-control">
                     <div id="container-log-level-select"></div>
                   </div>
                 </div>
-
                 <div class="codex-settings-row plugin-settings-row-flex">
                   <div class="codex-row-text">
-                    <div class="codex-row-title">日志文件管理</div>
-                    <div class="codex-row-desc">日志文件保存于应用配置目录下的 logs 文件夹</div>
+                    <div class="codex-row-title">日志文件</div>
                   </div>
                   <div class="storage-row-actions">
-                    <button id="btn-open-logs-folder" class="btn-codex-action">打开日志目录</button>
-                    <button id="btn-clear-logs" class="btn-codex-action danger">清空日志</button>
+                    <button id="btn-open-logs-folder" class="btn-codex-action" type="button">打开目录</button>
+                    <button id="btn-clear-logs" class="btn-codex-action danger" type="button">清空</button>
                   </div>
                 </div>
               </div>
 
               <div class="settings-group-section-title log-viewer-header-row">
-                <span>实时日志视窗 (最近 150 条)</span>
+                <span>最近记录</span>
                 <div class="storage-row-actions">
-                  <button id="btn-refresh-logs" class="btn-codex-action btn-compact">刷新</button>
-                  <button id="btn-copy-logs" class="btn-codex-action btn-compact">复制全部</button>
+                  <button id="btn-refresh-logs" class="btn-codex-action btn-compact" type="button">刷新</button>
+                  <button id="btn-copy-logs" class="btn-codex-action btn-compact" type="button">复制</button>
                 </div>
               </div>
-
               <div class="log-viewer-container">
-                <pre id="log-viewer-box" class="log-viewer-box">正在加载日志...</pre>
+                <pre id="log-viewer-box" class="log-viewer-box">加载中...</pre>
               </div>
             </div>
 
-            <!-- 7. 关于 Tab (100% 复用全局基座规范) -->
             <div id="tab-content-about" class="tab-content tab-content-hidden">
-              <h2 class="settings-page-title" style="margin-top: 0;">关于</h2>
-
+              <h2 class="settings-page-title">关于</h2>
               <div class="codex-card-group">
                 <div class="codex-settings-row">
                   <div class="codex-row-text">
-                    <div class="codex-row-title">网页盒子 WebBox</div>
-                    <div class="codex-row-desc">轻量、独立、现代的本地网页应用宿主与插件扩展桌面平台</div>
+                    <div class="codex-row-title">网页盒子</div>
+                    <div class="codex-row-desc">本地网页容器</div>
                   </div>
                   <div class="settings-row-control">
-                    <span class="plugin-version-tag">v1.0.3 Desktop</span>
+                    <span class="plugin-version-tag">v1.0.3</span>
                   </div>
                 </div>
-
                 <div class="codex-settings-row">
                   <div class="codex-row-text">
-                    <div class="codex-row-title">系统内核架构</div>
-                    <div class="codex-row-desc">Tauri v2 + Rust 异步驱动 · WebView2 强隔离沙箱 · 双通道 API 同构</div>
-                  </div>
-                  <div class="settings-row-control">
-                    <span class="plugin-version-tag">Rust 2021 / Tokio</span>
-                  </div>
-                </div>
-
-                <div class="codex-settings-row">
-                  <div class="codex-row-text">
-                    <div class="codex-row-title">视觉设计规范</div>
-                    <div class="codex-row-desc">莫兰迪静谧极简设计 (Morandi Typographic Minimalism) · 纯粹 CSS Token 驱动</div>
-                  </div>
-                  <div class="settings-row-control">
-                    <span class="plugin-version-tag">Pure CSS Tokens</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="settings-group-section-title">系统状态与诊断</div>
-              <div class="codex-card-group">
-                <div class="codex-settings-row plugin-settings-row-flex">
-                  <div class="codex-row-text">
-                    <div class="codex-row-title">系统运行日志</div>
-                    <div class="codex-row-desc">实时查看全链路运行时事件、插件调用拦截与错误回溯</div>
+                    <div class="codex-row-title">数据目录</div>
                   </div>
                   <div class="storage-row-actions">
-                    <button id="btn-about-view-logs" class="btn-codex-action">查看系统日志</button>
+                    <button id="btn-about-open-config" class="btn-codex-action" type="button">打开目录</button>
                   </div>
                 </div>
-
-                <div class="codex-settings-row plugin-settings-row-flex">
-                  <div class="codex-row-text">
-                    <div class="codex-row-title">应用数据与存储沙箱</div>
-                    <div class="codex-row-desc">配置文件、独立 Web 存储、插件扩展与离线备份目录</div>
-                  </div>
-                  <div class="storage-row-actions">
-                    <button id="btn-about-open-config" class="btn-codex-action">打开数据目录</button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="settings-group-section-title">开源协议</div>
-              <div class="codex-card-group">
                 <div class="codex-settings-row">
                   <div class="codex-row-text">
-                    <div class="codex-row-title">MIT License</div>
-                    <div class="codex-row-desc">WebBox Desktop Application · 开放源代码软件</div>
+                    <div class="codex-row-title">运行日志</div>
                   </div>
-                  <div class="settings-row-control">
-                    <span class="plugin-version-tag">开源许可</span>
+                  <div class="storage-row-actions">
+                    <button id="btn-about-view-logs" class="btn-codex-action" type="button">查看</button>
                   </div>
                 </div>
               </div>
@@ -406,141 +330,128 @@
       </main>
     </div>
 
-    <!-- 拖拽文件覆盖层 -->
     <div id="drop-overlay" class="drop-overlay">
       <div class="drop-overlay-content">
-        <svg class="drop-icon" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="drop-icon" width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
           <polyline points="17 8 12 3 7 8"></polyline>
           <line x1="12" y1="3" x2="12" y2="15"></line>
         </svg>
-        <h2>释放以导入</h2>
-        <p>可以将 .html 文件或项目文件夹拖放到这里</p>
+        <h2>松开导入</h2>
       </div>
     </div>
 
-    <!-- 同名冲突 GUI 对话框 (取代原始 Prompt) -->
-    <div id="conflict-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="conflict-title" style="display: none;">
-      <div class="modal-content">
+    <dialog id="conflict-modal" class="modal-dialog" closedby="any" aria-labelledby="conflict-title">
+      <div class="modal-panel">
         <div class="modal-header">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--status-error)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-            <line x1="12" y1="9" x2="12" y2="13"></line>
-            <line x1="12" y1="17" x2="12.01" y2="17"></line>
-          </svg>
-          <h3 id="conflict-title">网页导入冲突</h3>
+          <h1 id="conflict-title" class="modal-title">同名应用</h1>
         </div>
-        <p id="conflict-message">检测到同名网页已存在，请选择您的操作：</p>
+        <p id="conflict-message" class="modal-desc"></p>
         <div class="modal-actions">
-          <button id="btn-conflict-overwrite" class="btn-primary">覆盖更新</button>
-          <button id="btn-conflict-rename" class="btn-secondary">重命名导入</button>
-          <button id="btn-conflict-cancel" class="btn-secondary">取消</button>
+          <button id="btn-conflict-cancel" class="btn-secondary" type="button" autofocus>取消</button>
+          <button id="btn-conflict-rename" class="btn-secondary" type="button">重命名</button>
+          <button id="btn-conflict-overwrite" class="btn-primary" type="button">覆盖更新</button>
         </div>
       </div>
-    </div>
+    </dialog>
 
-    <!-- 应用设置模态框 -->
-    <div id="settings-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-title" style="display: none;">
-      <div class="modal-content settings-modal-content">
+    <dialog id="settings-modal" class="modal-dialog" closedby="any" aria-labelledby="settings-title">
+      <div class="modal-panel modal-panel-wide">
         <div class="modal-header">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="3"></circle>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-          </svg>
-          <h3 id="settings-title">应用设置</h3>
+          <h1 id="settings-title" class="modal-title">应用设置</h1>
         </div>
         <div class="modal-body">
-          <!-- 基础设置 (双列并排紧凑网格) -->
-          <div class="settings-section" style="margin-bottom: 12px;">
-            <h4 style="margin-bottom: 8px;">基础信息</h4>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-              <div class="form-group" style="margin-bottom: 0;">
-                <label for="settings-app-name" style="margin-bottom: 4px; font-size: 12px;">应用名称</label>
-                <input type="text" id="settings-app-name" class="form-input" placeholder="请输入应用名称" />
+          <div class="settings-section">
+            <div class="modal-field-grid">
+              <div class="form-group">
+                <label for="settings-app-name" class="form-label">名称</label>
+                <input type="text" id="settings-app-name" class="form-input" placeholder="应用名称" autofocus />
               </div>
-              <div class="form-group" style="margin-bottom: 0;">
-                <label for="settings-app-group" style="margin-bottom: 4px; font-size: 12px;">分类标签</label>
-                <input type="text" id="settings-app-group" class="form-input" placeholder="如：健康、刷题 (留空为未分类)" />
+              <div class="form-group">
+                <label for="settings-app-group" class="form-label">分类</label>
+                <input type="text" id="settings-app-group" class="form-input" placeholder="留空为未分类" />
               </div>
             </div>
           </div>
-          
-          <!-- 备份管理 -->
-          <div class="settings-section" style="margin-bottom: 12px;">
-            <h4 style="margin-bottom: 6px;">数据备份与恢复</h4>
+
+          <div class="settings-section">
+            <div class="modal-section-label">备份与恢复</div>
             <div class="form-group-row-actions">
-              <button id="btn-settings-backup-now" class="btn-secondary">立即执行备份</button>
-              <button id="btn-settings-restore-now" class="btn-secondary">从备份恢复</button>
+              <button id="btn-settings-backup-now" class="btn-secondary" type="button">立即备份</button>
+              <button id="btn-settings-restore-now" class="btn-secondary" type="button">恢复备份</button>
               <span id="settings-backup-status" class="status-msg"></span>
             </div>
-            
-            <!-- 就地展开的备份还原选择区 -->
-            <div id="settings-restore-expand-area" class="settings-restore-area" style="display: none;">
-              <div style="font-size: 11px; color: var(--text-secondary);">请选择要还原的历史版本：</div>
-              <div style="width: 100%;">
-                <select id="settings-restore-select" class="form-select" style="width: 100%;"></select>
-              </div>
-              <div style="display: flex; justify-content: flex-end; gap: 8px; width: 100%;">
-                <button id="btn-settings-restore-confirm" class="btn-primary btn-compact">确定恢复</button>
-                <button id="btn-settings-restore-cancel" class="btn-secondary btn-compact">取消</button>
+            <div id="settings-restore-expand-area" class="settings-restore-area is-hidden">
+              <div id="container-restore-select" class="is-full-width"></div>
+              <div class="restore-actions-row">
+                <button id="btn-settings-restore-cancel" class="btn-secondary btn-compact" type="button">取消</button>
+                <button id="btn-settings-restore-confirm" class="btn-primary btn-compact" type="button">恢复此版本</button>
               </div>
             </div>
           </div>
-          <!-- 桌面快捷方式 -->
-          <div class="settings-section" style="margin-bottom: 8px;">
-            <h4 style="margin-bottom: 4px;">桌面快捷方式</h4>
-            <div class="form-group-row-actions" style="margin-top: 4px;">
-              <button id="btn-settings-shortcut" class="btn-secondary">创建桌面快捷方式</button>
+
+          <div class="settings-section">
+            <div class="modal-section-label">桌面快捷方式</div>
+            <div class="form-group-row-actions">
+              <button id="btn-settings-shortcut" class="btn-secondary" type="button">创建桌面快捷方式</button>
               <span id="settings-shortcut-status" class="status-msg"></span>
             </div>
           </div>
-
-          <!-- 局域网访问地址 (如果运行中显示) -->
-          <div class="settings-section" id="settings-lan-section" style="display: none;">
-            <h4>局域网共享访问</h4>
-            <div class="lan-url-container">
-              <p>同一局域网下的手机、平板可通过以下网址直接访问：</p>
-              <div class="lan-url-box">
-                <code id="settings-lan-url">http://192.168.1.100:54321</code>
-                <button id="btn-settings-copy-lan" class="btn-secondary">复制网址</button>
-              </div>
-            </div>
-          </div>
         </div>
         <div class="modal-actions">
-          <button id="btn-settings-save" class="btn-primary">保存</button>
-          <button id="btn-settings-cancel" class="btn-secondary">取消</button>
+          <button id="btn-settings-cancel" class="btn-secondary" type="button">取消</button>
+          <button id="btn-settings-save" class="btn-primary" type="button">保存</button>
         </div>
       </div>
-    </div>
+    </dialog>
 
-    <!-- 手机连接/扫码模态框 -->
-    <div id="mobile-connect-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="mobile-connect-title" style="display: none;">
-      <div class="modal-content" style="max-width: 380px;">
-        <div class="modal-header" style="justify-content: center; border-bottom: none; padding-bottom: 0;">
-          <h3 id="mobile-connect-title" style="font-size: 16px; font-weight: 600; color: var(--text-primary);">局域网设备连接</h3>
+    <dialog id="mobile-connect-modal" class="modal-dialog" closedby="any" aria-labelledby="mobile-connect-title">
+      <div class="modal-panel modal-panel-compact">
+        <div class="modal-header modal-header-centered">
+          <h1 id="mobile-connect-title" class="modal-title">局域网访问</h1>
         </div>
-        <div class="modal-body" style="display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 18px 0 12px 0;">
-          <p style="font-size: 12px; color: var(--text-secondary); line-height: 1.6; text-align: center; margin: 0 12px;">
-            请确保其他设备与本电脑连接在<strong>同一个 WiFi</strong> 下，然后扫描下方二维码即可无缝访问该子应用并交互。
-          </p>
-          <div style="width: 150px; height: 150px; background: #fff; padding: 8px; border-radius: 12px; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(0,0,0,0.05); box-shadow: var(--shadow-sm);">
-            <img id="mobile-connect-qr" style="width: 100%; height: 100%; object-fit: contain;" alt="连接二维码" />
+        <div class="modal-body modal-body-centered">
+          <p class="modal-desc modal-desc-centered">连接同一网络后扫码或复制地址访问</p>
+          <div class="qr-frame">
+            <img id="mobile-connect-qr" class="qr-image" alt="局域网访问二维码" />
           </div>
-          <div style="width: 100%; display: flex; gap: 10px; align-items: center; margin-top: 8px;">
-            <input type="text" id="mobile-connect-url-input" class="form-input" readonly style="flex: 1; text-align: center;" />
-            <button id="btn-mobile-connect-copy" class="btn-secondary">复制</button>
+          <div class="input-action-group is-full-width">
+            <input type="text" id="mobile-connect-url-input" class="form-input form-input-flex form-input-mono" readonly />
+            <button id="btn-mobile-connect-copy" class="btn-secondary" type="button">复制</button>
           </div>
         </div>
-        <div class="modal-actions" style="justify-content: center; border-top: none; padding-top: 0; width: 100%;">
-          <button id="btn-mobile-connect-close" class="btn-primary">关闭</button>
+        <div class="modal-actions modal-actions-split">
+          <button id="btn-mobile-connect-stop" class="btn-codex-action danger" type="button">停止共享</button>
+          <button id="btn-mobile-connect-close" class="btn-primary" type="button" autofocus>完成</button>
         </div>
       </div>
-    </div>
+    </dialog>
 
+    <dialog id="confirm-modal" class="modal-dialog" closedby="any" aria-labelledby="confirm-title">
+      <div class="modal-panel modal-panel-compact">
+        <div class="modal-header">
+          <h1 id="confirm-title" class="modal-title">确认操作</h1>
+        </div>
+        <p id="confirm-message" class="modal-desc"></p>
+        <div class="modal-actions">
+          <button id="btn-confirm-cancel" class="btn-secondary" type="button" autofocus>取消</button>
+          <button id="btn-confirm-ok" class="btn-primary" type="button">确认</button>
+        </div>
+      </div>
+    </dialog>
 
-
-
-
+    <dialog id="restore-modal" class="modal-dialog" closedby="any" aria-labelledby="restore-modal-title">
+      <div class="modal-panel modal-panel-compact">
+        <div class="modal-header">
+          <h1 id="restore-modal-title" class="modal-title">恢复备份</h1>
+        </div>
+        <p id="restore-modal-app-name" class="modal-desc"></p>
+        <div id="container-storage-restore-select" class="is-full-width"></div>
+        <div class="modal-actions">
+          <button id="btn-storage-restore-cancel" class="btn-secondary" type="button" autofocus>取消</button>
+          <button id="btn-storage-restore-confirm" class="btn-primary" type="button">恢复</button>
+        </div>
+      </div>
+    </dialog>
   </body>
 </html>

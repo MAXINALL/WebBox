@@ -1,40 +1,52 @@
 import { listen } from '@tauri-apps/api/event';
 import { api } from './ipc.js';
-import { bus } from './utils/event-bus.js';
+import { initDialogLightDismiss } from './utils/dom.js';
 import { initTitlebar } from './features/window/titlebar.js';
 import { renderAppList, addAppFromPath, setFilterGroup } from './features/cards/app-manager.js';
 import { renderGroupBar, initSettingsEvents, toggleView, setGlobalConfig } from './features/settings/global-settings.js';
 import { requestDashboardRefresh, renderDashboardSlots } from './features/dashboard/dashboard-slots.js';
 import { loadPluginsData } from './features/plugins/plugin-manager.js';
-import { initLogger } from './utils/logger.js';
+import { initLogger, showToast } from './utils/logger.js';
 
-// ── GPU 护栏：页面不可见时暂停一切 CSS 动画 ──
+// GPU 护栏：页面不可见时暂停全部 CSS 动画
 document.addEventListener('visibilitychange', () => {
   document.body.classList.toggle('webbox-anims-paused', document.hidden);
 });
 
+async function importFromPicker() {
+  try {
+    const folder = await api.pickFolder();
+    if (folder) {
+      await addAppFromPath(folder);
+    }
+  } catch (error) {
+    showToast(`导入失败: ${error}`, 'error');
+  }
+}
+
 async function init() {
   await initLogger();
+  initDialogLightDismiss();
   initTitlebar();
   initSettingsEvents();
   toggleView(false);
 
+  const btnAddApp = document.getElementById('btn-add-app');
+  if (btnAddApp) btnAddApp.addEventListener('click', importFromPicker);
+  const btnEmptyImport = document.getElementById('btn-empty-import');
+  if (btnEmptyImport) btnEmptyImport.addEventListener('click', importFromPicker);
+
   // 1. 加载全局配置
-  let globalConfig = null;
   try {
-    globalConfig = await api.getGlobalConfig();
+    const globalConfig = await api.getGlobalConfig();
     setGlobalConfig(globalConfig);
-    if (globalConfig && globalConfig.default_category) {
-      setFilterGroup(globalConfig.default_category);
-    } else {
-      setFilterGroup('全部');
-    }
+    setFilterGroup(globalConfig?.default_category || '全部');
   } catch (error) {
     console.error('加载全局配置失败:', error);
     setFilterGroup('全部');
   }
 
-  // 2. 加载应用列表与运行状态
+  // 2. 加载应用列表
   let apps = [];
   let running = [];
   try {
@@ -44,9 +56,7 @@ async function init() {
   }
   try {
     running = await api.getRunning();
-  } catch (error) {
-    console.error('获取运行中应用状态失败:', error);
-  }
+  } catch (error) {}
 
   renderAppList(apps, running);
   renderGroupBar(apps);
@@ -75,10 +85,10 @@ async function init() {
           if (path.toLowerCase().endsWith('.zip') && isPluginsTabOpen) {
             try {
               await api.installPluginFromZip(path);
-              alert('插件安装成功！');
+              showToast('插件已安装');
               loadPluginsData();
-            } catch(e) {
-              alert(`安装插件失败: ${e}`);
+            } catch (e) {
+              showToast(`安装插件失败: ${e}`, 'error');
             }
           } else {
             await addAppFromPath(path);

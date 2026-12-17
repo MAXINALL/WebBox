@@ -1,35 +1,52 @@
 import { api } from '../../ipc.js';
-import { escapeHtml, formatBytes, closeModalWithAnimation } from '../../utils/dom.js';
+import { formatBytes, openDialog, closeDialog } from '../../utils/dom.js';
 import { bus } from '../../utils/event-bus.js';
 import { showToast } from '../../utils/logger.js';
+import { createCustomSelectComponent } from '../../components/custom-select.js';
 import { getCachedRunning, renderAppList } from './app-manager.js';
 
 let modalAbortController = null;
 let mobileModalAC = null;
+let restoreSelectComponent = null;
 
-export function openMobileConnectModal(lanUrl) {
+function destroyRestoreSelect() {
+  if (restoreSelectComponent) {
+    restoreSelectComponent.destroy();
+    restoreSelectComponent = null;
+  }
+}
+
+export function openMobileConnectModal(appId, lanUrl) {
   const qrModal = document.getElementById('mobile-connect-modal');
   const qrImg = document.getElementById('mobile-connect-qr');
   const urlInput = document.getElementById('mobile-connect-url-input');
   const closeBtn = document.getElementById('btn-mobile-connect-close');
+  const stopBtn = document.getElementById('btn-mobile-connect-stop');
   const copyBtn = document.getElementById('btn-mobile-connect-copy');
 
   if (!qrModal || !qrImg || !urlInput) return;
 
   urlInput.value = lanUrl;
   qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(lanUrl)}`;
-  qrModal.classList.remove('is-hidden');
-  qrModal.classList.add('is-flex');
 
   if (mobileModalAC) mobileModalAC.abort();
   mobileModalAC = new AbortController();
   const { signal } = mobileModalAC;
 
+  const cleanup = async () => {
+    if (mobileModalAC) {
+      mobileModalAC.abort();
+      mobileModalAC = null;
+    }
+    await closeDialog(qrModal);
+  };
+
   if (copyBtn) {
+    copyBtn.textContent = '复制';
     copyBtn.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(lanUrl);
-        copyBtn.textContent = '已复制!';
+        copyBtn.textContent = '已复制';
         setTimeout(() => { copyBtn.textContent = '复制'; }, 1500);
       } catch (err) {
         showToast('复制链接失败', 'error');
@@ -37,15 +54,28 @@ export function openMobileConnectModal(lanUrl) {
     }, { signal });
   }
 
-  if (closeBtn) {
-    closeBtn.addEventListener('click', () => {
-      if (mobileModalAC) {
-        mobileModalAC.abort();
-        mobileModalAC = null;
+  if (stopBtn) {
+    stopBtn.addEventListener('click', async () => {
+      try {
+        await api.setAppLanShare(appId, false);
+        await cleanup();
+        showToast('已停止局域网共享');
+      } catch (err) {
+        showToast(`停止共享失败: ${err}`, 'error');
       }
-      closeModalWithAnimation(qrModal);
     }, { signal });
   }
+
+  if (closeBtn) {
+    closeBtn.addEventListener('click', cleanup, { signal });
+  }
+
+  qrModal.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    cleanup();
+  }, { signal });
+
+  openDialog(qrModal);
 }
 
 export function openAppSettings(app) {
@@ -54,9 +84,6 @@ export function openAppSettings(app) {
   const groupInput = document.getElementById('settings-app-group');
   const backupNowBtn = document.getElementById('btn-settings-backup-now');
   const backupStatus = document.getElementById('settings-backup-status');
-  const lanSection = document.getElementById('settings-lan-section');
-  const lanUrlCode = document.getElementById('settings-lan-url');
-  const copyLanBtn = document.getElementById('btn-settings-copy-lan');
   const saveBtn = document.getElementById('btn-settings-save');
   const cancelBtn = document.getElementById('btn-settings-cancel');
   const restoreBtn = document.getElementById('btn-settings-restore-now');
@@ -64,7 +91,7 @@ export function openAppSettings(app) {
   const shortcutStatus = document.getElementById('settings-shortcut-status');
 
   const restoreExpandArea = document.getElementById('settings-restore-expand-area');
-  const restoreSelect = document.getElementById('settings-restore-select');
+  const restoreMount = document.getElementById('container-restore-select');
   const restoreConfirmBtn = document.getElementById('btn-settings-restore-confirm');
   const restoreCancelBtn = document.getElementById('btn-settings-restore-cancel');
 
@@ -73,6 +100,7 @@ export function openAppSettings(app) {
   if (modalAbortController) {
     modalAbortController.abort();
   }
+  destroyRestoreSelect();
   modalAbortController = new AbortController();
   const { signal } = modalAbortController;
 
@@ -83,7 +111,6 @@ export function openAppSettings(app) {
   backupStatus.textContent = '';
   backupStatus.className = 'status-msg';
   if (restoreExpandArea) {
-    restoreExpandArea.classList.remove('is-flex');
     restoreExpandArea.classList.add('is-hidden');
   }
   if (shortcutStatus) {
@@ -91,28 +118,23 @@ export function openAppSettings(app) {
     shortcutStatus.className = 'status-msg';
   }
 
-  const cachedRunning = getCachedRunning();
-  const runningApp = cachedRunning.find(r => r.id === app.id);
-  if (runningApp && runningApp.lan_url) {
-    lanSection.classList.remove('is-hidden');
-    lanSection.classList.add('is-block');
-    lanUrlCode.textContent = runningApp.lan_url;
-  } else {
-    lanSection.classList.remove('is-block');
-    lanSection.classList.add('is-hidden');
-  }
-
-  const closeAndCleanup = () => {
+  const closeAndCleanup = async () => {
     if (modalAbortController) {
       modalAbortController.abort();
       modalAbortController = null;
     }
-    closeModalWithAnimation(modal);
+    destroyRestoreSelect();
+    await closeDialog(modal);
   };
 
   if (cancelBtn) {
     cancelBtn.addEventListener('click', closeAndCleanup, { signal });
   }
+
+  modal.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    closeAndCleanup();
+  }, { signal });
 
   if (shortcutBtn) {
     shortcutBtn.addEventListener('click', async () => {
@@ -123,7 +145,7 @@ export function openAppSettings(app) {
       try {
         await api.createDesktopShortcut(app.id);
         if (shortcutStatus) {
-          shortcutStatus.textContent = '快捷方式已创建于桌面';
+          shortcutStatus.textContent = '已创建于桌面';
           shortcutStatus.className = 'status-msg success';
         }
       } catch (e) {
@@ -137,7 +159,7 @@ export function openAppSettings(app) {
 
   if (restoreBtn) {
     restoreBtn.addEventListener('click', async () => {
-      if (!restoreExpandArea || !restoreSelect) return;
+      if (!restoreExpandArea || !restoreMount) return;
 
       let backups = [];
       try {
@@ -148,32 +170,38 @@ export function openAppSettings(app) {
       }
 
       if (backups.length === 0) {
-        showToast('暂无可用历史备份版本', 'warn');
+        showToast('暂无可用历史备份', 'warn');
         return;
       }
 
-      restoreSelect.innerHTML = backups.map(b => {
-        const sizeStr = formatBytes(b.size);
-        return `<option value="${escapeHtml(b.folder_name)}">${escapeHtml(b.formatted_time)} (大小: ${sizeStr})</option>`;
-      }).join('');
+      destroyRestoreSelect();
+      restoreMount.innerHTML = '';
+      const options = backups.map(b => ({
+        label: `${b.formatted_time} (${formatBytes(b.size)})`,
+        value: b.folder_name,
+      }));
+      restoreSelectComponent = createCustomSelectComponent({
+        options,
+        value: options[0].value,
+      });
+      restoreMount.appendChild(restoreSelectComponent.element);
 
       restoreExpandArea.classList.remove('is-hidden');
-      restoreExpandArea.classList.add('is-flex');
     }, { signal });
   }
 
   if (restoreCancelBtn) {
     restoreCancelBtn.addEventListener('click', () => {
       if (restoreExpandArea) {
-        restoreExpandArea.classList.remove('is-flex');
         restoreExpandArea.classList.add('is-hidden');
       }
+      destroyRestoreSelect();
     }, { signal });
   }
 
   if (restoreConfirmBtn) {
     restoreConfirmBtn.addEventListener('click', async () => {
-      const selectedFolder = restoreSelect.value;
+      const selectedFolder = restoreSelectComponent ? restoreSelectComponent.getValue() : '';
       if (!selectedFolder) return;
       restoreConfirmBtn.disabled = true;
       backupStatus.textContent = '还原中...';
@@ -181,10 +209,10 @@ export function openAppSettings(app) {
       try {
         await api.restoreBackup(app.id, selectedFolder);
         if (restoreExpandArea) {
-          restoreExpandArea.classList.remove('is-flex');
           restoreExpandArea.classList.add('is-hidden');
         }
-        backupStatus.textContent = '还原成功';
+        destroyRestoreSelect();
+        backupStatus.textContent = '已还原';
         backupStatus.className = 'status-msg success';
       } catch (e) {
         backupStatus.textContent = `还原失败: ${e}`;
@@ -201,25 +229,11 @@ export function openAppSettings(app) {
       backupStatus.className = 'status-msg';
       try {
         await api.backupApp(app.id);
-        backupStatus.textContent = '备份成功';
+        backupStatus.textContent = '已备份';
         backupStatus.className = 'status-msg success';
       } catch (e) {
         backupStatus.textContent = `备份失败: ${e}`;
         backupStatus.className = 'status-msg error';
-      }
-    }, { signal });
-  }
-
-  if (copyLanBtn) {
-    copyLanBtn.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(lanUrlCode.textContent);
-        copyLanBtn.textContent = '已复制!';
-        setTimeout(() => {
-          copyLanBtn.textContent = '复制网址';
-        }, 1500);
-      } catch (e) {
-        showToast('复制失败', 'error');
       }
     }, { signal });
   }
@@ -236,10 +250,10 @@ export function openAppSettings(app) {
 
       try {
         await api.updateApp(app.id, { name, tags });
-        closeAndCleanup();
+        await closeAndCleanup();
 
         const updatedApps = await api.listApps();
-        const updatedRunning = await api.getRunning();
+        const updatedRunning = getCachedRunning();
         renderAppList(updatedApps, updatedRunning);
         bus.emit('apps-updated', updatedApps);
       } catch (e) {
@@ -248,6 +262,5 @@ export function openAppSettings(app) {
     }, { signal });
   }
 
-  modal.classList.remove('is-hidden');
-  modal.classList.add('is-flex');
+  openDialog(modal);
 }

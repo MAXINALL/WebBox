@@ -335,7 +335,7 @@ export function initSettingsEvents() {
       try {
         await api.openPluginsFolder();
       } catch (e) {
-        alert(`打开插件文件夹失败: ${e}`);
+        showToast(`打开插件目录失败: ${e}`, 'error');
       }
     });
   }
@@ -385,7 +385,7 @@ export function initSettingsEvents() {
       try {
         await api.openConfigFolder();
       } catch (e) {
-        alert(`打开配置目录失败: ${e}`);
+        showToast(`打开配置目录失败: ${e}`, 'error');
       }
     });
   }
