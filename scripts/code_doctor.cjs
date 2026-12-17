@@ -67,13 +67,29 @@ function analyzeCSS() {
     usedTokens.set(t, (usedTokens.get(t) || 0) + 1);
   }
 
-  // 检查在 JS 和 HTML 中使用的 var(--xxx)
+  // 检查在业务前端源文件和 HTML 中使用的 var(--xxx)
+  function collectSourceFiles(dir, exts) {
+    const out = [];
+    if (!fs.existsSync(dir)) return out;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (fullPath.endsWith(path.join('components', 'liquid-glass'))) continue;
+        out.push(...collectSourceFiles(fullPath, exts));
+      } else if (entry.isFile() && exts.some((ext) => entry.name.endsWith(ext))) {
+        out.push(fullPath);
+      }
+    }
+    return out;
+  }
+
   const jsFiles = [
-    path.join(ROOT, 'src', 'main.js'),
-    path.join(ROOT, 'src', 'apps.js'),
-    path.join(ROOT, 'src', 'ipc.js'),
+    ...collectSourceFiles(path.join(ROOT, 'src'), ['.ts', '.tsx', '.js']),
     path.join(ROOT, 'src', 'index.html'),
   ];
+
+  // Tailwind v4 @theme / liquid-glass 运行时自动读取的系统级 Token
+  const runtimeTokens = new Set(['font-sans', 'font-mono', 'background', 'foreground', 'muted', 'muted-foreground', 'stage', 'glass-surface']);
 
   for (const f of jsFiles) {
     if (fs.existsSync(f)) {
@@ -87,7 +103,7 @@ function analyzeCSS() {
 
   // 找出定义了但未使用的 token
   for (const token of definedTokens) {
-    if (!usedTokens.has(token)) {
+    if (!usedTokens.has(token) && !runtimeTokens.has(token)) {
       stats.deadOrUnusedTokens.push(token);
     }
   }
@@ -122,18 +138,19 @@ function analyzeCSS() {
   console.log(`- styles.css 总体积: ${lines.length} 行 (${(cssContent.length / 1024).toFixed(1)} KB)`);
 }
 
-// 2. 扫描 JavaScript 代码架构与异味 (Code Smells)
+// 2. 扫描前端业务模块架构与异味 (Code Smells)
 function analyzeJS() {
-  logSection('2. JavaScript 架构、单文件体量与内联样式硬编码检查');
+  logSection('2. TypeScript / React 架构、单文件体量与内联样式硬编码检查');
   
-  function getJSFiles(dir) {
+  function getSourceFiles(dir) {
     const list = [];
     const entries = fs.readdirSync(dir, { withFileTypes: true });
     for (const entry of entries) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        list.push(...getJSFiles(fullPath));
-      } else if (entry.isFile() && entry.name.endsWith('.js')) {
+        if (fullPath.endsWith(path.join('components', 'liquid-glass'))) continue;
+        list.push(...getSourceFiles(fullPath));
+      } else if (entry.isFile() && /\.(ts|tsx|js)$/.test(entry.name)) {
         list.push({
           name: path.relative(ROOT, fullPath).replace(/\\/g, '/'),
           path: fullPath
@@ -143,7 +160,7 @@ function analyzeJS() {
     return list;
   }
 
-  const jsFiles = getJSFiles(path.join(ROOT, 'src'));
+  const jsFiles = getSourceFiles(path.join(ROOT, 'src'));
 
   for (const { name, path: filePath } of jsFiles) {
     if (!fs.existsSync(filePath)) continue;
@@ -154,13 +171,13 @@ function analyzeJS() {
       stats.largeFiles.push({ file: name, lines: lines.length });
     }
 
-    // 扫描 JS 里的直接 HTML 内联 style="..."
-    const inlineStyleRegex = /style\s*=\s*["']([^"']+)["']/g;
+    // 扫描模板与 JSX 里的内联 style="..." 或 style={{...}}
+    const inlineStyleRegex = /style\s*=\s*(?:["']([^"']+)["']|\{\{([^}]+)\}\})/g;
     let match;
     let fileInlineStyles = 0;
     while ((match = inlineStyleRegex.exec(content)) !== null) {
       fileInlineStyles++;
-      stats.inlineStylesInJS.push({ file: name, snippet: match[1].slice(0, 50) });
+      stats.inlineStylesInJS.push({ file: name, snippet: (match[1] || match[2] || '').slice(0, 50) });
     }
 
     // 扫描 DOM 直设 element.style.xxx
@@ -187,7 +204,7 @@ function analyzeJS() {
 // 3. 扫描注释质量与“口水话/打谜语/历史事故痕迹”
 function analyzeComments() {
   logSection('3. 代码注释质量、口水话与历史痕迹扫描');
-  const targetExts = ['.js', '.rs', '.css', '.html'];
+  const targetExts = ['.ts', '.tsx', '.js', '.rs', '.css', '.html'];
   
   function scanDir(dir) {
     const entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -195,6 +212,7 @@ function analyzeComments() {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         if (['node_modules', 'dist', 'target', '.git'].includes(entry.name)) continue;
+        if (fullPath.endsWith(path.join('components', 'liquid-glass'))) continue;
         scanDir(fullPath);
       } else if (entry.isFile()) {
         const ext = path.extname(entry.name);

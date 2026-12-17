@@ -4,42 +4,40 @@
 
 ---
 
-## 1. 设计系统与 Token 规范
+## 1. 技术栈与美学基线
 
-### 1.1 美学原则
-- **莫兰迪暖灰白极简**：以暖纸灰底色（`--bg-base: #f7f7f5`）、纯白工作面（`--bg-surface: #ffffff`）、炭黑主字（`--text-primary: #1a1917`）构成高对比低噪音界面，保持单一强调色（`--accent: #2563eb`）。
-- **无装饰克制**：禁止无信息价值的假封面渐变、运行状态指示点、Slogan 与冗余解释文案；二级操作收进按需展开的三点菜单。
-- **零硬编码色值**：`src/styles.css` 中除 `:root` 变量声明外，禁止裸写 `#hex`、`rgb()` / `rgba()`；HTML 与 JS 模板禁止出现内联 `style="..."`。
+- **技术栈**：React 19 + TypeScript + Tailwind CSS v4 + `bilalgursen/liquid-glass`（WebGL2 光学控件与浮层）。`src/components/liquid-glass/` 按上游原样拷贝，业务层仅通过 Props、语义 Class 与 `:root` Token 调用，不直接修改组件库内部文件。
+- **双外观中性秩序（Daylight Neutral & Obsidian Dark）**：
+  - 浅色模式以微冷云母灰外框（`--shell-bg: #f1f2f5`）承托纯白浮起主画布（`--pane-bg: #ffffff`），高对比深墨主强调（`--accent-bg: #111318`）；
+  - 深色模式采用黑曜石底色（`--shell-bg: #0b0c0f`）配深灰工作区（`--pane-bg: #12141a`）与纯白强调。
+- **零硬编码色值与零内联样式**：`src/styles.css` 在 `/* ===== 全局重置与基础样式 ===== */` 之后禁止裸写 `#hex`、`rgb()` / `rgba()`；业务 `.ts`/`.tsx` 与 `src/index.html` 禁止出现 `style="..."` 或 JSX `style={{...}}`。
+- **克制原则**：禁止无信息价值的假封面渐变、运行状态绿点、搜索框、Slogan 与冗余解释文案。
 
-### 1.2 全局 CSS 变量定义（41 个语义 Token）
-详见 [src/styles.css](file:///d:/Temp/Demo/WebAppBox/src/styles.css#L1-L57)：
-- **背景层级**：`--bg-base`、`--bg-surface`、`--bg-elevated`、`--bg-subtle`、`--bg-hover`、`--bg-btn-grey`、`--bg-btn-grey-hover`、`--bg-active-pill`、`--bg-backdrop`、`--bg-drop-overlay`、`--bg-placeholder`
-- **边框令牌**：`--border-default`、`--border-hover`、`--border-subtle`、`--border-focus`
-- **文字层级**：`--text-primary`、`--text-secondary`、`--text-muted`、`--text-inverse`
-- **状态与强调**：`--accent`、`--accent-subtle`、`--status-running`、`--status-error`、`--status-error-bg`、`--close-hover-bg`、`--scrollbar-thumb`、`--scrollbar-thumb-hv`
-- **阴影、圆角、字体与动效**：`--shadow-sm` / `md` / `lg`、`--radius-sm` / `md` / `lg` / `card` / `pill`、`--font-sans` / `mono`、`--ease-out` / `in`、`--duration-fast` / `normal`
+详见 [src/styles.css](file:///d:/Temp/Demo/WebAppBox/src/styles.css#L1-L115) 中的 `:root` 与 `[data-theme='dark']` 语义 Token 清单。
 
 ---
 
-## 2. 窗口与双栏布局
+## 2. 桌面双栏窗口架构（侧边栏 + 浮起主画布）
 
-- **默认窗口尺寸**：`860 × 580`（最小 `680 × 460`），自定义 `36px` 无边框标题栏，右上角窗口控制按钮为直角铺满（`46 × 36`），关闭按钮悬停使用 `--close-hover-bg`。
-- **左侧边栏（`196px`）**：应用标题、分类列表、按需显现的插件扩展区块（无条目时自动隐藏 `.is-hidden`）、底部固定「设置」入口。
-- **主内容区（居中限宽 `720px`）**：顶部页头展示当前分类标题、计数与「添加」按钮；空状态在无应用时通过 `.empty-state` 居中提示。
-
----
-
-## 3. 应用卡片与无感交互规范
-
-- **双列纯排版卡片（`.app-card`）**：横向排列 `38×38` 暖灰圆角图标徽章（`.card-icon-badge`）、应用名与分类摘要（`.card-meta`）、以及悬停/键盘聚焦/菜单打开时显现的三点菜单（`.card-more-dropdown`）。
-- **无感托管交互**：点击卡片主体直接触发启动服务并打开窗口；关闭窗口时由后端自动回收本地服务（仅在开启「局域网共享」时保持常驻）。
-- **层叠规范**：悬停或聚焦卡片提升 `z-index: 20`，菜单打开时（`.app-card:has(.card-more-dropdown.show)`）提升至 `z-index: 80` 且取消位移避免菜单被下排卡片遮挡。
+- **默认窗口尺寸**：`860 × 580`（最小 `680 × 460`），无边框透明主窗配合 Windows Mica。
+- **左侧边栏（`216px`）**：
+  - 主导航模式：应用标识（支持 `data-tauri-drag-region` 拖拽）、动态分类导航与数量计数、底部浅/深色外观切换及「设置」入口；
+  - 设置模式：「← 返回」与三组设置导航（偏好：常规/分类；数据：备份/存储；扩展与诊断：插件/日志/关于）。
+- **右侧浮起主画布（`.inset-pane`）**：带 `1px` 细描边与顶部微高光；集成式顶栏（`h-13`）提供分类/设置标题、空白拖拽区、唯一主按钮「添加」（仅应用视图）以及右上角窗口控制按钮（最小化/最大化/关闭）。
 
 ---
 
-## 4. 设置页与原生弹窗规范
+## 3. 自适应应用展示与按需交互
 
-- **设置页三段式骨架**：所有设置 Tab 统一遵循 `<h2 class="settings-page-title">` -> 可选 `.settings-group-section-title` -> `.codex-card-group` -> `.codex-settings-row`。
-- **原生 `<dialog>` 顶层体系（`.modal-dialog`）**：全站弹窗采用原生 `<dialog closedby="any">` 配合 `showModal()`、`@starting-style` 与 `transition-behavior: allow-discrete`，并支持 `prefers-reduced-motion` 降级与 `overscroll-behavior: contain`。
-- **`CustomSelect` 顶层渲染**：打开下拉时优先挂载至所属 `<dialog>`（否则 `document.body`）并启用 `popover="manual"` 避开 `inert` 与容器裁切，销毁时通过 `AbortController` 统一解绑监听器。
-- **GPU 护栏**：主窗口隐藏或最小化时挂载 `body.webbox-anims-paused`，全面暂停动画与过渡。
+- **真实封面优先 + 无图紧凑降级**：
+  - 优先加载 `{config_dir}/thumbnails/{id}.*` 自定义封面或应用根目录 `{cover,preview}.{svg,png,jpg,jpeg,webp}`，以 `16:10` 比例渲染在卡片上半区；若设为焦点置顶（`pinned`）且有多个封面应用，在宽屏下自动跨 2 列展示；
+  - 尚未配置封面的应用自动渲染为紧凑「图标 + 名称」卡片（`.app-card-surface`，`72px` 高），不留空白占位框。
+  - 所有布局采用响应式 `auto-fill` 网格，适应任意应用数量（`0` 到多屏滚动）与窗口宽度。
+- **零常驻按钮堆叠**：卡片静态下仅保留应用名与按需显示的「局域网」标识；点击主体直接启动服务并打开独立窗口；支持拖拽排序（`reorderApps`）；右键卡片任意区域或悬停点击右上角 `28×28` 图标按钮展开毛玻璃上下文菜单（`.glass-context-menu`）。
+
+---
+
+## 4. 设置页、弹窗与 GPU 护栏
+
+- **统一细分割行骨架**：7 个设置 Tab 统一使用 `.hairline-row` 分割行，搭配 `bilalgursen/liquid-glass` 的 `Switch`、`GlassSelect`、`GlassButton` 与 `GlassDialog`。
+- **GPU 护栏**：窗口隐藏至托盘或页面不可见时挂载 `body.webbox-anims-paused`，全面暂停动画与过渡。
