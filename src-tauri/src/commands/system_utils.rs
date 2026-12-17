@@ -61,39 +61,47 @@ pub async fn create_desktop_shortcut(
     id: String,
     config: State<'_, Mutex<AppConfig>>,
 ) -> Result<(), String> {
-    let cfg = config.lock().await;
-    let app = cfg.apps.iter().find(|a| a.id == id)
-        .ok_or_else(|| format!("找不到应用: {}", id))?;
+    let app_name = {
+        let cfg = config.lock().await;
+        let app = cfg.apps.iter().find(|a| a.id == id)
+            .ok_or_else(|| format!("找不到应用: {}", id))?;
+        app.name.clone()
+    };
 
-    let exe_path = std::env::current_exe()
-        .map_err(|e| format!("无法获取当前可执行文件路径: {}", e))?;
-    let desktop_dir = dirs::desktop_dir()
-        .ok_or_else(|| "无法获取桌面目录路径".to_string())?;
+    tokio::task::spawn_blocking(move || -> Result<(), String> {
+        let exe_path = std::env::current_exe()
+            .map_err(|e| format!("无法获取当前可执行文件路径: {}", e))?;
+        let desktop_dir = dirs::desktop_dir()
+            .ok_or_else(|| "无法获取桌面目录路径".to_string())?;
 
-    let shortcut_path = desktop_dir.join(format!("{}.lnk", app.name));
-    let target_path = exe_path.to_string_lossy().to_string();
-    let arguments = format!("--open-app {}", id);
+        let safe_name = sanitize_filename(&app_name);
+        let shortcut_path = desktop_dir.join(format!("{}.lnk", safe_name));
+        let target_path = exe_path.to_string_lossy().to_string();
+        let arguments = format!("--open-app {}", id);
 
-    let script = format!(
-        "$WshShell = New-Object -ComObject WScript.Shell; \
-         $Shortcut = $WshShell.CreateShortcut('{}'); \
-         $Shortcut.TargetPath = '{}'; \
-         $Shortcut.Arguments = '{}'; \
-         $Shortcut.Save()",
-        shortcut_path.to_string_lossy(),
-        target_path,
-        arguments
-    );
+        let script = format!(
+            "$WshShell = New-Object -ComObject WScript.Shell; \
+             $Shortcut = $WshShell.CreateShortcut('{}'); \
+             $Shortcut.TargetPath = '{}'; \
+             $Shortcut.Arguments = '{}'; \
+             $Shortcut.Save()",
+            escape_ps_single_quoted(&shortcut_path.to_string_lossy()),
+            escape_ps_single_quoted(&target_path),
+            escape_ps_single_quoted(&arguments)
+        );
 
-    let output = run_powershell_script(&script)
-        .map_err(|e| format!("无法启动 powershell 创建快捷方式: {}", e))?;
+        let output = run_powershell_script(&script)
+            .map_err(|e| format!("无法启动 powershell 创建快捷方式: {}", e))?;
 
-    if !output.status.success() {
-        let err_msg = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("创建快捷方式失败: {}", err_msg));
-    }
+        if !output.status.success() {
+            let err_msg = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("创建快捷方式失败: {}", err_msg));
+        }
 
-    Ok(())
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("创建快捷方式任务失败: {}", e))?
 }
 
 #[tauri::command]
@@ -281,15 +289,21 @@ pub fn get_initialization_script() -> String {
                                     continue;
                                 }
                                 let main_filename = manifest.main.unwrap_or_else(|| "index.js".to_string());
+                                if main_filename.contains("..")
+                                    || main_filename.contains(':')
+                                    || main_filename.starts_with('/')
+                                    || main_filename.starts_with('\\')
+                                {
+                                    continue;
+                                }
                                 let main_path = path.join(main_filename);
                                 if main_path.exists() {
                                     if let Ok(js_content) = std::fs::read_to_string(&main_path) {
+                                        let name_json = serde_json::to_string(&manifest.name)
+                                            .unwrap_or_else(|_| "\"unknown\"".to_string());
                                         script.push_str(&format!(
-                                            "\ntry {{\n  (function(WebBox, exports) {{\n{}\n  }})(window.createPluginSandbox(window.WebBox, '{}'), window.WebBoxPlugins['{}'] = {{}});\n}} catch (e) {{\n  console.error('[WebBox] 加载/执行插件 {} 失败:', e);\n}}\n",
-                                            js_content,
-                                            manifest.name,
-                                            manifest.name,
-                                            manifest.name
+                                            "\ntry {{\n  (function(WebBox, exports) {{\n{}\n  }})(window.createPluginSandbox(window.WebBox, {name_json}), window.WebBoxPlugins[{name_json}] = {{}});\n}} catch (e) {{\n  console.error('[WebBox] 加载/执行插件', {name_json}, '失败:', e);\n}}\n",
+                                            js_content
                                         ));
                                     }
                                 }
@@ -736,4 +750,17 @@ pub async fn open_config_folder(app_handle: tauri::AppHandle) -> Result<(), Stri
             .map_err(|e| format!("打开配置目录失败: {}", e))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_filename_cleans_windows_illegal_chars() {
+        assert_eq!(sanitize_filename("a<b>c:d\"e/f\\g|h?i*j"), "a_b_c_d_e_f_g_h_i_j");
+        assert_eq!(sanitize_filename("  ...  "), "app");
+        assert_eq!(sanitize_filename("期末题库'v1"), "期末题库'v1");
+        assert_eq!(escape_ps_single_quoted("a'b'c"), "a''b''c");
+    }
 }

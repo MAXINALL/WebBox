@@ -53,11 +53,7 @@
       return [];
     },
     fs: {
-      write: async (filename, content) => {
-        const r = await invoke('write_shared_data', { filename, content });
-        try { await invoke('notify_dashboard_updated'); } catch (e) {}
-        return r;
-      },
+      write: async (filename, content) => invoke('write_shared_data', { filename, content }),
       read: async (filename) => invoke('read_shared_data', { filename }),
       list: async (subdir) => invoke('list_shared_data', { subdir }),
       remove: async (filename) => invoke('remove_shared_data', { filename }),
@@ -176,10 +172,11 @@
         if (!p || disabled.includes(p.name)) continue;
         try {
           const jsCode = await invoke('get_plugin_script', { name: p.name });
+          const pluginNameJson = JSON.stringify(p.name);
           const scriptEl = document.createElement('script');
           scriptEl.textContent = `(function(WebBox, exports){
 ${jsCode}
-})(window.createPluginSandbox(window.WebBox, '${p.name}'), window.WebBoxPlugins['${p.name}'] = {});`;
+})(window.createPluginSandbox(window.WebBox, ${pluginNameJson}), window.WebBoxPlugins[${pluginNameJson}] = {});`;
           document.body.appendChild(scriptEl);
         } catch (e) {
           console.error('[WebBox LAN] 加载插件 ' + p.name + ' 失败:', e);

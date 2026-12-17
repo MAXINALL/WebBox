@@ -24,11 +24,17 @@ pub fn get_shared_data_path(filename: &str) -> Result<PathBuf, String> {
     Ok(target)
 }
 
-#[tauri::command]
-pub async fn write_shared_data(filename: String, content: String) -> Result<(), String> {
-    let _lock = SHARED_DATA_LOCK.lock().map_err(|e| e.to_string())?;
-    let path = get_shared_data_path(&filename)?;
-    
+/// 判断相对路径是否命中下划线开头的系统保留文件或目录（如 `_schedules.json`、`_plugin_settings/...`）
+pub fn is_system_reserved_file(filename: &str) -> bool {
+    filename
+        .split(['/', '\\'])
+        .any(|part| !part.is_empty() && part.starts_with('_'))
+}
+
+fn write_shared_data_sync(filename: &str, content: &str) -> Result<(), String> {
+    let _lock = SHARED_DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let path = get_shared_data_path(filename)?;
+
     if let Some(parent) = path.parent() {
         if !parent.exists() {
             std::fs::create_dir_all(parent).map_err(|e| format!("创建子目录失败: {}", e))?;
@@ -38,50 +44,9 @@ pub async fn write_shared_data(filename: String, content: String) -> Result<(), 
     std::fs::write(&path, content).map_err(|e| format!("写入文件失败: {}", e))
 }
 
-#[tauri::command]
-pub async fn read_shared_data(filename: String) -> Result<Option<String>, String> {
-    let _lock = SHARED_DATA_LOCK.lock().map_err(|e| e.to_string())?;
-    let path = get_shared_data_path(&filename)?;
-
-    if !path.exists() {
-        return Ok(None);
-    }
-
-    let content = std::fs::read_to_string(&path).map_err(|e| format!("读取文件失败: {}", e))?;
-    Ok(Some(content))
-}
-
-#[tauri::command]
-pub async fn list_shared_data(subdir: Option<String>) -> Result<Vec<String>, String> {
-    let _lock = SHARED_DATA_LOCK.lock().map_err(|e| e.to_string())?;
-    let base_dir = crate::config::config_dir().join("shared_data");
-    let target_dir = if let Some(sub) = subdir {
-        get_shared_data_path(&sub)?
-    } else {
-        base_dir.clone()
-    };
-
-    if !target_dir.exists() || !target_dir.is_dir() {
-        return Ok(Vec::new());
-    }
-
-    let mut result = Vec::new();
-    let entries = std::fs::read_dir(&target_dir).map_err(|e| format!("读取目录失败: {}", e))?;
-
-    for entry in entries.flatten() {
-        if let Ok(rel) = entry.path().strip_prefix(&base_dir) {
-            let rel_str = rel.to_string_lossy().replace('\\', "/");
-            result.push(rel_str);
-        }
-    }
-
-    Ok(result)
-}
-
-#[tauri::command]
-pub async fn remove_shared_data(filename: String) -> Result<(), String> {
-    let _lock = SHARED_DATA_LOCK.lock().map_err(|e| e.to_string())?;
-    let path = get_shared_data_path(&filename)?;
+fn remove_shared_data_sync(filename: &str) -> Result<(), String> {
+    let _lock = SHARED_DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let path = get_shared_data_path(filename)?;
 
     if path.exists() {
         if path.is_dir() {
@@ -95,14 +60,120 @@ pub async fn remove_shared_data(filename: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub async fn write_shared_data(filename: String, content: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || write_shared_data_sync(&filename, &content))
+        .await
+        .map_err(|e| format!("写入任务失败: {}", e))?
+}
+
+/// 局域网写入入口：禁止覆写任何下划线开头的系统保留配置
+pub async fn write_shared_data_lan(filename: String, content: String) -> Result<(), String> {
+    if is_system_reserved_file(&filename) {
+        return Err("局域网禁止修改系统保留文件".to_string());
+    }
+    write_shared_data(filename, content).await
+}
+
+#[tauri::command]
+pub async fn read_shared_data(filename: String) -> Result<Option<String>, String> {
+    tokio::task::spawn_blocking(move || {
+        let _lock = SHARED_DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let path = get_shared_data_path(&filename)?;
+
+        if !path.exists() {
+            return Ok(None);
+        }
+
+        let content = std::fs::read_to_string(&path).map_err(|e| format!("读取文件失败: {}", e))?;
+        Ok(Some(content))
+    })
+    .await
+    .map_err(|e| format!("读取任务失败: {}", e))?
+}
+
+#[tauri::command]
+pub async fn list_shared_data(subdir: Option<String>) -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(move || {
+        let _lock = SHARED_DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let base_dir = crate::config::config_dir().join("shared_data");
+        let target_dir = if let Some(sub) = subdir {
+            get_shared_data_path(&sub)?
+        } else {
+            base_dir.clone()
+        };
+
+        if !target_dir.exists() || !target_dir.is_dir() {
+            return Ok(Vec::new());
+        }
+
+        let mut result = Vec::new();
+        let entries = std::fs::read_dir(&target_dir).map_err(|e| format!("读取目录失败: {}", e))?;
+
+        for entry in entries.flatten() {
+            if let Ok(rel) = entry.path().strip_prefix(&base_dir) {
+                let rel_str = rel.to_string_lossy().replace('\\', "/");
+                result.push(rel_str);
+            }
+        }
+
+        Ok(result)
+    })
+    .await
+    .map_err(|e| format!("列举目录任务失败: {}", e))?
+}
+
+#[tauri::command]
+pub async fn remove_shared_data(filename: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || remove_shared_data_sync(&filename))
+        .await
+        .map_err(|e| format!("删除任务失败: {}", e))?
+}
+
+/// 局域网删除入口：禁止删除任何下划线开头的系统保留配置
+pub async fn remove_shared_data_lan(filename: String) -> Result<(), String> {
+    if is_system_reserved_file(&filename) {
+        return Err("局域网禁止修改系统保留文件".to_string());
+    }
+    remove_shared_data(filename).await
+}
+
+#[tauri::command]
 pub async fn shared_data_exists(filename: String) -> Result<bool, String> {
-    let _lock = SHARED_DATA_LOCK.lock().map_err(|e| e.to_string())?;
-    let path = get_shared_data_path(&filename)?;
-    Ok(path.exists())
+    tokio::task::spawn_blocking(move || {
+        let _lock = SHARED_DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let path = get_shared_data_path(&filename)?;
+        Ok(path.exists())
+    })
+    .await
+    .map_err(|e| format!("检查文件存在任务失败: {}", e))?
 }
 
 #[tauri::command]
 pub async fn get_shared_data_base_path() -> Result<String, String> {
     let base_dir = crate::config::config_dir().join("shared_data");
     Ok(base_dir.to_string_lossy().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn system_reserved_file_detection() {
+        assert!(is_system_reserved_file("_schedules.json"));
+        assert!(is_system_reserved_file("_disabled_plugins.json"));
+        assert!(is_system_reserved_file("_plugin_settings/clock.json"));
+        assert!(is_system_reserved_file(r"sub\_hidden.json"));
+        assert!(!is_system_reserved_file("quiz/progress_v1.json"));
+        assert!(!is_system_reserved_file("notes.json"));
+    }
+
+    #[test]
+    fn shared_data_path_blocks_traversal() {
+        assert!(get_shared_data_path("../apps.json").is_err());
+        assert!(get_shared_data_path(r"..\apps.json").is_err());
+        assert!(get_shared_data_path("C:\\Windows\\win.ini").is_err());
+        assert!(get_shared_data_path("/etc/passwd").is_err());
+        assert!(get_shared_data_path("quiz/bank.json").is_ok());
+    }
 }

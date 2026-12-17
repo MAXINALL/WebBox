@@ -238,7 +238,7 @@ async fn handle_http_invoke(
             #[derive(Deserialize)]
             struct Args { filename: String, content: String }
             match serde_json::from_value::<Args>(payload.args) {
-                Ok(args) => crate::commands::write_shared_data(args.filename, args.content).await
+                Ok(args) => crate::commands::write_shared_data_lan(args.filename, args.content).await
                     .map(|_| serde_json::Value::Null),
                 Err(e) => Err(format!("参数解析失败: {}", e)),
             }
@@ -265,7 +265,7 @@ async fn handle_http_invoke(
             #[derive(Deserialize)]
             struct Args { filename: String }
             match serde_json::from_value::<Args>(payload.args) {
-                Ok(args) => crate::commands::remove_shared_data(args.filename).await
+                Ok(args) => crate::commands::remove_shared_data_lan(args.filename).await
                     .map(|_| serde_json::Value::Null),
                 Err(e) => Err(format!("参数解析失败: {}", e)),
             }
@@ -346,15 +346,8 @@ async fn handle_http_invoke(
 async fn print_request_log(req: Request<Body>, next: Next) -> Response {
     let method = req.method().clone();
     let path = req.uri().path().to_string();
-    let headers = req.headers().clone();
-    
-    println!("[WebBox HTTP Debug Log] 收到请求: {} {}", method, path);
-    if let Some(auth) = headers.get("Authorization") {
-        println!("  - [Debug] Authorization Header: {:?}", auth);
-    }
-    
     let response = next.run(req).await;
-    println!("[WebBox HTTP Debug Log] 响应完成: {} {} -> 状态码: {}", method, path, response.status());
+    println!("[WebBox HTTP] {} {} -> {}", method, path, response.status());
     response
 }
 

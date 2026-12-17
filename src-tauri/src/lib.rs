@@ -25,9 +25,11 @@ fn set_main_anims_paused(app: &tauri::AppHandle, paused: bool) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let mut builder = tauri::Builder::default();
-
-    builder = builder.plugin(tauri_plugin_mcp_bridge::Builder::new().bind_address("0.0.0.0").build());
+    #[cfg(debug_assertions)]
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_mcp_bridge::Builder::new().bind_address("127.0.0.1").build());
+    #[cfg(not(debug_assertions))]
+    let builder = tauri::Builder::default();
 
     builder
         // ── 插件 ──

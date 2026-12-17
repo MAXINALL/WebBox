@@ -184,6 +184,20 @@ pub async fn backup_app_data_if_needed(id: &str, global_backup_dir: &str, app_ha
     Ok(())
 }
 
+/// 校验备份目录名：必须以 `{id}_backup_` 开头且不含路径穿越字符
+pub fn validate_backup_folder_name(id: &str, folder_name: &str) -> Result<(), String> {
+    let prefix = format!("{}_backup_", id);
+    if !folder_name.starts_with(&prefix)
+        || folder_name.contains("..")
+        || folder_name.contains('/')
+        || folder_name.contains('\\')
+        || folder_name.contains(':')
+    {
+        return Err("备份目录名称非法。".to_string());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn restore_backup(
     id: String,
@@ -196,6 +210,7 @@ pub async fn restore_backup(
     if running.contains_key(&id) {
         return Err("应用正在运行中，无法从备份恢复，请先停止应用。".to_string());
     }
+    drop(running);
 
     let global_backup_dir = {
         let cfg = config.lock().await;
@@ -209,14 +224,20 @@ pub async fn restore_backup(
         _ => return Err("未配置全局备份目录，无法还原。".to_string()),
     };
 
-    let prefix = format!("{}_backup_", id);
-    if !backup_folder_name.starts_with(&prefix) {
-        return Err("备份目录名称非法。".to_string());
-    }
+    validate_backup_folder_name(&id, &backup_folder_name)?;
 
+    let backup_parent_canon = Path::new(&b_dir)
+        .canonicalize()
+        .map_err(|_| "全局备份根目录不存在".to_string())?;
     let backup_path = Path::new(&b_dir).join(&backup_folder_name);
     if !backup_path.exists() {
         return Err("选中的备份目录不存在，请刷新重试。".to_string());
+    }
+    let backup_canon = backup_path
+        .canonicalize()
+        .map_err(|_| "无法解析选中的备份目录".to_string())?;
+    if !backup_canon.starts_with(&backup_parent_canon) {
+        return Err("备份目录路径越界。".to_string());
     }
 
     let app_local_data = app_handle.path().app_local_data_dir()
@@ -372,4 +393,17 @@ pub async fn clear_app_backup(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_backup_folder_blocks_traversal() {
+        assert!(validate_backup_folder_name("abc12345", "abc12345_backup_20260822_120000").is_ok());
+        assert!(validate_backup_folder_name("abc12345", "abc12345_backup_../evil").is_err());
+        assert!(validate_backup_folder_name("abc12345", "other_backup_20260822_120000").is_err());
+        assert!(validate_backup_folder_name("abc12345", "abc12345_backup_a/b").is_err());
+    }
 }
