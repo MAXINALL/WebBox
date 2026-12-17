@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { GlassButton } from '@/components/liquid-glass';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { GlassSelect } from '@/components/liquid-glass/glass-select';
@@ -35,9 +35,20 @@ export function GeneralSettingsTab({
   });
 
   const options = Array.from(categorySet).map((cat) => ({ value: cat, label: cat }));
+  const [glassSync, setGlassSync] = useState(false);
+
+  useEffect(() => {
+    const t1 = window.setTimeout(() => setGlassSync(true), 120);
+    const t2 = window.setTimeout(() => setGlassSync(false), 260);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, []);
 
   return (
-    <div className="max-w-2xl">
+    <div className="max-w-2xl pr-3">
+      {glassSync && <span aria-hidden data-theme={darkTheme ? 'dark' : 'light'} />}
       <div className="hairline-row flex items-center justify-between gap-4 py-4">
         <div className="flex flex-col gap-0.5">
           <span className="text-[14px] font-medium">深色外观</span>
@@ -124,7 +135,7 @@ export function CategoriesSettingsTab({
   };
 
   return (
-    <div className="max-w-2xl">
+    <div className="max-w-2xl pr-3">
       <div className="hairline-row flex flex-col gap-3 py-4">
         <span className="text-[14px] font-medium">标签分类</span>
         <div className="flex flex-wrap items-center gap-2">
@@ -191,7 +202,7 @@ export function BackupSettingsTab({
   const backupDir = config.global_backup_dir || '';
 
   return (
-    <div className="max-w-2xl">
+    <div className="max-w-2xl pr-3">
       <div className="hairline-row flex items-center justify-between gap-4 py-4">
         <div className="flex flex-col gap-0.5">
           <span className="text-[14px] font-medium">全局自动备份</span>

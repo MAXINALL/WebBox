@@ -211,7 +211,7 @@ export function PluginsSettingsTab({ onPluginsChanged }: { onPluginsChanged: () 
   }
 
   return (
-    <div className="flex max-w-2xl flex-col gap-4">
+    <div className="flex max-w-2xl flex-col gap-4 pr-3">
       <div className="flex items-center justify-between gap-3">
         <span className="text-[13px] text-[var(--ink-secondary)]">
           将插件 .zip 压缩包拖入此处即可安装

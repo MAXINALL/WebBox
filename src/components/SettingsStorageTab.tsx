@@ -63,7 +63,7 @@ export function StorageSettingsTab({
   const totalBackup = rows.reduce((sum, r) => sum + (r.sizes.backup_size || 0), 0);
 
   return (
-    <div className="flex max-w-2xl flex-col gap-5">
+    <div className="flex max-w-2xl flex-col gap-5 pr-3">
       <div className="grid grid-cols-3 gap-3">
         <div className="app-card-surface rounded-[12px] p-3.5">
           <div className="text-[12px] text-[var(--ink-secondary)]">应用本体</div>

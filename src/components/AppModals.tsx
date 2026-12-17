@@ -165,7 +165,12 @@ export function AppSettingsDialog({
     >
       <GlassDialogContent className="w-[min(32rem,calc(100%-2rem))]">
         <GlassDialogTitle>{app ? `设置 · ${app.name}` : '应用设置'}</GlassDialogTitle>
-        <form onSubmit={handleSave} className="mt-1 flex max-h-[70vh] flex-col gap-3.5 overflow-y-auto pr-0.5">
+        <form onSubmit={handleSave} className="mt-0.5 flex min-h-0 flex-col gap-3">
+          <div
+            className={`flex min-h-0 flex-col gap-3 px-0.5 pb-1 ${
+              restoreOpen ? 'max-h-[70vh] overflow-x-hidden overflow-y-auto' : ''
+            }`}
+          >
           <label className="flex flex-col gap-1.5 text-xs font-medium text-[var(--ink-secondary)]">
             <span>名称</span>
             <input
@@ -199,9 +204,9 @@ export function AppSettingsDialog({
 
           <div className="flex flex-col gap-2">
             <span className="text-xs font-medium text-[var(--ink-secondary)]">封面图</span>
-            <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--hairline)] p-2.5">
+            <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--hairline)] p-2">
               {coverUrl ? (
-                <img src={coverUrl} alt="封面预览" className="h-12 w-20 rounded-[6px] object-cover" />
+                <img src={coverUrl} alt="封面预览" className="h-10 w-16 rounded-[6px] object-cover" />
               ) : (
                 <span className="text-xs text-[var(--ink-muted)]">未设置封面</span>
               )}
@@ -262,6 +267,7 @@ export function AppSettingsDialog({
               </div>
             </div>
           )}
+          </div>
 
           <GlassDialogFooter>
             <GlassDialogClose>取消</GlassDialogClose>

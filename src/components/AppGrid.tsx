@@ -125,11 +125,10 @@ export function AppGrid({
   return (
     <div className="flex flex-col gap-5">
       {coveredApps.length > 0 && (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(235px,1fr))] gap-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
           {coveredApps.map((app) => {
             const running = runningMap.get(app.id);
             const cover = covers[app.id];
-            const isFocal = Boolean(app.pinned) && coveredApps.length > 1;
             return (
               <div
                 key={app.id}
@@ -144,8 +143,8 @@ export function AppGrid({
                   setContextMenu({ app, x: e.clientX, y: e.clientY });
                 }}
                 className={`app-card-surface group relative flex flex-col overflow-hidden rounded-[14px] ${
-                  isFocal ? 'sm:col-span-2' : ''
-                } ${draggedId === app.id ? 'is-dragging' : ''}`}
+                  draggedId === app.id ? 'is-dragging' : ''
+                }`}
               >
                 <button
                   type="button"

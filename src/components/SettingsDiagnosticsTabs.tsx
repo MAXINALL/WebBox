@@ -37,7 +37,7 @@ export function LogsSettingsTab() {
   };
 
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
+    <div className="flex max-w-3xl flex-col gap-4 pr-3">
       <div>
         <div className="hairline-row flex items-center justify-between gap-4 py-4">
           <span className="text-[14px] font-medium">启用运行日志</span>
@@ -123,7 +123,7 @@ export function LogsSettingsTab() {
 
 export function AboutSettingsTab({ onOpenLogs }: { onOpenLogs: (tab: SettingsTab) => void }) {
   return (
-    <div className="max-w-2xl">
+    <div className="max-w-2xl pr-3">
       <div className="hairline-row flex items-center justify-between py-4">
         <span className="text-[14px] font-medium">网页盒子</span>
         <span className="font-mono text-[13px] text-[var(--ink-secondary)]">v1.0.3</span>
