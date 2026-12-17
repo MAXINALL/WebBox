@@ -41,30 +41,43 @@ pub async fn add_app(
     entry: Option<String>,
     config: State<'_, Mutex<AppConfig>>,
 ) -> Result<AppMeta, String> {
-    let fs_path = std::path::Path::new(&path);
-    if !fs_path.exists() {
-        return Err(format!("路径不存在: {}", path));
-    }
-
     let id = nanoid::nanoid!(8);
-    let target_dir = crate::config::config_dir().join("imported_apps").join(&id);
-    std::fs::create_dir_all(&target_dir)
-        .map_err(|e| format!("无法创建导入应用存储目录: {}", e))?;
+    let id_for_copy = id.clone();
+    let path_for_copy = path.clone();
 
-    let (registered_path, registered_entry) = if fs_path.is_file() {
-        let dest_file = target_dir.join("index.html");
-        std::fs::copy(fs_path, &dest_file)
-            .map_err(|e| format!("复制 HTML 单文件失败: {}", e))?;
-        (target_dir.to_string_lossy().to_string(), "index.html".to_string())
-    } else if fs_path.is_dir() {
-        let entry_file = entry.unwrap_or_else(|| {
-            detect_entry_file(fs_path).unwrap_or_else(|_| "index.html".to_string())
-        });
-        copy_dir_all(fs_path, &target_dir).map_err(|e| format!("复制目录失败: {}", e))?;
-        (target_dir.to_string_lossy().to_string(), entry_file)
-    } else {
-        return Err("无效的文件路径类型".to_string());
-    };
+    let (registered_path, registered_entry) = tokio::task::spawn_blocking(move || -> Result<(String, String), String> {
+        let fs_path = std::path::Path::new(&path_for_copy);
+        if !fs_path.exists() {
+            return Err(format!("路径不存在: {}", path_for_copy));
+        }
+
+        let target_dir = crate::config::config_dir().join("imported_apps").join(&id_for_copy);
+        std::fs::create_dir_all(&target_dir)
+            .map_err(|e| format!("无法创建导入应用存储目录: {}", e))?;
+
+        let copy_res = if fs_path.is_file() {
+            let dest_file = target_dir.join("index.html");
+            std::fs::copy(fs_path, &dest_file)
+                .map(|_| (target_dir.to_string_lossy().to_string(), "index.html".to_string()))
+                .map_err(|e| format!("复制 HTML 单文件失败: {}", e))
+        } else if fs_path.is_dir() {
+            let entry_file = entry.unwrap_or_else(|| {
+                detect_entry_file(fs_path).unwrap_or_else(|_| "index.html".to_string())
+            });
+            copy_dir_all(fs_path, &target_dir)
+                .map(|_| (target_dir.to_string_lossy().to_string(), entry_file))
+                .map_err(|e| format!("复制目录失败: {}", e))
+        } else {
+            Err("无效的文件路径类型".to_string())
+        };
+
+        if copy_res.is_err() {
+            let _ = std::fs::remove_dir_all(&target_dir);
+        }
+        copy_res
+    })
+    .await
+    .map_err(|e| format!("导入应用任务失败: {}", e))??;
 
     let app_meta = AppMeta {
         id: id.clone(),
@@ -80,9 +93,15 @@ pub async fn add_app(
         backup_freq: Some("close".to_string()),
     };
 
-    let mut cfg = config.lock().await;
-    cfg.apps.push(app_meta.clone());
-    crate::config::save_config(&cfg)?;
+    let owned_cfg = {
+        let mut cfg = config.lock().await;
+        cfg.apps.push(app_meta.clone());
+        (*cfg).clone()
+    };
+
+    tokio::task::spawn_blocking(move || crate::config::save_config(&owned_cfg))
+        .await
+        .map_err(|e| format!("保存应用配置任务失败: {}", e))??;
     crate::logger::log_message("info", "APP_CONFIG", &format!("成功导入应用: 名称={}, ID={}, 入口={}", app_meta.name, app_meta.id, app_meta.entry));
 
     Ok(app_meta)
@@ -97,30 +116,48 @@ pub async fn remove_app(
 ) -> Result<(), String> {
     let _ = super::web_server::stop_app(id.clone(), servers, app_handle.clone()).await;
 
-    let mut cfg = config.lock().await;
-    let pos = cfg.apps.iter().position(|a| a.id == id);
-    if let Some(idx) = pos {
-        let app = cfg.apps.remove(idx);
-        if let Some(_thumb) = app.thumbnail {
-            let thumb_path = crate::thumbnail::thumbnail_path(&id);
-            if thumb_path.exists() {
-                let _ = std::fs::remove_file(thumb_path);
-            }
+    let removed_app = {
+        let mut cfg = config.lock().await;
+        let pos = cfg.apps.iter().position(|a| a.id == id);
+        if let Some(idx) = pos {
+            let app = cfg.apps.remove(idx);
+            let owned_cfg = (*cfg).clone();
+            Some((app, owned_cfg))
+        } else {
+            None
         }
-        
-        let app_dir = crate::config::config_dir().join("imported_apps").join(&id);
-        if app_dir.exists() {
-            let _ = std::fs::remove_dir_all(app_dir);
-        }
+    };
 
+    if let Some((app, owned_cfg)) = removed_app {
         let app_local_data = app_handle.path().app_local_data_dir()
             .map_err(|e| format!("无法获取本地数据目录: {}", e))?;
-        let webview_data_dir = app_local_data.join("webview_data").join(&id);
-        if webview_data_dir.exists() {
-            let _ = std::fs::remove_dir_all(webview_data_dir);
-        }
+        let id_clone = id.clone();
+        let has_thumb = app.thumbnail.is_some();
 
-        crate::config::save_config(&cfg)?;
+        tokio::task::spawn_blocking(move || -> Result<(), String> {
+            crate::config::save_config(&owned_cfg)?;
+
+            if has_thumb {
+                let thumb_path = crate::thumbnail::thumbnail_path(&id_clone);
+                if thumb_path.exists() {
+                    let _ = std::fs::remove_file(thumb_path);
+                }
+            }
+
+            let app_dir = crate::config::config_dir().join("imported_apps").join(&id_clone);
+            if app_dir.exists() {
+                let _ = std::fs::remove_dir_all(app_dir);
+            }
+
+            let webview_data_dir = app_local_data.join("webview_data").join(&id_clone);
+            if webview_data_dir.exists() {
+                let _ = std::fs::remove_dir_all(webview_data_dir);
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|e| format!("删除应用任务失败: {}", e))??;
+
         crate::logger::log_message("info", "APP_CONFIG", &format!("已彻底删除应用: 名称={}, ID={}", app.name, id));
     }
     Ok(())

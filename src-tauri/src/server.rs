@@ -283,7 +283,7 @@ async fn handle_http_invoke(
             #[derive(Deserialize)]
             struct Args { title: String, body: String }
             match serde_json::from_value::<Args>(payload.args) {
-                Ok(args) => crate::commands::send_notification(args.title, args.body)
+                Ok(args) => crate::commands::send_notification(args.title, args.body).await
                     .map(|_| serde_json::Value::Null),
                 Err(e) => Err(format!("参数解析失败: {}", e)),
             }

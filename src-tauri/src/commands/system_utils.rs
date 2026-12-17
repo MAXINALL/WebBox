@@ -39,21 +39,28 @@ pub fn run_powershell_script(script: &str) -> std::io::Result<std::process::Outp
 }
 
 #[tauri::command]
-pub fn send_notification(title: String, body: String) -> Result<(), String> {
-    let script = format!(
-        "[void] [System.Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms'); \
-         $icon = New-Object System.Windows.Forms.NotifyIcon; \
-         $icon.Icon = [System.Drawing.SystemIcons]::Information; \
-         $icon.BalloonTipTitle = '{}'; \
-         $icon.BalloonTipText = '{}'; \
-         $icon.Visible = $true; \
-         $icon.ShowBalloonTip(10000);",
-        title.replace("'", "''"),
-        body.replace("'", "''")
-    );
-    let _ = run_powershell_script(&script)
-        .map_err(|e| format!("启动 powershell 发送通知失败: {}", e))?;
-    Ok(())
+pub async fn send_notification(title: String, body: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || -> Result<(), String> {
+        let script = format!(
+            "[void] [System.Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms'); \
+             $icon = New-Object System.Windows.Forms.NotifyIcon; \
+             $icon.Icon = [System.Drawing.SystemIcons]::Information; \
+             $icon.BalloonTipTitle = '{}'; \
+             $icon.BalloonTipText = '{}'; \
+             $icon.Visible = $true; \
+             $icon.ShowBalloonTip(5000); \
+             Start-Sleep -Milliseconds 1500; \
+             $icon.Visible = $false; \
+             $icon.Dispose();",
+            escape_ps_single_quoted(&title),
+            escape_ps_single_quoted(&body)
+        );
+        let _ = run_powershell_script(&script)
+            .map_err(|e| format!("启动 powershell 发送通知失败: {}", e))?;
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("发送通知任务失败: {}", e))?
 }
 
 #[tauri::command]

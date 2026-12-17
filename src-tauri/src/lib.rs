@@ -338,7 +338,7 @@ pub fn run() {
                                 "notify" => {
                                     let title = task.title.unwrap_or_else(|| "提醒".to_string());
                                     let body = task.body.unwrap_or_default();
-                                    let _ = commands::send_notification(title, body);
+                                    let _ = commands::send_notification(title, body).await;
                                 }
                                 "popup" => {
                                     if let Some(ref app_name) = task.app_name {

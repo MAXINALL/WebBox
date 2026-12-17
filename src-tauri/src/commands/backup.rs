@@ -29,18 +29,54 @@ pub fn calculate_path_size(path: &Path) -> u64 {
     total
 }
 
-pub fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
+const SKIPPED_WEBVIEW_CACHE_DIRS: &[&str] = &[
+    "cache",
+    "code cache",
+    "gpucache",
+    "shadercache",
+    "grshadercache",
+    "graphitedawncache",
+    "dawnwebgpucache",
+    "dawngraphitecache",
+    "crashpad",
+    "temp",
+    "component_crx_cache",
+    "extensions_crx_cache",
+    "optimization_guide_model_store",
+];
+
+pub fn is_skipped_webview_cache_dir(dir_name: &str) -> bool {
+    let lower = dir_name.to_ascii_lowercase();
+    SKIPPED_WEBVIEW_CACHE_DIRS.contains(&lower.as_str())
+}
+
+pub fn copy_dir_filtered(src: &Path, dst: &Path, skip_cache: bool) -> std::io::Result<()> {
     std::fs::create_dir_all(dst)?;
     for entry in std::fs::read_dir(src)? {
         let entry = entry?;
         let ty = entry.file_type()?;
+        let name_lossy = entry.file_name().to_string_lossy().to_string();
         if ty.is_dir() {
-            copy_dir_all(&entry.path(), &dst.join(entry.file_name()))?;
+            if skip_cache && is_skipped_webview_cache_dir(&name_lossy) {
+                continue;
+            }
+            copy_dir_filtered(&entry.path(), &dst.join(entry.file_name()), skip_cache)?;
         } else {
-            std::fs::copy(entry.path(), dst.join(entry.file_name()))?;
+            if skip_cache && name_lossy.eq_ignore_ascii_case("LOCK") {
+                continue;
+            }
+            if let Err(e) = std::fs::copy(entry.path(), dst.join(entry.file_name())) {
+                if !skip_cache {
+                    return Err(e);
+                }
+            }
         }
     }
     Ok(())
+}
+
+pub fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
+    copy_dir_filtered(src, dst, false)
 }
 
 #[tauri::command]
@@ -114,11 +150,6 @@ pub async fn backup_app(
 
 pub async fn backup_app_data_if_needed(id: &str, global_backup_dir: &str, app_handle: &AppHandle) -> Result<(), String> {
     let backup_parent = Path::new(global_backup_dir).to_path_buf();
-    if !backup_parent.exists() {
-        std::fs::create_dir_all(&backup_parent)
-            .map_err(|e| format!("创建全局备份根目录失败: {}", e))?;
-    }
-
     let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
     let backup_dir_name = format!("{}_backup_{}", id, timestamp);
     let backup_dir = backup_parent.join(&backup_dir_name);
@@ -131,18 +162,23 @@ pub async fn backup_app_data_if_needed(id: &str, global_backup_dir: &str, app_ha
 
     let id_clone = id.to_string();
     tokio::task::spawn_blocking(move || -> Result<(), String> {
+        if !backup_parent.exists() {
+            std::fs::create_dir_all(&backup_parent)
+                .map_err(|e| format!("创建全局备份根目录失败: {}", e))?;
+        }
+
         let mut created_backup = false;
 
         if dest_dir.exists() {
             let storage_backup = backup_dir.join("storage");
-            if copy_dir_all(&dest_dir, &storage_backup).is_ok() {
+            if copy_dir_filtered(&dest_dir, &storage_backup, true).is_ok() {
                 created_backup = true;
             }
         }
 
         if imported_app_dir.exists() {
             let app_body_backup = backup_dir.join("app_body");
-            if copy_dir_all(&imported_app_dir, &app_body_backup).is_ok() {
+            if copy_dir_filtered(&imported_app_dir, &app_body_backup, false).is_ok() {
                 created_backup = true;
             }
         }
@@ -373,22 +409,26 @@ pub async fn clear_app_backup(
         cfg.global_backup_dir.clone()
     };
 
-    if let Some(ref b_dir) = global_backup_dir {
+    if let Some(b_dir) = global_backup_dir {
         if !b_dir.is_empty() {
-            let backup_parent = Path::new(b_dir);
-            let prefix = format!("{}_backup_", id);
-            if let Ok(entries) = std::fs::read_dir(backup_parent) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_dir() {
-                        if let Some(file_name) = path.file_name().and_then(|n| n.to_str()) {
-                            if file_name.starts_with(&prefix) {
-                                let _ = std::fs::remove_dir_all(path);
+            tokio::task::spawn_blocking(move || {
+                let backup_parent = Path::new(&b_dir);
+                let prefix = format!("{}_backup_", id);
+                if let Ok(entries) = std::fs::read_dir(backup_parent) {
+                    for entry in entries.flatten() {
+                        let path = entry.path();
+                        if path.is_dir() {
+                            if let Some(file_name) = path.file_name().and_then(|n| n.to_str()) {
+                                if file_name.starts_with(&prefix) {
+                                    let _ = std::fs::remove_dir_all(path);
+                                }
                             }
                         }
                     }
                 }
-            }
+            })
+            .await
+            .map_err(|e| format!("清理备份任务失败: {}", e))?;
         }
     }
 
@@ -405,5 +445,33 @@ mod tests {
         assert!(validate_backup_folder_name("abc12345", "abc12345_backup_../evil").is_err());
         assert!(validate_backup_folder_name("abc12345", "other_backup_20260822_120000").is_err());
         assert!(validate_backup_folder_name("abc12345", "abc12345_backup_a/b").is_err());
+    }
+
+    #[test]
+    fn backup_skips_webview_caches_and_keeps_user_data() {
+        let base = std::env::temp_dir().join(format!("webbox_bak_test_{}", std::process::id()));
+        let src = base.join("src");
+        let dst = base.join("dst");
+        std::fs::create_dir_all(src.join("EBWebView/Default/Local Storage/leveldb")).unwrap();
+        std::fs::create_dir_all(src.join("EBWebView/Default/IndexedDB")).unwrap();
+        std::fs::create_dir_all(src.join("EBWebView/Default/Cache/Cache_Data")).unwrap();
+        std::fs::create_dir_all(src.join("EBWebView/Default/Code Cache/js")).unwrap();
+        std::fs::create_dir_all(src.join("EBWebView/Default/GPUCache")).unwrap();
+
+        std::fs::write(src.join("EBWebView/Default/Local Storage/leveldb/0001.ldb"), b"quiz").unwrap();
+        std::fs::write(src.join("EBWebView/Default/IndexedDB/data.db"), b"idb").unwrap();
+        std::fs::write(src.join("EBWebView/Default/Cache/Cache_Data/f_001"), b"junk").unwrap();
+        std::fs::write(src.join("EBWebView/Default/Code Cache/js/001"), b"junk").unwrap();
+        std::fs::write(src.join("EBWebView/Default/GPUCache/data_0"), b"junk").unwrap();
+
+        copy_dir_filtered(&src, &dst, true).unwrap();
+
+        assert!(dst.join("EBWebView/Default/Local Storage/leveldb/0001.ldb").exists());
+        assert!(dst.join("EBWebView/Default/IndexedDB/data.db").exists());
+        assert!(!dst.join("EBWebView/Default/Cache").exists());
+        assert!(!dst.join("EBWebView/Default/Code Cache").exists());
+        assert!(!dst.join("EBWebView/Default/GPUCache").exists());
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

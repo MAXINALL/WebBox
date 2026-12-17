@@ -128,10 +128,10 @@ pub async fn stop_app(
 pub async fn get_running_apps(
     servers: State<'_, ServerManager>,
 ) -> Result<Vec<RunningInfo>, String> {
+    let local_ip = crate::server::get_local_ip();
     let running = servers.running.lock().await;
     let list = running.values().map(|app| {
-        let local_ip = crate::server::get_local_ip();
-        let lan_url = local_ip.map(|ip| format!("http://{}:{}", ip, app.port));
+        let lan_url = local_ip.as_ref().map(|ip| format!("http://{}:{}", ip, app.port));
         RunningInfo {
             id: app.id.clone(),
             port: app.port,
@@ -152,37 +152,42 @@ pub async fn open_in_browser(url: String, app_handle: AppHandle) -> Result<(), S
 #[tauri::command]
 pub async fn pick_folder(app_handle: AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let folder = app_handle.dialog().file().blocking_pick_folder();
+    let folder = tokio::task::spawn_blocking(move || app_handle.dialog().file().blocking_pick_folder())
+        .await
+        .map_err(|e| format!("文件夹选择对话框失败: {}", e))?;
+
     match folder {
-        Some(file_path) => {
-            match file_path {
-                tauri_plugin_dialog::FilePath::Path(path_buf) => {
+        Some(file_path) => match file_path {
+            tauri_plugin_dialog::FilePath::Path(path_buf) => {
+                Ok(Some(path_buf.to_string_lossy().to_string()))
+            }
+            tauri_plugin_dialog::FilePath::Url(url) => {
+                if let Ok(path_buf) = url.to_file_path() {
                     Ok(Some(path_buf.to_string_lossy().to_string()))
-                }
-                tauri_plugin_dialog::FilePath::Url(url) => {
-                    if let Ok(path_buf) = url.to_file_path() {
-                        Ok(Some(path_buf.to_string_lossy().to_string()))
-                    } else {
-                        Ok(Some(url.to_string()))
-                    }
+                } else {
+                    Ok(Some(url.to_string()))
                 }
             }
-        }
-        None => Ok(None)
+        },
+        None => Ok(None),
     }
 }
 
 #[tauri::command]
 pub async fn get_thumbnail(id: String) -> Result<Option<String>, String> {
-    let thumb_path = crate::thumbnail::thumbnail_path(&id);
-    if !thumb_path.exists() {
-        return Ok(None);
-    }
-    let data = std::fs::read(&thumb_path)
-        .map_err(|e| format!("读取缩略图文件失败: {}", e))?;
-    use base64::prelude::*;
-    let b64 = BASE64_STANDARD.encode(data);
-    Ok(Some(format!("data:image/png;base64,{}", b64)))
+    tokio::task::spawn_blocking(move || {
+        let thumb_path = crate::thumbnail::thumbnail_path(&id);
+        if !thumb_path.exists() {
+            return Ok(None);
+        }
+        let data = std::fs::read(&thumb_path)
+            .map_err(|e| format!("读取缩略图文件失败: {}", e))?;
+        use base64::prelude::*;
+        let b64 = BASE64_STANDARD.encode(data);
+        Ok(Some(format!("data:image/png;base64,{}", b64)))
+    })
+    .await
+    .map_err(|e| format!("读取缩略图任务失败: {}", e))?
 }
 
 #[tauri::command]
@@ -401,21 +406,26 @@ pub async fn clear_app_cache(
     app_handle: AppHandle,
     servers: State<'_, ServerManager>,
 ) -> Result<(), String> {
-    let running = servers.running.lock().await;
-    if running.contains_key(&id) {
-        return Err("应用正在运行中，无法清除缓存，请先停止应用。".to_string());
+    {
+        let running = servers.running.lock().await;
+        if running.contains_key(&id) {
+            return Err("应用正在运行中，无法清除缓存，请先停止应用。".to_string());
+        }
     }
 
     let app_local_data = app_handle.path().app_local_data_dir()
         .map_err(|e| format!("获取应用本地数据目录失败: {}", e))?;
     let webview_data_dir = app_local_data.join("webview_data").join(&id);
 
-    if webview_data_dir.exists() {
-        std::fs::remove_dir_all(&webview_data_dir)
-            .map_err(|e| format!("删除应用缓存数据失败（可能文件正被系统进程占用）: {}", e))?;
-    }
-
-    Ok(())
+    tokio::task::spawn_blocking(move || {
+        if webview_data_dir.exists() {
+            std::fs::remove_dir_all(&webview_data_dir)
+                .map_err(|e| format!("删除应用缓存数据失败（可能文件正被系统进程占用）: {}", e))?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("清除缓存任务失败: {}", e))?
 }
 
 #[tauri::command]

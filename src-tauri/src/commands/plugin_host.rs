@@ -16,9 +16,10 @@
 //! 从而无需任何全局状态/State 引线，且启用/禁用/安装插件后即时生效。
 
 use std::collections::HashMap;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
@@ -51,6 +52,9 @@ struct HostCommandDef {
     /// 参数白名单 schema：键为参数名。
     #[serde(default)]
     params: HashMap<String, ParamRule>,
+    /// 执行超时秒数（默认 30 秒，上限 300 秒）。
+    #[serde(default)]
+    timeout_secs: Option<u64>,
 }
 
 /// 单个参数的校验规则（轻量 schema）。
@@ -243,6 +247,7 @@ pub async fn run_plugin_host_command(
         .canonicalize()
         .map_err(|e| format!("解析插件目录失败: {}", e))?;
 
+    let timeout = Duration::from_secs(def.timeout_secs.unwrap_or(30).clamp(1, 300));
     let runtime = def.runtime.to_lowercase();
     let output = match runtime.as_str() {
         "powershell" => {
@@ -252,7 +257,7 @@ pub async fn run_plugin_host_command(
             let resolved = resolve_script_path(&plugin_dir, &plugin_dir_canon, &script_rel)?;
             let script_str = resolved.to_string_lossy().to_string();
             let pj = params_json.clone();
-            tokio::task::spawn_blocking(move || exec_powershell(&script_str, &pj))
+            tokio::task::spawn_blocking(move || exec_powershell(&script_str, &pj, timeout))
                 .await
                 .map_err(|e| format!("任务执行失败: {}", e))??
         }
@@ -262,7 +267,7 @@ pub async fn run_plugin_host_command(
                 .ok_or_else(|| "process 命令缺少 program 字段".to_string())?;
             let args = def.args_template.clone();
             let pj = params_json.clone();
-            tokio::task::spawn_blocking(move || exec_process(&program, &args, &pj))
+            tokio::task::spawn_blocking(move || exec_process(&program, &args, &pj, timeout))
                 .await
                 .map_err(|e| format!("任务执行失败: {}", e))??
         }
@@ -286,17 +291,63 @@ pub async fn invoke_plugin_command(
     run_plugin_host_command(plugin, command, params).await
 }
 
-/// 执行 PowerShell 脚本文件；参数经 stdin 与环境变量 WEBBOX_PARAMS（JSON）传入。
-fn exec_powershell(script_path: &str, params_json: &str) -> Result<String, String> {
-    let mut cmd = std::process::Command::new("powershell");
-    cmd.args(&[
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        script_path,
-    ]);
+/// 等待子进程退出并在超时时强制终止，避免管道阻塞或僵尸进程
+fn wait_child_with_timeout(
+    mut child: std::process::Child,
+    timeout: Duration,
+) -> Result<std::process::Output, String> {
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
+
+    let out_handle = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = stdout_pipe {
+            let _ = pipe.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let err_handle = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = stderr_pipe {
+            let _ = pipe.read_to_end(&mut buf);
+        }
+        buf
+    });
+
+    let start = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st,
+            Ok(None) => {
+                if start.elapsed() >= timeout {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = out_handle.join();
+                    let _ = err_handle.join();
+                    return Err(format!("命令执行超时（超过 {} 秒）", timeout.as_secs()));
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = out_handle.join();
+                let _ = err_handle.join();
+                return Err(format!("等待进程状态失败: {}", e));
+            }
+        }
+    };
+
+    let stdout = out_handle.join().unwrap_or_default();
+    let stderr = err_handle.join().unwrap_or_default();
+    Ok(std::process::Output { status, stdout, stderr })
+}
+
+fn spawn_and_wait(
+    mut cmd: std::process::Command,
+    params_json: &str,
+    timeout: Duration,
+    label: &str,
+) -> Result<String, String> {
     cmd.env("WEBBOX_PARAMS", params_json);
     cmd.stdin(Stdio::piped());
     cmd.stdout(Stdio::piped());
@@ -306,38 +357,33 @@ fn exec_powershell(script_path: &str, params_json: &str) -> Result<String, Strin
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("启动 PowerShell 失败: {}", e))?;
+        .map_err(|e| format!("启动{}失败: {}", label, e))?;
     if let Some(mut si) = child.stdin.take() {
         let _ = si.write_all(params_json.as_bytes());
-        // si 在此 drop，关闭 stdin，脚本可读到 EOF。
     }
-    let out = child
-        .wait_with_output()
-        .map_err(|e| format!("等待 PowerShell 进程失败: {}", e))?;
+    let out = wait_child_with_timeout(child, timeout)?;
     finalize_output(out)
 }
 
+/// 执行 PowerShell 脚本文件；参数经 stdin 与环境变量 WEBBOX_PARAMS（JSON）传入。
+fn exec_powershell(script_path: &str, params_json: &str, timeout: Duration) -> Result<String, String> {
+    let mut cmd = std::process::Command::new("powershell");
+    cmd.args(&[
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        script_path,
+    ]);
+    spawn_and_wait(cmd, params_json, timeout, " PowerShell ")
+}
+
 /// 执行任意可执行程序（不经 shell）；参数经 stdin 与环境变量 WEBBOX_PARAMS 传入。
-fn exec_process(program: &str, args: &[String], params_json: &str) -> Result<String, String> {
+fn exec_process(program: &str, args: &[String], params_json: &str, timeout: Duration) -> Result<String, String> {
     let mut cmd = std::process::Command::new(program);
     cmd.args(args);
-    cmd.env("WEBBOX_PARAMS", params_json);
-    cmd.stdin(Stdio::piped());
-    cmd.stdout(Stdio::piped());
-    cmd.stderr(Stdio::piped());
-    #[cfg(target_os = "windows")]
-    cmd.creation_flags(0x08000000);
-
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("启动进程 '{}' 失败: {}", program, e))?;
-    if let Some(mut si) = child.stdin.take() {
-        let _ = si.write_all(params_json.as_bytes());
-    }
-    let out = child
-        .wait_with_output()
-        .map_err(|e| format!("等待进程失败: {}", e))?;
-    finalize_output(out)
+    spawn_and_wait(cmd, params_json, timeout, &format!("进程 '{}'", program))
 }
 
 fn finalize_output(out: std::process::Output) -> Result<String, String> {
@@ -514,5 +560,19 @@ mod tests {
         schema.insert("flag".to_string(), rule(Some("bool"), false));
         assert!(validate_params(&schema, &json!({ "flag": true })).is_ok());
         assert!(validate_params(&schema, &json!({ "flag": "yes" })).is_err());
+    }
+
+    // 超时护栏：长时间休眠的子进程会被及时终止
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn process_execution_respects_timeout() {
+        let args = vec![
+            "-NoProfile".to_string(),
+            "-NonInteractive".to_string(),
+            "-Command".to_string(),
+            "Start-Sleep -Seconds 5".to_string(),
+        ];
+        let err = exec_process("powershell", &args, "{}", Duration::from_secs(1)).unwrap_err();
+        assert!(err.contains("超时"), "实际返回: {}", err);
     }
 }
