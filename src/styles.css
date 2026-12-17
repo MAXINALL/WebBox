@@ -518,9 +518,19 @@ body.webbox-anims-paused *::after {
 }
 
 .app-card:hover {
+  z-index: 20;
   border-color: var(--border-hover);
   box-shadow: var(--shadow-md);
   transform: translateY(-1px);
+}
+
+.app-card:focus-within {
+  z-index: 20;
+}
+
+.app-card:has(.card-more-dropdown.show) {
+  z-index: 80;
+  transform: none;
 }
 
 .app-card:active {
@@ -802,7 +812,9 @@ body.webbox-anims-paused *::after {
 
 /* ===== 设置页三段式统一骨架 ===== */
 #settings-view {
+  width: 100%;
   max-width: 620px;
+  min-width: 0;
   margin: 0 auto;
 }
 
@@ -810,6 +822,8 @@ body.webbox-anims-paused *::after {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
+  width: 100%;
   animation: fade-slide-in 180ms var(--ease-out) both;
 }
 
@@ -1085,6 +1099,9 @@ body.webbox-anims-paused *::after {
   border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
   padding: 12px 14px;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
 }
 
 .log-viewer-box {
@@ -1244,6 +1261,8 @@ body.webbox-anims-paused *::after {
 
 .custom-select-dropdown {
   position: fixed;
+  inset: auto;
+  margin: 0;
   z-index: 200;
   padding: 4px;
   background: var(--bg-elevated);
@@ -1310,8 +1329,8 @@ body.webbox-anims-paused *::after {
   color: var(--text-primary);
   box-shadow: var(--shadow-lg);
   width: min(440px, calc(100vw - 32px));
-  max-height: calc(100vh - 40px);
-  overflow: visible;
+  max-height: calc(100vh - 36px);
+  overflow-y: auto;
   opacity: 0;
   transition-property: opacity, transform, display, overlay;
   transition-duration: 180ms;

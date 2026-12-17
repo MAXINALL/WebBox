@@ -28,6 +28,9 @@ export function createCustomSelectComponent({ options, value, onChange, containe
 
   const dropdown = document.createElement('div');
   dropdown.className = 'custom-select-dropdown';
+  if (typeof dropdown.showPopover === 'function') {
+    dropdown.setAttribute('popover', 'manual');
+  }
 
   container.appendChild(trigger);
   document.body.appendChild(dropdown);
@@ -92,7 +95,10 @@ export function createCustomSelectComponent({ options, value, onChange, containe
     trigger.classList.remove('active');
     setTimeout(() => {
       dropdown.classList.remove('show', 'is-closing');
-    }, 120);
+      if (typeof dropdown.hidePopover === 'function' && dropdown.matches(':popover-open')) {
+        try { dropdown.hidePopover(); } catch (_) {}
+      }
+    }, 110);
   };
 
   renderDropdown();
@@ -109,11 +115,21 @@ export function createCustomSelectComponent({ options, value, onChange, containe
     document.querySelectorAll('.custom-select-dropdown.show').forEach(d => {
       if (d !== dropdown) {
         d.classList.remove('show');
+        if (typeof d.hidePopover === 'function' && d.matches(':popover-open')) {
+          try { d.hidePopover(); } catch (_) {}
+        }
         if (d.previousElementSibling) d.previousElementSibling.classList.remove('active');
       }
     });
 
     if (!dropdown.classList.contains('show')) {
+      const hostRoot = container.closest('dialog') || document.body;
+      if (dropdown.parentElement !== hostRoot) {
+        hostRoot.appendChild(dropdown);
+      }
+      if (typeof dropdown.showPopover === 'function' && !dropdown.matches(':popover-open')) {
+        try { dropdown.showPopover(); } catch (_) {}
+      }
       updatePosition();
       dropdown.classList.add('show');
       dropdown.classList.remove('is-closing');
@@ -155,6 +171,9 @@ export function createCustomSelectComponent({ options, value, onChange, containe
     },
     destroy: () => {
       ac.abort();
+      if (typeof dropdown.hidePopover === 'function' && dropdown.matches(':popover-open')) {
+        try { dropdown.hidePopover(); } catch (_) {}
+      }
       dropdown.remove();
     }
   };

@@ -1,6 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
 export function initTitlebar() {
+  if (!window.__TAURI_INTERNALS__) return;
   const appWindow = getCurrentWindow();
   const titlebarMin = document.getElementById('titlebar-minimize');
   const titlebarMax = document.getElementById('titlebar-maximize');

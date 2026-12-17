@@ -1,107 +1,45 @@
-# 网页盒子 (WebAppBox) 前端 UI/UX 设计与复刻全景规范文档
+# 网页盒子 (WebBox) 前端 UI/UX 设计规范
 
-> 状态：已实现 · 最后核对：2026-08-22
-> **文档目标**：本文档旨在提供一份无歧义、完整且自包含的前端设计与实现全景规范。任何智能体或开发者依赖本文档即可从 0 开始精确复刻出“网页盒子”的前端界面、样式体系与交互逻辑。
-
----
-
-## 目录
-1. [设计系统与 Token 规范 (Design Tokens & Theme System)](#1-设计系统与-token-规范)
-2. [标题栏与窗口控制规范 (Custom Titlebar System)](#2-标题栏与窗口控制规范)
-3. [整体布局与侧边栏规范 (Layout & Sidebar)](#3-整体布局与侧边栏规范)
-4. [应用卡片与组件规范 (App Card & Components)](#4-应用卡片与组件规范)
-5. [应用设置与 Modal 弹窗规范 (Compact Modal System)](#5-应用设置与-modal-弹窗规范)
-6. [原生黑箭头与破框防御规范 (WebView2 Protection)](#6-原生黑箭头与破框防御规范)
-7. [关键 HTML DOM 模板与结构 (DOM Blueprint)](#7-关键-html-dom-模板与结构)
-8. [核心 CSS 样式表全量清单 (Complete CSS Design Tokens)](#8-核心-css-样式表全量清单)
-9. [前端交互状态机与逻辑 (Interactive Logic)](#9-前端交互状态机与逻辑)
+> 状态：已实现 · 最后核对：2026-12-17
 
 ---
 
 ## 1. 设计系统与 Token 规范
 
-### 1.1 设计美学哲学 (莫兰迪静谧极简风格)
-- **色彩调性**：全盘采用低饱和、沉稳高雅的莫兰迪色系（暖灰、乳白、低彩度淡黄、炭黑）。严禁使用高饱和度纯红、纯蓝、纯绿。
-- **圆角体系**：
-  - 窗口/卡片大容器：`var(--radius-lg)` (12px) / `var(--radius-card)` (14px)
-  - 文本框与内嵌组：`var(--radius-md)` (8px)
-  - 标题栏控制按钮：`0px` 直角铺满（依赖操作系统 HWND 窗口边缘原生裁剪）
-- **字体族**：`var(--font-sans)`（即 `-apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif`）
+### 1.1 美学原则
+- **莫兰迪暖灰白极简**：以暖纸灰底色（`--bg-base: #f7f7f5`）、纯白工作面（`--bg-surface: #ffffff`）、炭黑主字（`--text-primary: #1a1917`）构成高对比低噪音界面，保持单一强调色（`--accent: #2563eb`）。
+- **无装饰克制**：禁止无信息价值的假封面渐变、运行状态指示点、Slogan 与冗余解释文案；二级操作收进按需展开的三点菜单。
+- **零硬编码色值**：`src/styles.css` 中除 `:root` 变量声明外，禁止裸写 `#hex`、`rgb()` / `rgba()`；HTML 与 JS 模板禁止出现内联 `style="..."`。
 
-### 1.2 全局 CSS 变量定义 (Design Tokens)
-```css
-:root {
-  /* 背景层级 */
-  --bg-base:       #fafafa;     /* 页面底色 — 清爽微灰 */
-  --bg-surface:    #ffffff;     /* 卡片/面板 — 纯白 */
-  --bg-elevated:   #ffffff;     /* 悬浮/弹窗 — 纯白 */
-  --bg-hover:      #fafafa;     /* 悬停态背景 */
-  --bg-active:     #f4f4f5;     /* 按下态背景 */
-
-  /* 纯粹超浅纯暖灰按钮背景 */
-  --bg-btn-grey:   #f4f4f5;
-  --bg-btn-grey-hover: #e4e4e7;
-
-  /* 极浅边框令牌 */
-  --border-default:     #e4e4e7;
-  --border-hover:       #d4d4d8;
-  --border-focus:       #2563eb;
-
-  /* 文字 */
-  --text-primary:    #18181b;   /* 主文字 — 清爽近黑 */
-  --text-secondary:  #71717a;   /* 副文字/弱化子项 — 标准中灰 */
-  --text-muted:      #a1a1aa;   /* 提示文字 — 浅灰 */
-  --text-inverse:    #ffffff;
-
-  /* 强调色 */
-  --accent:          #2563eb;
-  --accent-hover:    #1d4ed8;
-  --accent-light:    rgba(37, 99, 235, 0.08);
-
-  /* 状态色 */
-  --status-running:     #10b981;   /* 运行中 — 实心绿点、呼吸环、成功文字 */
-  --status-running-bg:  rgba(16, 185, 129, 0.12);  /* 极淡绿晕、局域网标签底 */
-  --status-stopped:     #a1a1aa;   /* 已停止 — 灰点 */
-}
-```
+### 1.2 全局 CSS 变量定义（41 个语义 Token）
+详见 [src/styles.css](file:///d:/Temp/Demo/WebAppBox/src/styles.css#L1-L57)：
+- **背景层级**：`--bg-base`、`--bg-surface`、`--bg-elevated`、`--bg-subtle`、`--bg-hover`、`--bg-btn-grey`、`--bg-btn-grey-hover`、`--bg-active-pill`、`--bg-backdrop`、`--bg-drop-overlay`、`--bg-placeholder`
+- **边框令牌**：`--border-default`、`--border-hover`、`--border-subtle`、`--border-focus`
+- **文字层级**：`--text-primary`、`--text-secondary`、`--text-muted`、`--text-inverse`
+- **状态与强调**：`--accent`、`--accent-subtle`、`--status-running`、`--status-error`、`--status-error-bg`、`--close-hover-bg`、`--scrollbar-thumb`、`--scrollbar-thumb-hv`
+- **阴影、圆角、字体与动效**：`--shadow-sm` / `md` / `lg`、`--radius-sm` / `md` / `lg` / `card` / `pill`、`--font-sans` / `mono`、`--ease-out` / `in`、`--duration-fast` / `normal`
 
 ---
 
-## 2. 标题栏与窗口控制规范
+## 2. 窗口与双栏布局
 
-### 2.1 无边框窗口与控制按钮
-- **物理尺寸**：标题栏整体高度固定 `36px`。
-- **按钮布局**：右上角依次为【最小化】、【最大化/还原】、【关闭】按钮。
-  - 尺寸：每个按钮固定 `height: 36px; width: 46px; border-radius: 0;`
-  - **裁剪原则**：控制按钮铺满直角，依赖 Windows 系统 HWND 原生裁切圆角。
-  - **Hover 样式**：
-    - 最小化 / 最大化：`:hover` 背景色为 `rgba(0, 0, 0, 0.06)`
-    - 关闭按钮：`:hover` 背景色为 `#e81123`，图标颜色变为 `#ffffff`；非 Hover 状态下背景为透明。
+- **默认窗口尺寸**：`860 × 580`（最小 `680 × 460`），自定义 `36px` 无边框标题栏，右上角窗口控制按钮为直角铺满（`46 × 36`），关闭按钮悬停使用 `--close-hover-bg`。
+- **左侧边栏（`196px`）**：应用标题、分类列表、按需显现的插件扩展区块（无条目时自动隐藏 `.is-hidden`）、底部固定「设置」入口。
+- **主内容区（居中限宽 `720px`）**：顶部页头展示当前分类标题、计数与「添加」按钮；空状态在无应用时通过 `.empty-state` 居中提示。
 
 ---
 
-## 3. 整体布局与侧边栏规范
+## 3. 应用卡片与无感交互规范
 
-### 3.1 页面布局划分
-应用采用经典左右双栏结构：
-1. **左侧侧边栏 (Sidebar)**：`width: 220px; flex-shrink: 0; padding: 16px;`
-2. **右侧主内容区 (Main Area)**：`flex: 1; height: calc(100vh - 36px); overflow-y: auto; padding: 20px;`
-
-### 3.2 侧边栏元素组成
-- **顶部 Header**：logo 图标与“网页盒子”应用标题（`font-size: 16px; font-weight: 600;`）。
-- **分类导航组**：分类项包含“全部”及各自定义分类。激活态为莫兰迪灰胶囊块（`background: #e4e4e7; font-weight: 500;`）。
-- **底部全局设置入口**：固定在侧边栏底部，包含齿轮 SVG 图标与“全局设置”文本。
+- **双列纯排版卡片（`.app-card`）**：横向排列 `38×38` 暖灰圆角图标徽章（`.card-icon-badge`）、应用名与分类摘要（`.card-meta`）、以及悬停/键盘聚焦/菜单打开时显现的三点菜单（`.card-more-dropdown`）。
+- **无感托管交互**：点击卡片主体直接触发启动服务并打开窗口；关闭窗口时由后端自动回收本地服务（仅在开启「局域网共享」时保持常驻）。
+- **层叠规范**：悬停或聚焦卡片提升 `z-index: 20`，菜单打开时（`.app-card:has(.card-more-dropdown.show)`）提升至 `z-index: 80` 且取消位移避免菜单被下排卡片遮挡。
 
 ---
 
-## 4. 应用卡片与组件规范
+## 4. 设置页与原生弹窗规范
 
-### 4.1 卡片结构与网格 (App Card Grid)
-- **容器网格**：`display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px;`
-- **卡片外观**：
-  - 容器：`background: var(--bg-surface); border-radius: 16px; overflow: hidden; border: 1px solid var(--border-default); transition: all 0.2s ease;`
-  - Hover 效果：`transform: translateY(-2px); box-shadow: var(--shadow-md);`
-
-### 4.2 卡片区域拆解
-1. **顶部视觉展示区 (Card Hero Area)**：比例固定为 `16:10`（使用 `aspect-ratio: 16 / 10` 宽画幅）。背景色为莫兰迪渐变色。
-2. **底部操作与信息区 (Card Footer)**：Padding: `12px 16px`。包含应用名称、分类 Tag、启动按钮与三点操作菜单。
+- **设置页三段式骨架**：所有设置 Tab 统一遵循 `<h2 class="settings-page-title">` -> 可选 `.settings-group-section-title` -> `.codex-card-group` -> `.codex-settings-row`。
+- **原生 `<dialog>` 顶层体系（`.modal-dialog`）**：全站弹窗采用原生 `<dialog closedby="any">` 配合 `showModal()`、`@starting-style` 与 `transition-behavior: allow-discrete`，并支持 `prefers-reduced-motion` 降级与 `overscroll-behavior: contain`。
+- **`CustomSelect` 顶层渲染**：打开下拉时优先挂载至所属 `<dialog>`（否则 `document.body`）并启用 `popover="manual"` 避开 `inert` 与容器裁切，销毁时通过 `AbortController` 统一解绑监听器。
+- **GPU 护栏**：主窗口隐藏或最小化时挂载 `body.webbox-anims-paused`，全面暂停动画与过渡。
