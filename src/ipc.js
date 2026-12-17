@@ -12,6 +12,7 @@ export const api = {
   startApp:      (id)                     => invoke('start_app', { id }),
   stopApp:       (id)                     => invoke('stop_app', { id }),
   getRunning:    ()                       => invoke('get_running_apps'),
+  setAppLanShare:(id, shared)             => invoke('set_app_lan_share', { id, shared }),
 
   // 工具
   openInBrowser: (url)                    => invoke('open_in_browser', { url }),

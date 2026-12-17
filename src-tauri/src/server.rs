@@ -12,6 +12,7 @@ pub struct RunningApp {
     pub port: u16,
     pub url: String,            // "http://127.0.0.1:{port}"
     pub handle: JoinHandle<()>, // Tokio 任务句柄，用于精确销毁
+    pub lan_shared: bool,       // 局域网共享开启时保持后台常驻
 }
 
 /// 全局运行状态，用 Mutex 包装后注入 Tauri State

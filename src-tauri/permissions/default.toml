@@ -9,6 +9,7 @@ commands.allow = [
     "start_app",
     "stop_app",
     "get_running_apps",
+    "set_app_lan_share",
     "open_in_browser",
     "pick_folder",
     "detect_entry",

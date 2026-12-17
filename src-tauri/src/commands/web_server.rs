@@ -16,6 +16,7 @@ pub struct RunningInfo {
     pub port: u16,
     pub url: String,
     pub lan_url: Option<String>,
+    pub lan_shared: bool,
 }
 
 #[tauri::command]
@@ -95,6 +96,7 @@ pub async fn start_app(
         port,
         url: url.clone(),
         handle,
+        lan_shared: false,
     };
 
     running.insert(id.clone(), running_app);
@@ -137,9 +139,36 @@ pub async fn get_running_apps(
             port: app.port,
             url: app.url.clone(),
             lan_url,
+            lan_shared: app.lan_shared,
         }
     }).collect();
     Ok(list)
+}
+
+#[tauri::command]
+pub async fn set_app_lan_share(
+    id: String,
+    shared: bool,
+    servers: State<'_, ServerManager>,
+    app_handle: AppHandle,
+) -> Result<(), String> {
+    let window_label = format!("app_win_{}", id);
+    let has_window = app_handle.get_webview_window(&window_label).is_some();
+
+    let mut running = servers.running.lock().await;
+    if shared || has_window {
+        if let Some(app) = running.get_mut(&id) {
+            app.lan_shared = shared;
+        }
+    } else if let Some(app) = running.remove(&id) {
+        app.handle.abort();
+        crate::logger::log_message(
+            "info",
+            "APP_SERVER",
+            &format!("局域网共享已关闭，回收应用服务: ID={}, 端口={}", id, app.port),
+        );
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -340,6 +369,21 @@ pub async fn open_app_window(
                         app.handle.abort();
                     }
                     std::process::exit(0);
+                } else {
+                    // 仅当未开启局域网共享时，关窗自动回收后台服务
+                    let servers = app_handle.state::<ServerManager>();
+                    let mut running = servers.running.lock().await;
+                    let should_stop = running.get(&id).map(|a| !a.lan_shared).unwrap_or(false);
+                    if should_stop {
+                        if let Some(app) = running.remove(&id) {
+                            app.handle.abort();
+                            crate::logger::log_message(
+                                "info",
+                                "APP_SERVER",
+                                &format!("窗口关闭，自动回收应用服务: ID={}, 端口={}", id, app.port),
+                            );
+                        }
+                    }
                 }
             });
         }

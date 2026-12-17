@@ -88,6 +88,7 @@ pub fn run() {
             commands::start_app,
             commands::stop_app,
             commands::get_running_apps,
+            commands::set_app_lan_share,
             commands::open_in_browser,
             commands::pick_folder,
             commands::detect_entry,
@@ -216,8 +217,8 @@ pub fn run() {
                     tauri::WebviewUrl::default(),
                 )
                 .title("网页盒子")
-                .inner_size(1000.0, 700.0)
-                .min_inner_size(720.0, 500.0)
+                .inner_size(860.0, 580.0)
+                .min_inner_size(680.0, 460.0)
                 .decorations(false)
                 .transparent(true)
                 .resizable(true)
