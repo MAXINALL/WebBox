@@ -31,19 +31,22 @@ export async function loadStorageData() {
   let totalCacheBytes = 0;
   let totalBackupBytes = 0;
 
-  const appSizes = [];
+  const appSizes = await Promise.all(
+    apps.map(async (app) => {
+      try {
+        const sizes = await api.getAppStorageSizes(app.id);
+        return { app, sizes };
+      } catch (e) {
+        console.error(`获取应用 ${app.name} 存储大小失败:`, e);
+        return { app, sizes: { app_size: 0, cache_size: 0, backup_size: null } };
+      }
+    })
+  );
 
-  for (const app of apps) {
-    try {
-      const sizes = await api.getAppStorageSizes(app.id);
-      appSizes.push({ app, sizes });
-      totalAppBytes += sizes.app_size || 0;
-      totalCacheBytes += sizes.cache_size || 0;
-      totalBackupBytes += sizes.backup_size || 0;
-    } catch (e) {
-      console.error(`获取应用 ${app.name} 存储大小失败:`, e);
-      appSizes.push({ app, sizes: { app_size: 0, cache_size: 0, backup_size: null } });
-    }
+  for (const { sizes } of appSizes) {
+    totalAppBytes += sizes.app_size || 0;
+    totalCacheBytes += sizes.cache_size || 0;
+    totalBackupBytes += sizes.backup_size || 0;
   }
 
   listContainer.innerHTML = appSizes.map(({ app, sizes }) => {

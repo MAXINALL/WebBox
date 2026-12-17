@@ -19,7 +19,7 @@ export const api = {
   detectEntry:   (path)                   => invoke('detect_entry', { path }),
   getThumbnail:  (id)                     => invoke('get_thumbnail', { id }),
   openAppWindow: (id, url, title)         => invoke('open_app_window', { id, url, title }),
-  exportApp:     (id, targetPath)         => invoke('export_app', { id, targetPath }),
+  exportApp:     (id, destDir)            => invoke('export_app', { id, destDir }),
   backupApp:     (id)                     => invoke('backup_app', { id }),
 
   // 存储与全局设置
@@ -33,6 +33,7 @@ export const api = {
   listAppBackups:     (id)                => invoke('list_app_backups', { id }),
 
   // 网页盒子平台 API
+  setAlwaysOnTop:       (value)           => invoke('set_always_on_top', { value }),
   listPlugins:          ()                => invoke('list_plugins'),
   openPluginsFolder:    ()                => invoke('open_plugins_folder'),
   installPluginFromZip: (zipPath)         => invoke('install_plugin_from_zip', { zipPath }),

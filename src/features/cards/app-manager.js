@@ -1,6 +1,7 @@
 import { api } from '../../ipc.js';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { escapeHtml, closeModalWithAnimation } from '../../utils/dom.js';
+import { showToast } from '../../utils/logger.js';
 import { bus } from '../../utils/event-bus.js';
 import { getAppGradient, getAppIcon } from './card-icons.js';
 import { isDragLocked, onCardPointerDown, setReorderHandler } from './drag-sort.js';
@@ -471,11 +472,11 @@ function bindCardEvents(card, app, runningInfo) {
     try {
       const targetFolder = await api.pickFolder();
       if (targetFolder) {
-        await api.exportApp(app.id, targetFolder);
-        alert(`网页项目已成功导出！已保存至：\n${targetFolder}/${app.name}`);
+        const savedZipPath = await api.exportApp(app.id, targetFolder);
+        showToast(`已导出至：${savedZipPath}`);
       }
     } catch (error) {
-      alert(`导出项目失败: ${error}`);
+      showToast(`导出项目失败: ${error}`, 'error');
     }
   });
 

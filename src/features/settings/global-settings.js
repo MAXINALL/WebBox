@@ -6,6 +6,7 @@ import { getCachedApps, getActiveGroup, setFilterGroup } from '../cards/app-mana
 import { loadStorageData } from './storage-manager.js';
 import { loadPluginsData, closePluginSettings } from '../plugins/plugin-manager.js';
 import { loadLogsData, initLogViewerEvents } from './log-viewer.js';
+import { showToast } from '../../utils/logger.js';
 
 let globalConfig = null;
 let tempCustomCategories = [];
@@ -143,8 +144,6 @@ export function renderCustomCategoriesWall() {
 
 export async function autoSaveCategories() {
   try {
-    const selectEl = document.getElementById('global-default-category');
-    const selectedDefault = selectEl ? selectEl.value : '全部';
     const globalBackupDirInput = document.getElementById('global-backup-dir');
     const selectedGlobalBackupDir = globalBackupDirInput ? globalBackupDirInput.value.trim() : '';
     const globalBackupEnabledInput = document.getElementById('global-backup-enabled');
@@ -152,8 +151,8 @@ export async function autoSaveCategories() {
 
     await api.updateGlobalConfig({
       customCategories: tempCustomCategories,
-      defaultCategory: selectedDefault,
-      globalBackupDir: selectedGlobalBackupDir || null,
+      defaultCategory: tempDefaultCategory || '全部',
+      globalBackupDir: selectedGlobalBackupDir,
       globalBackupEnabled: selectedGlobalBackupEnabled
     });
     globalConfig = await api.getGlobalConfig();
@@ -264,13 +263,12 @@ export function toggleView(isSettings) {
 export function initSettingsEvents() {
   const btnGlobalSettings = document.getElementById('btn-global-settings');
   const btnGlobalCancel = document.getElementById('btn-global-cancel');
-  const btnGlobalSave = document.getElementById('btn-global-save');
   const btnPluginDetailBack = document.getElementById('btn-plugin-detail-back');
   const btnOpenPluginsFolder = document.getElementById('btn-open-plugins-folder');
   const btnSelectGlobalBackupDir = document.getElementById('btn-select-global-backup-dir');
   const settingsNav = document.getElementById('sidebar-settings-nav');
-  const settingsSearchInput = document.getElementById('settings-search-input');
   const globalAlwaysOnTopInput = document.getElementById('global-always-on-top');
+  const globalBackupEnabledInput = document.getElementById('global-backup-enabled');
 
   if (btnGlobalSettings) {
     btnGlobalSettings.addEventListener('click', async () => {
@@ -316,10 +314,13 @@ export function initSettingsEvents() {
   if (btnGlobalCancel) {
     btnGlobalCancel.addEventListener('click', () => {
       toggleView(false);
-      if (settingsSearchInput) {
-        settingsSearchInput.value = '';
-        settingsSearchInput.dispatchEvent(new Event('input'));
-      }
+    });
+  }
+
+  if (globalBackupEnabledInput) {
+    globalBackupEnabledInput.addEventListener('change', async () => {
+      await autoSaveCategories();
+      showToast(globalBackupEnabledInput.checked ? '已开启自动备份' : '已关闭自动备份');
     });
   }
 
@@ -348,9 +349,11 @@ export function initSettingsEvents() {
           if (globalBackupDirInput) {
             globalBackupDirInput.value = folder;
           }
+          await autoSaveCategories();
+          showToast('备份目录已保存');
         }
       } catch (e) {
-        alert(`选择文件夹失败: ${e}`);
+        showToast(`选择文件夹失败: ${e}`, 'error');
       }
     });
   }
@@ -364,83 +367,6 @@ export function initSettingsEvents() {
       settingsNav.querySelectorAll('.settings-tab-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       switchGlobalTab(tabName);
-    });
-  }
-
-  if (btnGlobalSave) {
-    btnGlobalSave.addEventListener('click', async () => {
-      const selectEl = document.getElementById('global-default-category');
-      const selectedDefault = selectEl ? selectEl.value : '全部';
-      const globalBackupDirInput = document.getElementById('global-backup-dir');
-      const selectedGlobalBackupDir = globalBackupDirInput ? globalBackupDirInput.value.trim() : '';
-      const globalBackupEnabledInput = document.getElementById('global-backup-enabled');
-      const selectedGlobalBackupEnabled = globalBackupEnabledInput ? globalBackupEnabledInput.checked : false;
-
-      try {
-        await api.updateGlobalConfig({
-          customCategories: tempCustomCategories,
-          defaultCategory: selectedDefault,
-          globalBackupDir: selectedGlobalBackupDir || null,
-          globalBackupEnabled: selectedGlobalBackupEnabled
-        });
-
-        globalConfig = await api.getGlobalConfig();
-        renderGroupBar(getCachedApps());
-        toggleView(false);
-
-        if (settingsSearchInput) {
-          settingsSearchInput.value = '';
-          settingsSearchInput.dispatchEvent(new Event('input'));
-        }
-      } catch (e) {
-        alert(`保存全局设置失败: ${e}`);
-      }
-    });
-  }
-
-  if (settingsSearchInput) {
-    settingsSearchInput.addEventListener('input', (e) => {
-      const query = e.target.value.toLowerCase().trim();
-      const rows = document.querySelectorAll('#settings-view .settings-row');
-      const sectionTitles = document.querySelectorAll('#settings-view .settings-group-section-title');
-      
-      rows.forEach(row => {
-        const titleEl = row.querySelector('.settings-row-title');
-        const descEl = row.querySelector('.settings-row-desc');
-        const text = (titleEl ? titleEl.textContent : '') + ' ' + (descEl ? descEl.textContent : '');
-        if (text.toLowerCase().includes(query)) {
-          row.classList.remove('is-hidden');
-          row.classList.add('is-flex');
-        } else {
-          row.classList.remove('is-flex');
-          row.classList.add('is-hidden');
-        }
-      });
-      
-      document.querySelectorAll('#settings-view .settings-card-group').forEach(group => {
-        const hasVisible = Array.from(group.querySelectorAll('.settings-row')).some(row => !row.classList.contains('is-hidden'));
-        if (hasVisible) {
-          group.classList.remove('is-hidden');
-          group.classList.add('is-flex');
-        } else {
-          group.classList.remove('is-flex');
-          group.classList.add('is-hidden');
-        }
-      });
-      
-      sectionTitles.forEach(title => {
-        let sibling = title.nextElementSibling;
-        while (sibling && !sibling.classList.contains('settings-card-group')) {
-          sibling = sibling.nextElementSibling;
-        }
-        if (sibling && sibling.classList.contains('settings-card-group')) {
-          if (sibling.classList.contains('is-hidden')) {
-            title.classList.add('is-hidden');
-          } else {
-            title.classList.remove('is-hidden');
-          }
-        }
-      });
     });
   }
 

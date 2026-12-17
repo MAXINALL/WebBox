@@ -5,6 +5,31 @@ use crate::config::AppConfig;
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
+/// 清洗文件名中的 Windows 非法字符及控制字符，空结果回退为 `"app"`
+pub fn sanitize_filename(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_end_matches('.');
+    if trimmed.is_empty() {
+        "app".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// 转义 PowerShell 单引号字符串字面量中的单引号
+pub fn escape_ps_single_quoted(s: &str) -> String {
+    s.replace('\'', "''")
+}
+
 pub fn run_powershell_script(script: &str) -> std::io::Result<std::process::Output> {
     let mut cmd = std::process::Command::new("powershell");
     cmd.args(&["-NoProfile", "-Command", script]);
@@ -453,8 +478,7 @@ mod media_impl {
             .unwrap_or(false);
         let repeat_mode = match pb.AutoRepeatMode() {
             Ok(ref_mode) => match ref_mode.Value() {
-                Ok(MediaPlaybackAutoRepeatMode::List) => 2,
-                Ok(MediaPlaybackAutoRepeatMode::Track) => 1,
+                Ok(m) => encode_repeat_mode(m),
                 _ => 0,
             },
             Err(_) => 0,
@@ -488,6 +512,22 @@ mod media_impl {
         })
     }
 
+    fn encode_repeat_mode(mode: MediaPlaybackAutoRepeatMode) -> i32 {
+        match mode {
+            MediaPlaybackAutoRepeatMode::Track => 1,
+            MediaPlaybackAutoRepeatMode::List => 2,
+            _ => 0,
+        }
+    }
+
+    fn decode_repeat_mode(val: i32) -> MediaPlaybackAutoRepeatMode {
+        match val {
+            1 => MediaPlaybackAutoRepeatMode::Track,
+            2 => MediaPlaybackAutoRepeatMode::List,
+            _ => MediaPlaybackAutoRepeatMode::None,
+        }
+    }
+
     // 运行一个“返回 bool 表示成功”的 GSMTC 异步操作，归一化为 Result<(), String>。
     // 入参是 `Try*Async()` 的原始返回值 `Result<IAsyncOperation<bool>, Error>`。
     fn run_op(op: windows::core::Result<IAsyncOperation<bool>>) -> Result<(), String> {
@@ -515,11 +555,7 @@ mod media_impl {
             "rate" => run_op(session.TryChangePlaybackRateAsync(value.unwrap_or(1.0))),
             "shuffle" => run_op(session.TryChangeShuffleActiveAsync(value.unwrap_or(0.0) != 0.0)),
             "repeat" => {
-                let mode = match value.unwrap_or(0.0) as i32 {
-                    1 => MediaPlaybackAutoRepeatMode::List,
-                    2 => MediaPlaybackAutoRepeatMode::Track,
-                    _ => MediaPlaybackAutoRepeatMode::None,
-                };
+                let mode = decode_repeat_mode(value.unwrap_or(0.0) as i32);
                 run_op(session.TryChangeAutoRepeatModeAsync(mode))
             }
             "volume_up" => {
@@ -605,6 +641,19 @@ mod media_impl {
             Ok(())
         } else {
             Err("写入全局会话锁失败".to_string())
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn repeat_mode_roundtrip_is_symmetric() {
+            for code in [0, 1, 2] {
+                let decoded = decode_repeat_mode(code);
+                assert_eq!(encode_repeat_mode(decoded), code);
+            }
         }
     }
 }

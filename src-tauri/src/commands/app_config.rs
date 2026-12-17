@@ -257,21 +257,34 @@ pub async fn get_global_config(
 #[tauri::command]
 pub async fn update_global_config(
     custom_categories: Option<Vec<String>>,
+    default_category: Option<String>,
     global_backup_dir: Option<String>,
     global_backup_enabled: Option<bool>,
     config: State<'_, Mutex<AppConfig>>,
 ) -> Result<(), String> {
-    let mut cfg = config.lock().await;
-    if let Some(cats) = custom_categories {
-        cfg.custom_categories = cats;
-    }
-    if let Some(dir) = global_backup_dir {
-        cfg.global_backup_dir = Some(dir);
-    }
-    if let Some(enabled) = global_backup_enabled {
-        cfg.global_backup_enabled = Some(enabled);
-    }
-    crate::config::save_config(&cfg)?;
+    let owned_cfg = {
+        let mut cfg = config.lock().await;
+        if let Some(cats) = custom_categories {
+            cfg.custom_categories = cats;
+        }
+        if let Some(cat) = default_category {
+            let trimmed = cat.trim().to_string();
+            if !trimmed.is_empty() {
+                cfg.default_category = trimmed;
+            }
+        }
+        if let Some(dir) = global_backup_dir {
+            cfg.global_backup_dir = if dir.trim().is_empty() { None } else { Some(dir) };
+        }
+        if let Some(enabled) = global_backup_enabled {
+            cfg.global_backup_enabled = Some(enabled);
+        }
+        (*cfg).clone()
+    };
+
+    tokio::task::spawn_blocking(move || crate::config::save_config(&owned_cfg))
+        .await
+        .map_err(|e| format!("保存全局配置任务失败: {}", e))??;
     Ok(())
 }
 

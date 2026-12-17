@@ -288,19 +288,18 @@ pub fn run() {
             // ── 后台调度器定时任务 ──
             let app_handle_clone = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                use chrono::Timelike;
                 let mut interval = tokio::time::interval(std::time::Duration::from_secs(10));
-                let mut last_executed_minute = -1;
+                let mut last_executed_epoch_min: i64 = -1;
                 
                 loop {
                     interval.tick().await;
                     
                     let now = chrono::Local::now();
-                    let current_minute = now.minute() as i32;
-                    if current_minute == last_executed_minute {
+                    let current_epoch_min = now.timestamp() / 60;
+                    if current_epoch_min == last_executed_epoch_min {
                         continue;
                     }
-                    last_executed_minute = current_minute;
+                    last_executed_epoch_min = current_epoch_min;
                     
                     let schedules_file = crate::config::config_dir().join("shared_data").join("_schedules.json");
                     if !schedules_file.exists() {

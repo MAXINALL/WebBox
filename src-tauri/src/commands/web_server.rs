@@ -227,15 +227,17 @@ pub async fn open_app_window(
             let id = id_clone.clone();
             
             tauri::async_runtime::spawn(async move {
-                let global_backup_dir = {
+                let (global_backup_enabled, global_backup_dir) = {
                     let config_mutex = app_handle.state::<tokio::sync::Mutex<AppConfig>>();
                     let cfg = config_mutex.lock().await;
-                    cfg.global_backup_dir.clone()
+                    (cfg.global_backup_enabled.unwrap_or(false), cfg.global_backup_dir.clone())
                 };
 
-                if let Some(ref b_dir) = global_backup_dir {
-                    if !b_dir.is_empty() {
-                        let _ = super::backup::backup_app_data_if_needed(&id, b_dir, &app_handle).await;
+                if global_backup_enabled {
+                    if let Some(ref b_dir) = global_backup_dir {
+                        if !b_dir.is_empty() {
+                            let _ = super::backup::backup_app_data_if_needed(&id, b_dir, &app_handle).await;
+                        }
                     }
                 }
 
@@ -263,53 +265,63 @@ pub async fn open_app_window(
 #[tauri::command]
 pub async fn export_app(
     id: String,
-    dest_file: String,
+    dest_dir: String,
     config: State<'_, Mutex<AppConfig>>,
-) -> Result<(), String> {
-    let path = {
+) -> Result<String, String> {
+    let (path, app_name) = {
         let cfg = config.lock().await;
         let app = cfg.apps.iter().find(|a| a.id == id)
             .ok_or_else(|| format!("找不到应用: {}", id))?;
-        app.path.clone()
+        (app.path.clone(), app.name.clone())
     };
 
-    let fs_path = std::path::Path::new(&path);
-    if !fs_path.exists() {
-        return Err("应用源文件目录不存在".to_string());
-    }
-
-    let dest_path = std::path::Path::new(&dest_file);
-    if let Some(parent) = dest_path.parent() {
-        if !parent.exists() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("创建目标路径目录失败: {}", e))?;
+    tokio::task::spawn_blocking(move || -> Result<String, String> {
+        let fs_path = std::path::Path::new(&path);
+        if !fs_path.exists() {
+            return Err("应用源文件目录不存在".to_string());
         }
-    }
 
-    if dest_path.exists() {
-        std::fs::remove_file(dest_path).ok();
-    }
+        let dest_dir_path = std::path::Path::new(&dest_dir);
+        if !dest_dir_path.exists() {
+            std::fs::create_dir_all(dest_dir_path)
+                .map_err(|e| format!("创建目标路径目录失败: {}", e))?;
+        }
 
-    let script = format!(
-        "Compress-Archive -Path '{}/*' -DestinationPath '{}' -Force",
-        fs_path.to_string_lossy().replace("'", "''"),
-        dest_file.replace("'", "''")
-    );
+        let mut safe_name = super::system_utils::sanitize_filename(&app_name);
+        if safe_name == "app" && !app_name.trim().eq_ignore_ascii_case("app") {
+            safe_name = id.clone();
+        }
+        let dest_file = dest_dir_path.join(format!("{}.zip", safe_name));
+        if dest_file.exists() {
+            std::fs::remove_file(&dest_file).ok();
+        }
 
-    let output = super::system_utils::run_powershell_script(&script)
-        .map_err(|e| format!("启动 powershell 导出失败: {}", e))?;
+        let src_escaped = super::system_utils::escape_ps_single_quoted(&fs_path.to_string_lossy());
+        let dst_escaped = super::system_utils::escape_ps_single_quoted(&dest_file.to_string_lossy());
+        let script = format!(
+            "Compress-Archive -Path '{}/*' -DestinationPath '{}' -Force",
+            src_escaped, dst_escaped
+        );
 
-    if !output.status.success() {
-        let err_msg = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("导出应用失败: {}", err_msg));
-    }
+        let output = super::system_utils::run_powershell_script(&script)
+            .map_err(|e| format!("启动 powershell 导出失败: {}", e))?;
 
-    Ok(())
+        if !output.status.success() {
+            let err_msg = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("导出应用失败: {}", err_msg));
+        }
+
+        Ok(dest_file.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| format!("导出应用任务失败: {}", e))?
 }
 
 #[derive(serde::Serialize)]
 pub struct AppStorageSizes {
     pub app_size: u64,
-    pub backup_size: u64,
+    pub cache_size: u64,
+    pub backup_size: Option<u64>,
 }
 
 #[tauri::command]
@@ -318,9 +330,21 @@ pub async fn get_app_storage_sizes(
     app_handle: AppHandle,
     config: State<'_, Mutex<AppConfig>>,
 ) -> Result<AppStorageSizes, String> {
-    let global_backup_dir = {
+    let (global_backup_dir, app_path) = {
         let cfg = config.lock().await;
-        cfg.global_backup_dir.clone()
+        let path = cfg
+            .apps
+            .iter()
+            .find(|a| a.id == id)
+            .map(|a| a.path.clone())
+            .unwrap_or_else(|| {
+                crate::config::config_dir()
+                    .join("imported_apps")
+                    .join(&id)
+                    .to_string_lossy()
+                    .to_string()
+            });
+        (cfg.global_backup_dir.clone(), path)
     };
 
     let app_local_data = app_handle.path().app_local_data_dir()
@@ -328,15 +352,22 @@ pub async fn get_app_storage_sizes(
     let webview_data_dir = app_local_data.join("webview_data").join(&id);
 
     tokio::task::spawn_blocking(move || {
-        let app_size = if webview_data_dir.exists() {
+        let app_dir = std::path::Path::new(&app_path);
+        let app_size = if app_dir.exists() {
+            super::backup::calculate_path_size(app_dir)
+        } else {
+            0
+        };
+
+        let cache_size = if webview_data_dir.exists() {
             super::backup::calculate_path_size(&webview_data_dir)
         } else {
             0
         };
 
-        let mut backup_size = 0;
-        if let Some(ref b_dir) = global_backup_dir {
-            if !b_dir.is_empty() {
+        let backup_size = match global_backup_dir {
+            Some(ref b_dir) if !b_dir.trim().is_empty() => {
+                let mut sum = 0u64;
                 let backup_parent = std::path::Path::new(b_dir);
                 let prefix = format!("{}_backup_", id);
                 if let Ok(entries) = std::fs::read_dir(backup_parent) {
@@ -345,17 +376,20 @@ pub async fn get_app_storage_sizes(
                         if path.is_dir() {
                             if let Some(file_name) = path.file_name().and_then(|n| n.to_str()) {
                                 if file_name.starts_with(&prefix) {
-                                    backup_size += super::backup::calculate_path_size(&path);
+                                    sum += super::backup::calculate_path_size(&path);
                                 }
                             }
                         }
                     }
                 }
+                Some(sum)
             }
-        }
+            _ => None,
+        };
 
         Ok(AppStorageSizes {
             app_size,
+            cache_size,
             backup_size,
         })
     }).await.map_err(|e| format!("计算存储空间任务失败: {}", e))?
