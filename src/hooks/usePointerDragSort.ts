@@ -2,6 +2,12 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 
 const DRAG_THRESHOLD = 6;
 
+export interface DropOrigin {
+  id: string;
+  left: number;
+  top: number;
+}
+
 interface DragSnapshot {
   id: string;
   sectionIds: string[];
@@ -11,41 +17,38 @@ interface DragSnapshot {
   startY: number;
   originLeft: number;
   originTop: number;
+  lastX: number;
+  lastY: number;
   width: number;
   height: number;
   moved: boolean;
 }
 
-export interface ActiveDragPreview {
-  id: string;
-  label: string;
+function applyFloatingCoords(el: HTMLElement, x: number, y: number, w: number, h: number) {
+  el.style.setProperty('--drag-x', `${Math.round(x)}px`);
+  el.style.setProperty('--drag-y', `${Math.round(y)}px`);
+  el.style.setProperty('--drag-w', `${Math.round(w)}px`);
+  el.style.setProperty('--drag-h', `${Math.round(h)}px`);
 }
 
 export function usePointerDragSort(onReorder: (orderedIds: string[]) => void) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [dragLabel, setDragLabel] = useState<string>('');
   const [previewOrder, setPreviewOrder] = useState<string[] | null>(null);
 
   const dragRef = useRef<DragSnapshot | null>(null);
   const floatingRef = useRef<HTMLDivElement | null>(null);
+  const dropOriginRef = useRef<DropOrigin | null>(null);
   const suppressClickRef = useRef(false);
   const onReorderRef = useRef(onReorder);
   onReorderRef.current = onReorder;
 
-  const updateFloatingPosition = useCallback((x: number, y: number, w: number, h: number) => {
-    const el = floatingRef.current;
-    if (!el) return;
-    el.style.setProperty('--drag-x', `${Math.round(x)}px`);
-    el.style.setProperty('--drag-y', `${Math.round(y)}px`);
-    el.style.setProperty('--drag-w', `${Math.round(w)}px`);
-    el.style.setProperty('--drag-h', `${Math.round(h)}px`);
-  }, []);
-
-  useEffect(() => {
-    if (!draggingId || !dragRef.current) return;
+  const setFloatingEl = useCallback((el: HTMLDivElement | null) => {
+    floatingRef.current = el;
     const d = dragRef.current;
-    updateFloatingPosition(d.originLeft, d.originTop, d.width, d.height);
-  }, [draggingId, updateFloatingPosition]);
+    if (el && d) {
+      applyFloatingCoords(el, d.lastX, d.lastY, d.width, d.height);
+    }
+  }, []);
 
   useEffect(() => {
     const handleMove = (e: globalThis.PointerEvent) => {
@@ -54,6 +57,8 @@ export function usePointerDragSort(onReorder: (orderedIds: string[]) => void) {
 
       const dx = e.clientX - d.startX;
       const dy = e.clientY - d.startY;
+      d.lastX = d.originLeft + dx;
+      d.lastY = d.originTop + dy;
 
       if (!d.moved) {
         if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
@@ -63,7 +68,9 @@ export function usePointerDragSort(onReorder: (orderedIds: string[]) => void) {
         setPreviewOrder(d.currentIds);
       }
 
-      updateFloatingPosition(d.originLeft + dx, d.originTop + dy, d.width, d.height);
+      if (floatingRef.current) {
+        applyFloatingCoords(floatingRef.current, d.lastX, d.lastY, d.width, d.height);
+      }
 
       const cards = Array.from(d.container.querySelectorAll<HTMLElement>('[data-card-id]'));
       if (cards.length < 2) return;
@@ -73,7 +80,10 @@ export function usePointerDragSort(onReorder: (orderedIds: string[]) => void) {
         const r = cards[i].getBoundingClientRect();
         const midY = r.top + r.height / 2;
         const midX = r.left + r.width / 2;
-        if (e.clientY < midY - r.height * 0.25 || (Math.abs(e.clientY - midY) <= r.height * 0.5 && e.clientX < midX)) {
+        if (
+          e.clientY < midY - r.height * 0.25 ||
+          (Math.abs(e.clientY - midY) <= r.height * 0.5 && e.clientX < midX)
+        ) {
           targetIdx = i;
           break;
         }
@@ -95,6 +105,7 @@ export function usePointerDragSort(onReorder: (orderedIds: string[]) => void) {
       dragRef.current = null;
 
       if (d.moved) {
+        dropOriginRef.current = { id: d.id, left: d.lastX, top: d.lastY };
         const changed = d.currentIds.some((id, idx) => id !== d.sectionIds[idx]);
         if (changed) {
           onReorderRef.current(d.currentIds);
@@ -105,7 +116,6 @@ export function usePointerDragSort(onReorder: (orderedIds: string[]) => void) {
       }
 
       setDraggingId(null);
-      setDragLabel('');
       setPreviewOrder(null);
     };
 
@@ -117,13 +127,12 @@ export function usePointerDragSort(onReorder: (orderedIds: string[]) => void) {
       window.removeEventListener('pointerup', finishDrag);
       window.removeEventListener('pointercancel', finishDrag);
     };
-  }, [updateFloatingPosition]);
+  }, []);
 
   const beginPointerCandidate = useCallback(
     (
       e: ReactPointerEvent<HTMLElement>,
       id: string,
-      label: string,
       container: HTMLElement | null,
       sectionIds: string[],
     ) => {
@@ -138,7 +147,7 @@ export function usePointerDragSort(onReorder: (orderedIds: string[]) => void) {
       }
 
       const rect = e.currentTarget.getBoundingClientRect();
-      setDragLabel(label);
+      dropOriginRef.current = null;
       dragRef.current = {
         id,
         sectionIds,
@@ -148,6 +157,8 @@ export function usePointerDragSort(onReorder: (orderedIds: string[]) => void) {
         startY: e.clientY,
         originLeft: rect.left,
         originTop: rect.top,
+        lastX: rect.left,
+        lastY: rect.top,
         width: rect.width,
         height: rect.height,
         moved: false,
@@ -160,9 +171,9 @@ export function usePointerDragSort(onReorder: (orderedIds: string[]) => void) {
 
   return {
     draggingId,
-    dragLabel,
     previewOrder,
-    floatingRef,
+    setFloatingEl,
+    dropOriginRef,
     beginPointerCandidate,
     shouldSuppressClick,
   };

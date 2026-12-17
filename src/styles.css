@@ -55,25 +55,18 @@
   --quiet-btn-hover: #e4e9f2;
   --badge-bg: rgba(15, 23, 42, 0.06);
   --card-preview-bg: #eef1f6;
+  --cover-scrim: rgba(15, 23, 42, 0.56);
+  --cover-fg: #ffffff;
 
   --scrollbar-thumb: rgba(15, 23, 42, 0.18);
   --scrollbar-thumb-hover: rgba(15, 23, 42, 0.34);
-
-  --emblem-indigo-bg: #eef2ff;
-  --emblem-indigo-fg: #4338ca;
-  --emblem-teal-bg: #ecfdf5;
-  --emblem-teal-fg: #0f766e;
-  --emblem-amber-bg: #fffbeb;
-  --emblem-amber-fg: #b45309;
-  --emblem-rose-bg: #fff1f2;
-  --emblem-rose-fg: #be123c;
-  --emblem-slate-bg: #eff2f7;
-  --emblem-slate-fg: #334155;
 
   --bar-app: #1e293b;
   --bar-cache: #64748b;
   --bar-backup: #cbd5e1;
   --bar-track: rgba(15, 23, 42, 0.07);
+
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
 
   --ctx-bg: rgba(255, 255, 255, 0.94);
   --ctx-border: rgba(15, 23, 42, 0.09);
@@ -137,20 +130,11 @@
   --quiet-btn-hover: #2f3547;
   --badge-bg: rgba(255, 255, 255, 0.08);
   --card-preview-bg: #212634;
+  --cover-scrim: rgba(9, 11, 16, 0.68);
+  --cover-fg: #f8fafc;
 
   --scrollbar-thumb: rgba(255, 255, 255, 0.18);
   --scrollbar-thumb-hover: rgba(255, 255, 255, 0.34);
-
-  --emblem-indigo-bg: rgba(99, 102, 241, 0.16);
-  --emblem-indigo-fg: #a5b4fc;
-  --emblem-teal-bg: rgba(20, 184, 166, 0.16);
-  --emblem-teal-fg: #5eead4;
-  --emblem-amber-bg: rgba(245, 158, 11, 0.16);
-  --emblem-amber-fg: #fcd34d;
-  --emblem-rose-bg: rgba(244, 63, 94, 0.16);
-  --emblem-rose-fg: #fda4af;
-  --emblem-slate-bg: rgba(148, 163, 184, 0.14);
-  --emblem-slate-fg: #cbd5e1;
 
   --bar-app: #e2e8f0;
   --bar-cache: #94a3b8;
@@ -272,7 +256,11 @@
   border: 1px solid var(--border);
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 140ms ease, transform 120ms ease, opacity 140ms ease;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    transform 160ms var(--ease-out-expo),
+    opacity 140ms ease;
 }
 
 .quiet-btn:hover:not(:disabled) {
@@ -280,12 +268,28 @@
 }
 
 .quiet-btn:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.965);
 }
 
 .quiet-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.select-chevron {
+  transition: transform 200ms var(--ease-out-expo);
+}
+
+button[aria-expanded='true'] .select-chevron {
+  transform: rotate(180deg);
+}
+
+.back-nav-glyph {
+  transition: transform 180ms var(--ease-out-expo);
+}
+
+.back-nav-btn:hover .back-nav-glyph {
+  transform: translate3d(-2px, 0, 0);
 }
 
 .quiet-group {
@@ -309,11 +313,18 @@
   color: var(--ink-primary);
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 140ms ease, opacity 140ms ease;
+  transition:
+    background-color 150ms ease,
+    transform 140ms var(--ease-out-expo),
+    opacity 140ms ease;
 }
 
 .quiet-group-item:hover:not(:disabled) {
   background: var(--quiet-btn-hover);
+}
+
+.quiet-group-item:active:not(:disabled) {
+  transform: scale(0.965);
 }
 
 .quiet-group-item:disabled {
@@ -335,12 +346,19 @@
 
 .sidebar-nav-btn {
   color: var(--ink-secondary);
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 150ms var(--ease-out-expo);
 }
 
 .sidebar-nav-btn:hover {
   background: var(--row-hover);
   color: var(--ink-primary);
+}
+
+.sidebar-nav-btn:active {
+  transform: scale(0.985);
 }
 
 .sidebar-section-label {
@@ -356,12 +374,19 @@
   border-radius: 9999px;
   color: var(--ink-secondary);
   cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    transform 140ms var(--ease-out-expo);
 }
 
 .win-ctrl-btn:hover {
   background: var(--badge-bg);
   color: var(--ink-primary);
+}
+
+.win-ctrl-btn:active {
+  transform: scale(0.92);
 }
 
 .win-ctrl-btn.is-close:hover {
@@ -374,82 +399,82 @@
   border: 1px solid var(--card-edge);
   box-shadow: var(--surface-elevated-shadow);
   transition:
-    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 200ms ease;
+    transform 240ms var(--ease-out-expo),
+    box-shadow 240ms var(--ease-out-expo),
+    opacity 180ms ease;
 }
 
 .app-tile:hover {
-  transform: translateY(-2px);
+  transform: translate3d(0, -2px, 0);
   box-shadow: var(--surface-hover-shadow);
 }
 
 .app-tile:active {
-  transform: scale(0.988);
+  transform: scale(0.985);
+  transition-duration: 110ms;
 }
 
 .app-tile.is-drag-source {
-  opacity: 0.25;
+  opacity: 0.18;
   transform: none;
   box-shadow: none;
 }
 
 .drag-floating-card {
   position: fixed;
-  left: var(--drag-x, 0px);
-  top: var(--drag-y, 0px);
+  left: 0;
+  top: 0;
   width: var(--drag-w, 240px);
-  height: var(--drag-h, 76px);
+  height: var(--drag-h, 152px);
   z-index: 90;
   pointer-events: none;
-  transform: scale(1.03);
+  will-change: transform;
+  transform: translate3d(var(--drag-x, 0px), var(--drag-y, 0px), 0);
+  scale: 1.03;
+  background: var(--surface-elevated);
+  border: 1px solid var(--card-edge);
   box-shadow: var(--surface-hover-shadow);
+  transition: box-shadow 160ms var(--ease-out-expo);
+  animation: drag-pickup 160ms var(--ease-out-expo) backwards;
 }
 
 .app-cover-well {
   background: var(--card-preview-bg);
 }
 
+.app-cover-img {
+  transition: transform 360ms var(--ease-out-expo);
+}
+
+.app-tile:hover .app-cover-img {
+  transform: scale(1.03);
+}
+
+.app-cover-scrim {
+  background: linear-gradient(to top, var(--cover-scrim), transparent);
+}
+
+.app-cover-title {
+  color: var(--cover-fg);
+}
+
 .app-emblem {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  overflow: hidden;
+  color: var(--ink-primary);
+  transition: transform 240ms var(--ease-out-expo);
 }
 
-.app-emblem.tone-indigo {
-  background: var(--emblem-indigo-bg);
-  color: var(--emblem-indigo-fg);
-}
-
-.app-emblem.tone-teal {
-  background: var(--emblem-teal-bg);
-  color: var(--emblem-teal-fg);
-}
-
-.app-emblem.tone-amber {
-  background: var(--emblem-amber-bg);
-  color: var(--emblem-amber-fg);
-}
-
-.app-emblem.tone-rose {
-  background: var(--emblem-rose-bg);
-  color: var(--emblem-rose-fg);
-}
-
-.app-emblem.tone-slate {
-  background: var(--emblem-slate-bg);
-  color: var(--emblem-slate-fg);
+.app-tile:hover .app-emblem {
+  transform: scale(1.04);
 }
 
 .widget-art-box {
-  width: 46px;
-  height: 46px;
-  border-radius: 11px;
-  background: var(--bg-subtle);
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
   overflow: hidden;
   flex-shrink: 0;
   display: flex;
@@ -466,8 +491,12 @@
   justify-content: center;
   color: var(--ink-secondary);
   background: var(--bg-subtle);
+  border: 1px solid var(--card-edge);
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    transform 160ms var(--ease-out-expo);
 }
 
 .widget-transport-btn:hover {
@@ -476,7 +505,11 @@
 }
 
 .widget-transport-btn:active {
-  transform: scale(0.92);
+  transform: scale(0.9);
+}
+
+.widget-art-img {
+  animation: fade-soft-in 220ms ease-out backwards;
 }
 
 .widget-progress-track {
@@ -485,6 +518,7 @@
 
 .widget-progress-fill {
   fill: var(--ink-primary);
+  transition: width 360ms var(--ease-out-expo);
 }
 
 .card-badge-plugin {
@@ -505,11 +539,33 @@
   border: 1px solid var(--card-edge);
   box-shadow: var(--surface-elevated-shadow);
   color: var(--ink-secondary);
-  transition: opacity 140ms ease, color 120ms ease;
+  opacity: 0;
+  transform: scale(0.9);
+  transition:
+    opacity 160ms ease,
+    transform 180ms var(--ease-out-expo),
+    color 120ms ease;
+}
+
+.app-tile:hover .card-corner-btn,
+.app-tile:focus-within .card-corner-btn {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@media (hover: none) {
+  .card-corner-btn {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .card-corner-btn:hover {
   color: var(--ink-primary);
+}
+
+.card-corner-btn:active {
+  transform: scale(0.9);
 }
 
 .glass-context-menu {
@@ -525,6 +581,30 @@
   backdrop-filter: blur(22px) saturate(160%);
   -webkit-backdrop-filter: blur(22px) saturate(160%);
   z-index: 120;
+  transform-origin: top left;
+  animation:
+    ctx-menu-scale-in 240ms var(--ease-out-expo) backwards,
+    ctx-menu-fade-in 130ms ease-out backwards;
+  animation-timing-function:
+    linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.041 24.2%, 1.028 29.8%, 1.004 39.2%, 0.998 51.3%, 1),
+    ease-out;
+}
+
+.glass-context-menu[data-origin='top-right'] {
+  transform-origin: top right;
+}
+
+.glass-context-menu[data-origin='bottom-left'] {
+  transform-origin: bottom left;
+}
+
+.glass-context-menu[data-origin='bottom-right'] {
+  transform-origin: bottom right;
+}
+
+.glass-context-menu[data-closing='true'] {
+  pointer-events: none;
+  animation: ctx-menu-exit 125ms ease-in forwards;
 }
 
 .ctx-section-label {
@@ -548,11 +628,17 @@
   color: var(--ink-primary);
   text-align: left;
   cursor: pointer;
-  transition: background-color 110ms ease;
+  transition:
+    background-color 110ms ease,
+    transform 120ms var(--ease-out-expo);
 }
 
 .ctx-item:hover {
   background: var(--badge-bg);
+}
+
+.ctx-item:active {
+  transform: scale(0.98);
 }
 
 .ctx-item.is-danger {
@@ -599,14 +685,21 @@
 
 .seg-app {
   fill: var(--bar-app);
+  transition: width 380ms var(--ease-out-expo);
 }
 
 .seg-cache {
   fill: var(--bar-cache);
+  transition:
+    x 380ms var(--ease-out-expo),
+    width 380ms var(--ease-out-expo);
 }
 
 .seg-backup {
   fill: var(--bar-backup);
+  transition:
+    x 380ms var(--ease-out-expo),
+    width 380ms var(--ease-out-expo);
 }
 
 .native-field {
@@ -658,6 +751,246 @@
   background: var(--drop-bg);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
+}
+
+/* ===== 动效编排与空间连续性 ===== */
+
+::view-transition {
+  pointer-events: none;
+}
+
+html:active-view-transition-type(theme-switch)::view-transition-old(root),
+html:active-view-transition-type(theme-switch)::view-transition-new(root) {
+  animation-duration: 220ms;
+  animation-timing-function: var(--ease-out-expo);
+}
+
+@keyframes fade-soft-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes stage-in-forward {
+  from {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0);
+  }
+}
+
+@keyframes stage-in-backward {
+  from {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0);
+  }
+}
+
+@keyframes stage-in-down {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+}
+
+@keyframes stage-in-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes sidebar-in-forward {
+  from {
+    opacity: 0;
+    transform: translate3d(10px, 0, 0);
+  }
+}
+
+@keyframes sidebar-in-backward {
+  from {
+    opacity: 0;
+    transform: translate3d(-10px, 0, 0);
+  }
+}
+
+@keyframes card-soft-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.985);
+  }
+}
+
+@keyframes inline-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.97);
+  }
+}
+
+@keyframes icon-swap {
+  from {
+    opacity: 0;
+    transform: scale(0.76) rotate(-14deg);
+  }
+}
+
+@keyframes drag-pickup {
+  from {
+    scale: 1;
+  }
+}
+
+@keyframes ctx-menu-scale-in {
+  from {
+    transform: scale(0.9);
+  }
+}
+
+@keyframes ctx-menu-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ctx-menu-exit {
+  to {
+    opacity: 0;
+    transform: scale(0.93);
+  }
+}
+
+.view-stage[data-dir='forward'] {
+  animation: stage-in-forward 220ms var(--ease-out-expo) backwards;
+}
+
+.view-stage[data-dir='backward'] {
+  animation: stage-in-backward 220ms var(--ease-out-expo) backwards;
+}
+
+.view-stage[data-dir='down'] {
+  animation: stage-in-down 200ms var(--ease-out-expo) backwards;
+}
+
+.view-stage[data-dir='up'] {
+  animation: stage-in-up 200ms var(--ease-out-expo) backwards;
+}
+
+.view-stage[data-dir='fade'] {
+  animation: fade-soft-in 170ms ease-out backwards;
+}
+
+.sidebar-mode-enter[data-dir='forward'] {
+  animation: sidebar-in-forward 200ms var(--ease-out-expo) backwards;
+}
+
+.sidebar-mode-enter[data-dir='backward'] {
+  animation: sidebar-in-backward 200ms var(--ease-out-expo) backwards;
+}
+
+.header-title-enter[data-dir='forward'] {
+  animation: stage-in-forward 190ms var(--ease-out-expo) backwards;
+}
+
+.header-title-enter[data-dir='backward'] {
+  animation: stage-in-backward 190ms var(--ease-out-expo) backwards;
+}
+
+.header-title-enter[data-dir='down'] {
+  animation: stage-in-down 180ms var(--ease-out-expo) backwards;
+}
+
+.header-title-enter[data-dir='up'] {
+  animation: stage-in-up 180ms var(--ease-out-expo) backwards;
+}
+
+.header-title-enter[data-dir='fade'] {
+  animation: fade-soft-in 150ms ease-out backwards;
+}
+
+.header-action-enter {
+  animation: fade-soft-in 180ms ease-out backwards;
+}
+
+.card-enter {
+  animation: card-soft-rise 230ms var(--ease-out-expo) backwards;
+}
+
+.card-enter:nth-child(2) {
+  animation-delay: 18ms;
+}
+
+.card-enter:nth-child(3) {
+  animation-delay: 36ms;
+}
+
+.card-enter:nth-child(4) {
+  animation-delay: 54ms;
+}
+
+.card-enter:nth-child(5) {
+  animation-delay: 72ms;
+}
+
+.card-enter:nth-child(n + 6) {
+  animation-delay: 90ms;
+}
+
+.inline-reveal {
+  animation: inline-pop-in 210ms var(--ease-out-expo) backwards;
+}
+
+.icon-swap-in {
+  animation: icon-swap 210ms var(--ease-out-expo) backwards;
+}
+
+.drop-scrim-enter {
+  animation: fade-soft-in 150ms ease-out backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
+  .view-stage,
+  .sidebar-mode-enter,
+  .header-title-enter,
+  .header-action-enter,
+  .card-enter,
+  .inline-reveal,
+  .icon-swap-in,
+  .drop-scrim-enter,
+  .glass-context-menu {
+    animation: fade-soft-in 120ms ease-out backwards !important;
+    animation-delay: 0ms !important;
+  }
+
+  .glass-context-menu[data-closing='true'] {
+    animation: fade-soft-in 90ms ease-in reverse forwards !important;
+  }
+
+  .app-tile,
+  .app-tile:hover,
+  .app-tile:active,
+  .app-tile:hover .app-emblem,
+  .app-tile:hover .app-cover-img,
+  .back-nav-btn:hover .back-nav-glyph,
+  .quiet-btn:active:not(:disabled),
+  .quiet-group-item:active:not(:disabled),
+  .sidebar-nav-btn:active,
+  .win-ctrl-btn:active,
+  .ctx-item:active,
+  .widget-transport-btn:active {
+    transform: none !important;
+    transition-duration: 120ms;
+  }
+
+  .drag-floating-card {
+    scale: 1;
+    animation: none;
+  }
 }
 
 /* GPU 护栏：窗口隐藏到托盘或页面不可见时暂停全部 CSS 动画与过渡 */

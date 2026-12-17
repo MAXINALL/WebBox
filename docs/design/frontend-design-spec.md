@@ -22,14 +22,14 @@
 
 ---
 
-## 2. 原生卡片小组件与桌面交互
+## 2. 统一大卡式桌面小组件与直接拖拽
 
-- **原生 React 小组件卡片（`src/components/NativeWidgets.tsx`）**：
-  - 移除旧版 HTML 字符串注入与演示假数据，重构为与 `.app-tile` 同源的原生组件；
-  - `NativeMediaCardBody`：接入真实 Windows GSMTC（`get_media_info` / `control_media`），呈现专辑封面、曲目、细进度条与切歌/播放控制；
-  - `NativeClockCardBody`：纯正建筑感实时时钟与日期星期；
-  - 随 `music-widgets` / `clock-widgets` 插件启停状态动态生效，并支持右键「显示方式」与紧凑图标互切。
-- **右键菜单与拖拽**：所有右键及弹出菜单经 `createPortal(..., document.body)` 渲染；卡片排序通过 `PointerEvent` 实现，顶栏与侧边栏空白区完整接入窗口拖拽及双击最大化。
+- **统一桌面小组件网格（`src/components/AppGrid.tsx`、`src/components/NativeWidgets.tsx`）**：
+  - 全站应用统一归入同一网格，统一为 `h-[152px] rounded-[22px]` 手机小组件大卡片比例与单色矢量图标系统（`.app-emblem` 直接落于卡片表面，不加灰底与边框嵌套）；
+  - `NativeClockCardBody`：左上单色徽标，左下紧致时间读数（`32px` `tabular-nums`）+ 应用名与右下日期星期；
+  - `NativeMediaCardBody`：未播放媒体时保持与默认应用卡片一致的克制大卡片布局，不渲染占位文案或无效灰钮；播放中时展示封面、曲目、细进度条与精简播控；
+  - **直接原卡拖拽**：`usePointerDragSort` 通过同步回调 ref 写入 `--drag-x` / `--drag-y` 并为 `.drag-floating-card` 独立设置表面样式（不继承 `.app-tile` 的 `transform` 过渡），拖起真实卡片内容并由 `useFlipGrid` 在松手后平滑落回目标槽位。
+- **右键菜单与拖拽**：所有右键及弹出菜单经 `createPortal(..., document.body)` 渲染；顶栏与侧边栏空白区完整接入窗口拖拽及双击最大化。
 
 ---
 
@@ -42,6 +42,12 @@
 
 ---
 
-## 4. GPU 护栏
+## 4. 动效编排与 GPU 护栏
 
-- 窗口隐藏至托盘或页面不可见时挂载 `body.webbox-anims-paused`，全面暂停 CSS 动画与过渡。
+- **Compositor 优先**：视图转场、卡片位移、菜单弹收与按钮微交互统一围绕 `transform` / `scale` / `opacity` 驱动，禁止动画触发布局重排属性。
+- **空间连续性**：
+  - 主界面与设置页切换、插件配置页下钻使用 `.view-stage` 与 `.sidebar-mode-enter`（`data-dir="forward | backward"`），分类/Tab 切换依索引方向使用 `data-dir="up | down"`，顶栏标题 `.header-title-enter` 同步响应方向。
+  - 深/浅色主题切换经 `runViewTransition(..., 'theme-switch')` 实现跨界面平滑淡入过渡，并在不支持环境中降级为即时切换。
+  - 卡片网格增删、置顶或重排由 `useFlipGrid`（WAAPI `translate3d` + `linear()` 轻量弹性缓动，降级为 `--ease-out-expo`）平滑过渡；悬浮拖拽卡通过 GPU `translate3d(var(--drag-x), var(--drag-y), 0)` 零延迟跟手。
+  - 卡片右键菜单、设置下拉菜单与备份菜单统一使用 `useAnimatedMenu`，根据触发位置计算 `data-origin` 并以 `linear()` 弹性展开，关闭时维持动画完成后卸载。
+- **无障碍与后台省电**：所有动画与过渡遵循 `prefers-reduced-motion: reduce`（收敛空间位移并保留温和透明度过渡）；窗口隐藏至托盘或页面不可见时挂载 `body.webbox-anims-paused`，全面暂停 CSS 动画、Web Animations FLIP 与轮询。

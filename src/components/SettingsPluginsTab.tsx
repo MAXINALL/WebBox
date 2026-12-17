@@ -37,6 +37,7 @@ export function PluginsSettingsTab({
   const [disabled, setDisabled] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingPlugin, setEditingPlugin] = useState<string | null>(null);
+  const [subpageDir, setSubpageDir] = useState<'forward' | 'backward' | 'fade'>('fade');
   const [pluginValues, setPluginValues] = useState<Record<string, unknown>>({});
 
   const loadPlugins = async () => {
@@ -104,6 +105,7 @@ export function PluginsSettingsTab({
       saved = {};
     }
     setPluginValues(saved);
+    setSubpageDir('forward');
     setEditingPlugin(pluginName);
   };
 
@@ -133,10 +135,17 @@ export function PluginsSettingsTab({
     const pluginMeta = plugins.find((p) => p.name === editingPlugin);
 
     return (
-      <div className="flex max-w-2xl flex-col gap-4 pr-2">
+      <div key={`config-${editingPlugin}`} data-dir={subpageDir} className="view-stage flex max-w-2xl flex-col gap-4 pr-2">
         <div className="flex items-center gap-3">
-          <button type="button" onClick={() => setEditingPlugin(null)} className="quiet-btn">
-            <BackGlyph className="size-3.5" />
+          <button
+            type="button"
+            onClick={() => {
+              setSubpageDir('backward');
+              setEditingPlugin(null);
+            }}
+            className="quiet-btn back-nav-btn"
+          >
+            <BackGlyph className="back-nav-glyph size-3.5" />
             <span>返回</span>
           </button>
           <span className="text-[14px] font-semibold">
@@ -213,7 +222,7 @@ export function PluginsSettingsTab({
   }
 
   return (
-    <div className="flex max-w-2xl flex-col gap-3 pr-2">
+    <div key="plugins-list" data-dir={subpageDir} className="view-stage flex max-w-2xl flex-col gap-3 pr-2">
       <div className="settings-surface overflow-hidden rounded-[18px]">
         {loading ? (
           <div className="px-5 py-6 text-[13px] text-[var(--ink-secondary)]">加载中...</div>

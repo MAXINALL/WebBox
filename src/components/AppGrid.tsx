@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GlassButton } from '@/components/liquid-glass';
 import type { AppWidgetOption } from '@/hooks/useDashboardPlugins';
+import { useFlipGrid } from '@/hooks/useFlipGrid';
 import { usePointerDragSort } from '@/hooks/usePointerDragSort';
 import type { AppMeta, RunningInfo } from '@/types';
 import { CardContextMenu, type ContextMenuState } from './CardContextMenu';
@@ -52,15 +53,13 @@ export function AppGrid({
   onReorder,
 }: AppGridProps) {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-  const widgetGridRef = useRef<HTMLDivElement>(null);
-  const coverGridRef = useRef<HTMLDivElement>(null);
-  const compactGridRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
 
   const {
     draggingId,
-    dragLabel,
     previewOrder,
-    floatingRef,
+    setFloatingEl,
+    dropOriginRef,
     beginPointerCandidate,
     shouldSuppressClick,
   } = usePointerDragSort(onReorder);
@@ -77,6 +76,17 @@ export function AppGrid({
       window.removeEventListener('keydown', onKey);
     };
   }, []);
+
+  const sortedApps = [...apps].sort(
+    (a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)),
+  );
+  const orderedApps = (() => {
+    if (!previewOrder || !sortedApps.some((a) => a.id === draggingId)) return sortedApps;
+    const map = new Map(sortedApps.map((a) => [a.id, a]));
+    return previewOrder.map((id) => map.get(id)).filter((x): x is AppMeta => Boolean(x));
+  })();
+
+  useFlipGrid(gridRef, orderedApps.map((a) => a.id).join(','), draggingId, dropOriginRef);
 
   if (apps.length === 0) {
     return (
@@ -97,27 +107,6 @@ export function AppGrid({
     );
   }
 
-  const sortedApps = [...apps].sort(
-    (a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)),
-  );
-  const rawWidgetApps = sortedApps.filter((a) => Boolean(activeNativeWidgetByAppId[a.id]));
-  const rawCoveredApps = sortedApps.filter(
-    (a) => !activeNativeWidgetByAppId[a.id] && Boolean(covers[a.id]),
-  );
-  const rawCompactApps = sortedApps.filter(
-    (a) => !activeNativeWidgetByAppId[a.id] && !covers[a.id],
-  );
-
-  const applyPreviewOrder = (list: AppMeta[]) => {
-    if (!previewOrder || !list.some((a) => a.id === draggingId)) return list;
-    const map = new Map(list.map((a) => [a.id, a]));
-    return previewOrder.map((id) => map.get(id)).filter((x): x is AppMeta => Boolean(x));
-  };
-
-  const widgetApps = applyPreviewOrder(rawWidgetApps);
-  const coveredApps = applyPreviewOrder(rawCoveredApps);
-  const compactApps = applyPreviewOrder(rawCompactApps);
-
   const handleCardClick = (app: AppMeta, target: EventTarget | null) => {
     if (shouldSuppressClick()) return;
     const el = target as HTMLElement | null;
@@ -125,24 +114,10 @@ export function AppGrid({
     onLaunch(app);
   };
 
-  const renderCornerBtn = (app: AppMeta) => (
-    <button
-      type="button"
-      aria-label={`${app.name} 更多操作`}
-      onClick={(e) => {
-        e.stopPropagation();
-        const rect = e.currentTarget.getBoundingClientRect();
-        setContextMenu({ app, x: rect.right - 176, y: rect.bottom + 6 });
-      }}
-      className="card-corner-btn absolute top-2.5 right-2.5 flex size-7 cursor-pointer items-center justify-center rounded-full opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-    >
-      <DotsGlyph className="size-3.5" />
-    </button>
-  );
-
   const renderBadges = (app: AppMeta) => {
     const running = runningMap.get(app.id);
     const badgeText = badgesByAppName[app.name];
+    if (!badgeText && !running?.lan_shared) return null;
     return (
       <div className="flex shrink-0 items-center gap-1.5">
         {badgeText && <span className="card-badge-plugin">{badgeText}</span>}
@@ -155,188 +130,138 @@ export function AppGrid({
     );
   };
 
+  const renderCardContent = (app: AppMeta) => {
+    const widgetKind = activeNativeWidgetByAppId[app.id];
+    const badges = renderBadges(app);
+
+    if (widgetKind === 'media') {
+      return (
+        <NativeMediaCardBody
+          appName={app.name}
+          iconSrc={icons[app.id]}
+          pluginSvg={pluginIcons[app.id]}
+          badges={badges}
+        />
+      );
+    }
+
+    if (widgetKind === 'clock') {
+      return (
+        <NativeClockCardBody
+          appName={app.name}
+          iconSrc={icons[app.id]}
+          pluginSvg={pluginIcons[app.id]}
+          badges={badges}
+        />
+      );
+    }
+
+    const cover = covers[app.id];
+    if (cover) {
+      return (
+        <div className="app-cover-well relative h-full w-full overflow-hidden">
+          <img
+            src={cover}
+            alt={app.name}
+            draggable={false}
+            className="app-cover-img h-full w-full object-cover"
+          />
+          <div className="app-cover-scrim pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 px-4 pt-8 pb-3.5">
+            <span className="app-cover-title truncate text-[14.5px] font-semibold tracking-tight">
+              {app.name}
+            </span>
+            {badges}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex h-full flex-col justify-between p-4">
+        <div className="flex items-start justify-between gap-2 pr-8">
+          <AppEmblem
+            name={app.name}
+            iconSrc={icons[app.id]}
+            pluginSvg={pluginIcons[app.id]}
+          />
+          {badges}
+        </div>
+        <span className="truncate text-[15px] font-semibold tracking-tight text-[var(--ink-primary)]">
+          {app.name}
+        </span>
+      </div>
+    );
+  };
+
+  const renderCornerBtn = (app: AppMeta) => (
+    <button
+      type="button"
+      aria-label={`${app.name} 更多操作`}
+      onClick={(e) => {
+        e.stopPropagation();
+        const rect = e.currentTarget.getBoundingClientRect();
+        setContextMenu({
+          app,
+          x: rect.right,
+          y: rect.bottom + 6,
+          anchorCorner: 'top-right',
+        });
+      }}
+      className="card-corner-btn absolute top-3 right-3 flex size-7 cursor-pointer items-center justify-center rounded-full"
+    >
+      <DotsGlyph className="size-3.5" />
+    </button>
+  );
+
+  const sectionIds = orderedApps.map((x) => x.id);
+  const draggingApp = draggingId ? orderedApps.find((a) => a.id === draggingId) || null : null;
   const activeRunning = contextMenu ? runningMap.get(contextMenu.app.id) : undefined;
   const menuWidgets = contextMenu ? widgetsByAppId[contextMenu.app.id] || [] : [];
   const activeMenuMode = contextMenu ? activeModeByAppId[contextMenu.app.id] || 'icon' : 'icon';
 
   return (
-    <div className="flex flex-col gap-4">
-      {widgetApps.length > 0 && (
-        <div
-          ref={widgetGridRef}
-          className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3.5"
-        >
-          {widgetApps.map((app) => {
-            const sectionIds = widgetApps.map((x) => x.id);
-            const widgetKind = activeNativeWidgetByAppId[app.id];
-            return (
-              <div
-                key={app.id}
-                role="button"
-                tabIndex={0}
-                data-card-id={app.id}
-                data-app-name={app.name}
-                onPointerDown={(e) =>
-                  beginPointerCandidate(e, app.id, app.name, widgetGridRef.current, sectionIds)
-                }
-                onClick={(e) => handleCardClick(app, e.target)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onLaunch(app);
-                  }
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setContextMenu({ app, x: e.clientX, y: e.clientY });
-                }}
-                className={`app-tile group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-[16px] text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
-                  draggingId === app.id ? 'is-drag-source' : ''
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-1.5 pr-10">
-                  <span className="truncate text-[12px] font-medium text-[var(--ink-secondary)]">
-                    {app.name}
-                  </span>
-                  {renderBadges(app)}
-                </div>
+    <div className="flex flex-col">
+      <div
+        ref={gridRef}
+        className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4"
+      >
+        {orderedApps.map((app) => (
+          <div
+            key={app.id}
+            role="button"
+            tabIndex={0}
+            data-card-id={app.id}
+            data-app-name={app.name}
+            onPointerDown={(e) => beginPointerCandidate(e, app.id, gridRef.current, sectionIds)}
+            onClick={(e) => handleCardClick(app, e.target)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onLaunch(app);
+              }
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setContextMenu({ app, x: e.clientX, y: e.clientY, anchorCorner: 'top-left' });
+            }}
+            className={`app-tile card-enter group relative h-[152px] cursor-pointer overflow-hidden rounded-[22px] text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+              draggingId === app.id ? 'is-drag-source' : ''
+            }`}
+          >
+            {renderCardContent(app)}
+            {renderCornerBtn(app)}
+          </div>
+        ))}
+      </div>
 
-                {widgetKind === 'media' ? (
-                  <NativeMediaCardBody
-                    appName={app.name}
-                    iconSrc={icons[app.id]}
-                    pluginSvg={pluginIcons[app.id]}
-                  />
-                ) : (
-                  <NativeClockCardBody />
-                )}
-
-                {renderCornerBtn(app)}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {coveredApps.length > 0 && (
-        <div
-          ref={coverGridRef}
-          className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-4"
-        >
-          {coveredApps.map((app) => {
-            const cover = covers[app.id];
-            const sectionIds = coveredApps.map((x) => x.id);
-            return (
-              <div
-                key={app.id}
-                role="button"
-                tabIndex={0}
-                data-card-id={app.id}
-                data-app-name={app.name}
-                onPointerDown={(e) =>
-                  beginPointerCandidate(e, app.id, app.name, coverGridRef.current, sectionIds)
-                }
-                onClick={(e) => handleCardClick(app, e.target)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onLaunch(app);
-                  }
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setContextMenu({ app, x: e.clientX, y: e.clientY });
-                }}
-                className={`app-tile group relative flex cursor-pointer flex-col overflow-hidden rounded-[16px] text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
-                  draggingId === app.id ? 'is-drag-source' : ''
-                }`}
-              >
-                <div className="app-cover-well aspect-[16/10] w-full overflow-hidden">
-                  <img
-                    src={cover}
-                    alt={app.name}
-                    draggable={false}
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-                <div className="flex h-11 shrink-0 items-center justify-between gap-2 px-4">
-                  <span className="truncate text-[14.5px] font-semibold tracking-tight">
-                    {app.name}
-                  </span>
-                  {renderBadges(app)}
-                </div>
-                {renderCornerBtn(app)}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {compactApps.length > 0 && (
-        <div
-          ref={compactGridRef}
-          className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3.5"
-        >
-          {compactApps.map((app) => {
-            const sectionIds = compactApps.map((x) => x.id);
-            return (
-              <div
-                key={app.id}
-                role="button"
-                tabIndex={0}
-                data-card-id={app.id}
-                data-app-name={app.name}
-                onPointerDown={(e) =>
-                  beginPointerCandidate(e, app.id, app.name, compactGridRef.current, sectionIds)
-                }
-                onClick={(e) => handleCardClick(app, e.target)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onLaunch(app);
-                  }
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setContextMenu({ app, x: e.clientX, y: e.clientY });
-                }}
-                className={`app-tile group relative flex h-[76px] cursor-pointer items-center justify-between gap-3 overflow-hidden rounded-[16px] px-4 pr-11 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
-                  draggingId === app.id ? 'is-drag-source' : ''
-                }`}
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <AppEmblem
-                    name={app.name}
-                    iconSrc={icons[app.id]}
-                    pluginSvg={pluginIcons[app.id]}
-                  />
-                  <span className="truncate text-[14.5px] font-semibold tracking-tight">
-                    {app.name}
-                  </span>
-                </div>
-                {renderBadges(app)}
-                {renderCornerBtn(app)}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {draggingId &&
+      {draggingApp &&
         createPortal(
           <div
-            ref={floatingRef}
-            className="app-tile drag-floating-card flex items-center gap-3 rounded-[16px] px-4"
+            ref={setFloatingEl}
+            className="drag-floating-card overflow-hidden rounded-[22px] text-left"
           >
-            <AppEmblem
-              name={dragLabel}
-              iconSrc={icons[draggingId]}
-              pluginSvg={pluginIcons[draggingId]}
-            />
-            <span className="truncate text-[14.5px] font-semibold tracking-tight">{dragLabel}</span>
+            {renderCardContent(draggingApp)}
           </div>,
           document.body,
         )}

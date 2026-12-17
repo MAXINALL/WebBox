@@ -51,7 +51,7 @@ export function Sidebar({
   return (
     <aside className="flex w-[208px] shrink-0 flex-col justify-between px-3 py-4">
       {viewMode === 'apps' ? (
-        <>
+        <div key="apps-sidebar" data-dir="backward" className="sidebar-mode-enter flex min-h-0 flex-1 flex-col justify-between">
           <div className="flex min-h-0 flex-1 flex-col gap-5">
             <div className="flex items-center gap-2.5 px-3 pt-0.5" data-tauri-drag-region>
               <BrandMark className="size-[22px] shrink-0 text-[var(--brand-mark)]" />
@@ -136,7 +136,9 @@ export function Sidebar({
               onClick={onToggleTheme}
               className="sidebar-nav-btn flex h-8.5 w-full cursor-pointer items-center gap-2.5 rounded-[11px] px-3 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40"
             >
-              {darkTheme ? <SunGlyph className="size-4" /> : <MoonGlyph className="size-4" />}
+              <span key={darkTheme ? 'sun' : 'moon'} className="icon-swap-in inline-flex">
+                {darkTheme ? <SunGlyph className="size-4" /> : <MoonGlyph className="size-4" />}
+              </span>
               <span>{darkTheme ? '浅色外观' : '深色外观'}</span>
             </button>
             <button
@@ -148,16 +150,16 @@ export function Sidebar({
               <span>设置</span>
             </button>
           </div>
-        </>
+        </div>
       ) : (
-        <div className="flex flex-1 flex-col gap-4">
+        <div key="settings-sidebar" data-dir="forward" className="sidebar-mode-enter flex flex-1 flex-col gap-4">
           <div className="flex items-center" data-tauri-drag-region>
             <button
               type="button"
               onClick={onCloseSettings}
-              className="sidebar-nav-btn flex h-8.5 w-full cursor-pointer items-center gap-2 rounded-[11px] px-3 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40"
+              className="sidebar-nav-btn back-nav-btn flex h-8.5 w-full cursor-pointer items-center gap-2 rounded-[11px] px-3 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40"
             >
-              <BackGlyph className="size-4" />
+              <BackGlyph className="back-nav-glyph size-4" />
               <span>返回</span>
             </button>
           </div>

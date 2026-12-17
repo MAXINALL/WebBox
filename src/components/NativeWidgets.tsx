@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api } from '@/ipc';
 import type { MediaInfo } from '@/types';
-import { AppEmblem, NextTrackGlyph, PauseGlyph, PlayGlyph, PrevTrackGlyph } from './Icons';
+import { AppEmblem, NextTrackGlyph, PauseGlyph, PlayGlyph } from './Icons';
 
 export type NativeWidgetKind = 'media' | 'clock';
 
@@ -22,10 +22,12 @@ export function NativeMediaCardBody({
   appName,
   iconSrc,
   pluginSvg,
+  badges,
 }: {
   appName: string;
   iconSrc?: string;
   pluginSvg?: string;
+  badges?: ReactNode;
 }) {
   const [media, setMedia] = useState<MediaInfo | null>(null);
 
@@ -40,7 +42,7 @@ export function NativeMediaCardBody({
 
   useEffect(() => {
     void pollMedia();
-    let timer = window.setInterval(() => {
+    const timer = window.setInterval(() => {
       if (!document.hidden) void pollMedia();
     }, 2500);
 
@@ -54,7 +56,7 @@ export function NativeMediaCardBody({
     };
   }, [pollMedia]);
 
-  const sendControl = async (action: 'play_pause' | 'next' | 'prev') => {
+  const sendControl = async (action: 'play_pause' | 'next') => {
     try {
       await api.controlMedia(action);
       window.setTimeout(() => void pollMedia(), 180);
@@ -65,47 +67,44 @@ export function NativeMediaCardBody({
 
   const thumbSrc = toThumbnailSrc(media?.thumbnail);
   const hasTrack = Boolean(media?.ok && media.title);
-  const subtitle = hasTrack
-    ? [media?.artist, media?.app_name].filter(Boolean).join(' · ') || '系统媒体播放中'
-    : '暂无播放中的媒体';
 
+  if (!hasTrack) {
+    return (
+      <div className="flex h-full flex-col justify-between p-4">
+        <div className="flex items-start justify-between gap-2 pr-8">
+          <AppEmblem name={appName} iconSrc={iconSrc} pluginSvg={pluginSvg} />
+          {badges}
+        </div>
+        <span className="truncate text-[15px] font-semibold tracking-tight text-[var(--ink-primary)]">
+          {appName}
+        </span>
+      </div>
+    );
+  }
+
+  const subtitle = [media?.artist, media?.app_name].filter(Boolean).join(' · ') || appName;
   const progressWidth =
     media?.ok && media.duration > 0
       ? Math.max(0, Math.min(1000, Math.round((media.position / media.duration) * 1000)))
       : 0;
 
   return (
-    <div className="flex flex-col gap-2.5 px-4 pb-3.5 pt-1">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          {thumbSrc ? (
-            <div className="widget-art-box">
-              <img src={thumbSrc} alt="" draggable={false} className="h-full w-full object-cover" />
-            </div>
-          ) : (
-            <AppEmblem name={appName} iconSrc={iconSrc} pluginSvg={pluginSvg} />
-          )}
-
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="truncate text-[13.5px] font-medium text-[var(--ink-primary)]">
-              {hasTrack ? media?.title : '等待播放'}
-            </span>
-            <span className="truncate text-[12px] text-[var(--ink-secondary)]">{subtitle}</span>
+    <div className="flex h-full flex-col justify-between p-4">
+      <div className="flex items-start justify-between gap-2 pr-8">
+        {thumbSrc ? (
+          <div className="widget-art-box">
+            <img
+              src={thumbSrc}
+              alt=""
+              draggable={false}
+              className="widget-art-img h-full w-full object-cover"
+            />
           </div>
-        </div>
+        ) : (
+          <AppEmblem name={appName} iconSrc={iconSrc} pluginSvg={pluginSvg} />
+        )}
 
-        <div className="flex shrink-0 items-center gap-1" data-no-drag="true">
-          <button
-            type="button"
-            aria-label="上一曲"
-            onClick={(e) => {
-              e.stopPropagation();
-              void sendControl('prev');
-            }}
-            className="widget-transport-btn"
-          >
-            <PrevTrackGlyph />
-          </button>
+        <div className="flex items-center gap-1" data-no-drag="true">
           <button
             type="button"
             aria-label={media?.playing ? '暂停' : '播放'}
@@ -115,7 +114,9 @@ export function NativeMediaCardBody({
             }}
             className="widget-transport-btn"
           >
-            {media?.playing ? <PauseGlyph /> : <PlayGlyph />}
+            <span key={media?.playing ? 'pause' : 'play'} className="icon-swap-in inline-flex">
+              {media?.playing ? <PauseGlyph /> : <PlayGlyph />}
+            </span>
           </button>
           <button
             type="button"
@@ -131,26 +132,48 @@ export function NativeMediaCardBody({
         </div>
       </div>
 
-      {media?.ok && media.duration > 0 && (
-        <svg
-          viewBox="0 0 1000 3"
-          preserveAspectRatio="none"
-          className="h-[3px] w-full overflow-hidden rounded-full"
-          aria-hidden
-        >
-          <rect x="0" y="0" width="1000" height="3" className="widget-progress-track" />
-          {progressWidth > 0 && (
-            <rect x="0" y="0" width={progressWidth} height="3" className="widget-progress-fill" />
-          )}
-        </svg>
-      )}
+      <div className="mt-auto flex flex-col gap-2">
+        <div className="flex items-end justify-between gap-2">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="truncate text-[14px] font-semibold tracking-tight text-[var(--ink-primary)]">
+              {media?.title}
+            </span>
+            <span className="truncate text-[12px] text-[var(--ink-secondary)]">{subtitle}</span>
+          </div>
+          {badges}
+        </div>
+
+        {media?.ok && media.duration > 0 && (
+          <svg
+            viewBox="0 0 1000 3"
+            preserveAspectRatio="none"
+            className="h-[2.5px] w-full overflow-hidden rounded-full"
+            aria-hidden
+          >
+            <rect x="0" y="0" width="1000" height="3" className="widget-progress-track" />
+            {progressWidth > 0 && (
+              <rect x="0" y="0" width={progressWidth} height="3" className="widget-progress-fill" />
+            )}
+          </svg>
+        )}
+      </div>
     </div>
   );
 }
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
-export function NativeClockCardBody() {
+export function NativeClockCardBody({
+  appName,
+  iconSrc,
+  pluginSvg,
+  badges,
+}: {
+  appName: string;
+  iconSrc?: string;
+  pluginSvg?: string;
+  badges?: ReactNode;
+}) {
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -175,18 +198,29 @@ export function NativeClockCardBody() {
   const weekday = WEEKDAYS[now.getDay()];
 
   return (
-    <div className="flex items-end justify-between gap-3 px-4 pb-3.5 pt-0.5">
-      <div className="flex items-baseline gap-0.5">
-        <span className="font-sans text-[28px] leading-none font-semibold tracking-[-0.03em] text-[var(--ink-primary)] tabular-nums">
-          {hh}:{mm}
-        </span>
-        <span className="font-sans text-[13px] font-medium text-[var(--text-muted)] tabular-nums">
-          :{ss}
-        </span>
+    <div className="flex h-full flex-col justify-between p-4">
+      <div className="flex items-start justify-between gap-2 pr-8">
+        <AppEmblem name={appName} iconSrc={iconSrc} pluginSvg={pluginSvg} />
+        {badges}
       </div>
-      <div className="flex flex-col items-end text-right leading-tight">
-        <span className="text-[12px] font-medium text-[var(--ink-secondary)]">{dateStr}</span>
-        <span className="mt-0.5 text-[11px] text-[var(--text-muted)]">{weekday}</span>
+
+      <div className="mt-auto flex flex-col gap-1.5">
+        <div className="flex items-baseline gap-0.5">
+          <span className="font-sans text-[32px] leading-none font-semibold tracking-[-0.04em] text-[var(--ink-primary)] tabular-nums">
+            {hh}:{mm}
+          </span>
+          <span className="font-sans text-[13px] font-medium text-[var(--text-muted)] tabular-nums">
+            :{ss}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate text-[12.5px] font-medium text-[var(--ink-secondary)]">
+            {appName}
+          </span>
+          <span className="shrink-0 text-[12px] text-[var(--text-muted)] tabular-nums">
+            {dateStr} {weekday}
+          </span>
+        </div>
       </div>
     </div>
   );

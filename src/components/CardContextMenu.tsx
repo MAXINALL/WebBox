@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useAnimatedMenu, type MenuOrigin } from '@/hooks/useAnimatedMenu';
 import type { AppWidgetOption } from '@/hooks/useDashboardPlugins';
 import type { AppMeta, RunningInfo } from '@/types';
 import { CheckGlyph } from './Icons';
@@ -8,6 +8,7 @@ export interface ContextMenuState {
   app: AppMeta;
   x: number;
   y: number;
+  anchorCorner?: 'top-left' | 'top-right';
 }
 
 export function CardContextMenu({
@@ -37,25 +38,30 @@ export function CardContextMenu({
   onSetDisplayMode: (appId: string, mode: string) => void;
   onRemoveApp: (app: AppMeta) => void;
 }) {
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useLayoutEffect(() => {
-    const el = menuRef.current;
-    if (!el || !contextMenu) return;
+  const { menuRef, rendered, closing } = useAnimatedMenu(contextMenu, (menu, el) => {
     const rect = el.getBoundingClientRect();
     const pad = 10;
-    const x = Math.min(contextMenu.x, window.innerWidth - rect.width - pad);
-    const y = Math.min(contextMenu.y, window.innerHeight - rect.height - pad);
-    el.style.setProperty('--ctx-x', `${Math.max(pad, x)}px`);
-    el.style.setProperty('--ctx-y', `${Math.max(pad, y)}px`);
-  }, [contextMenu]);
+    const isRightAligned = menu.anchorCorner === 'top-right';
+    const rawX = isRightAligned ? menu.x - rect.width : menu.x;
+    const flipLeft = !isRightAligned && rawX + rect.width > window.innerWidth - pad;
+    const x = Math.max(pad, Math.min(rawX, window.innerWidth - rect.width - pad));
 
-  if (!contextMenu) return null;
+    const spaceBelow = window.innerHeight - menu.y - pad;
+    const flipUp = spaceBelow < rect.height && menu.y > rect.height + pad;
+    const rawY = flipUp ? menu.y - rect.height - 6 : menu.y;
+    const y = Math.max(pad, Math.min(rawY, window.innerHeight - rect.height - pad));
+
+    const origin: MenuOrigin = `${flipUp ? 'bottom' : 'top'}-${isRightAligned || flipLeft ? 'right' : 'left'}`;
+    return { x, y, origin };
+  });
+
+  if (!rendered) return null;
 
   return createPortal(
     <div
       ref={menuRef}
       role="menu"
+      data-closing={closing ? 'true' : undefined}
       onClick={(e) => e.stopPropagation()}
       className="glass-context-menu"
     >
@@ -63,7 +69,7 @@ export function CardContextMenu({
         type="button"
         role="menuitem"
         onClick={() => {
-          const target = contextMenu.app;
+          const target = rendered.app;
           onClose();
           onOpenSettings(target);
         }}
@@ -75,19 +81,19 @@ export function CardContextMenu({
         type="button"
         role="menuitem"
         onClick={() => {
-          const target = contextMenu.app;
+          const target = rendered.app;
           onClose();
           onTogglePin(target);
         }}
         className="ctx-item"
       >
-        {contextMenu.app.pinned ? '取消焦点置顶' : '设为焦点置顶'}
+        {rendered.app.pinned ? '取消焦点置顶' : '设为焦点置顶'}
       </button>
       <button
         type="button"
         role="menuitem"
         onClick={() => {
-          const target = contextMenu.app;
+          const target = rendered.app;
           onClose();
           onToggleLanShare(target);
         }}
@@ -99,7 +105,7 @@ export function CardContextMenu({
         type="button"
         role="menuitem"
         onClick={() => {
-          const target = contextMenu.app;
+          const target = rendered.app;
           onClose();
           onOpenInBrowser(target);
         }}
@@ -112,7 +118,7 @@ export function CardContextMenu({
           type="button"
           role="menuitem"
           onClick={() => {
-            const target = contextMenu.app;
+            const target = rendered.app;
             onClose();
             onStopApp(target);
           }}
@@ -131,7 +137,7 @@ export function CardContextMenu({
             role="menuitemradio"
             aria-checked={activeMode === 'icon'}
             onClick={() => {
-              const targetId = contextMenu.app.id;
+              const targetId = rendered.app.id;
               onClose();
               onSetDisplayMode(targetId, 'icon');
             }}
@@ -147,7 +153,7 @@ export function CardContextMenu({
               role="menuitemradio"
               aria-checked={activeMode === w.id}
               onClick={() => {
-                const targetId = contextMenu.app.id;
+                const targetId = rendered.app.id;
                 onClose();
                 onSetDisplayMode(targetId, w.id);
               }}
@@ -165,7 +171,7 @@ export function CardContextMenu({
         type="button"
         role="menuitem"
         onClick={() => {
-          const target = contextMenu.app;
+          const target = rendered.app;
           onClose();
           onRemoveApp(target);
         }}

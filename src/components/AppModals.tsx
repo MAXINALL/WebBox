@@ -264,7 +264,7 @@ export function AppSettingsDialog({
             </div>
 
             {restoreOpen && backups.length > 0 && (
-              <div className="field-surface flex flex-col gap-2.5 rounded-[14px] p-3">
+              <div className="field-surface inline-reveal flex flex-col gap-2.5 rounded-[14px] p-3">
                 <span className="text-xs font-medium text-[var(--ink-secondary)]">选择历史备份</span>
                 <div className="flex max-h-36 flex-col gap-1 overflow-y-auto">
                   {backups.map((b) => {

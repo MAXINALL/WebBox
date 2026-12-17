@@ -121,7 +121,7 @@ export function GeneralSettingsTab({
           {categoryList.map((cat) => (
             <span
               key={cat}
-              className="meta-pill inline-flex h-[30px] items-center gap-2 rounded-full px-3 text-[12.5px] font-medium"
+              className="meta-pill inline-reveal inline-flex h-[30px] items-center gap-2 rounded-full px-3 text-[12.5px] font-medium"
             >
               <span>{cat}</span>
               <button
@@ -151,7 +151,7 @@ export function GeneralSettingsTab({
                 }
               }}
               placeholder="输入分类名称..."
-              className="native-field h-[30px] w-36 rounded-full text-[12.5px]"
+              className="native-field inline-reveal h-[30px] w-36 rounded-full text-[12.5px]"
             />
           ) : (
             <button type="button" onClick={() => setAdding(true)} className="quiet-btn">

@@ -1,25 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import {
-  GlassButton,
-  GlassButtonGroup,
-  GlassButtonGroupItem,
-  GlassButtonGroupSeparator,
-  GlassStyles,
-  setGlassTempo,
-} from '@/components/liquid-glass';
+import { GlassStyles, setGlassTempo } from '@/components/liquid-glass';
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast';
 import { api, isTauriRuntime } from '@/ipc';
 import type { AppConfig, AppMeta, RunningInfo, SettingsTab } from '@/types';
+import { runViewTransition, type NavDirection } from '@/utils/motion';
 import { AppGrid } from './components/AppGrid';
 import { AppSettingsDialog, ConflictDialog, ConfirmDialog, LanShareDialog } from './components/AppModals';
-import { FolderGlyph, PlusGlyph } from './components/Icons';
+import { FolderGlyph } from './components/Icons';
 import { DiagnosticsAboutTab, type DiagnosticsActions } from './components/SettingsDiagnosticsTabs';
 import { GeneralSettingsTab } from './components/SettingsGeneralTabs';
 import { PluginsSettingsTab } from './components/SettingsPluginsTab';
 import { StorageSettingsTab } from './components/SettingsStorageTab';
-import { SETTINGS_TITLES, Sidebar } from './components/Sidebar';
-import { WindowControls } from './components/WindowControls';
+import { SETTINGS_NAV, SETTINGS_TITLES, Sidebar } from './components/Sidebar';
+import { WorkspaceHeader } from './components/WorkspaceHeader';
 import { useAppImporter } from './hooks/useAppImporter';
 import { useDashboardPlugins } from './hooks/useDashboardPlugins';
 
@@ -41,6 +35,7 @@ export default function App() {
   const [viewMode, setViewMode] = useState<'apps' | 'settings'>('apps');
   const [activeGroup, setActiveGroup] = useState<string>('全部');
   const [activeSettingsTab, setActiveSettingsTab] = useState<SettingsTab>('general');
+  const [navDir, setNavDir] = useState<NavDirection>('fade');
   const [darkTheme, setDarkTheme] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
   const [pluginReloadNonce, setPluginReloadNonce] = useState(0);
@@ -258,7 +253,9 @@ export default function App() {
   };
 
   const handleToggleTheme = async (nextDark: boolean) => {
-    setDarkTheme(nextDark);
+    runViewTransition(() => {
+      setDarkTheme(nextDark);
+    }, 'theme-switch');
     try {
       await api.updateGlobalConfig({ theme: nextDark ? 'dark' : 'light' });
       setConfig((prev) => ({ ...prev, theme: nextDark ? 'dark' : 'light' }));
@@ -267,11 +264,40 @@ export default function App() {
     }
   };
 
+  const handleSelectGroup = (nextGroup: string) => {
+    if (nextGroup === activeGroup) return;
+    const prevIdx = groupsList.indexOf(activeGroup);
+    const nextIdx = groupsList.indexOf(nextGroup);
+    setNavDir(nextIdx > prevIdx ? 'down' : 'up');
+    setActiveGroup(nextGroup);
+  };
+
+  const handleOpenSettings = () => {
+    setNavDir('forward');
+    setViewMode('settings');
+  };
+
+  const handleCloseSettings = () => {
+    setNavDir('backward');
+    setViewMode('apps');
+  };
+
+  const handleSelectSettingsTab = (nextTab: SettingsTab) => {
+    if (nextTab === activeSettingsTab) return;
+    const prevIdx = SETTINGS_NAV.findIndex((item) => item.id === activeSettingsTab);
+    const nextIdx = SETTINGS_NAV.findIndex((item) => item.id === nextTab);
+    setNavDir(nextIdx > prevIdx ? 'down' : 'up');
+    setActiveSettingsTab(nextTab);
+  };
+
   const handleHeaderDoubleClick = (e: React.MouseEvent<HTMLElement>) => {
     if (!isTauriRuntime()) return;
     if ((e.target as HTMLElement).closest('button')) return;
     void getCurrentWindow().toggleMaximize().catch(() => {});
   };
+
+  const stageKey = viewMode === 'apps' ? `apps:${activeGroup}` : `settings:${activeSettingsTab}`;
+  const headerTitle = viewMode === 'apps' ? activeGroup : SETTINGS_TITLES[activeSettingsTab];
 
   return (
     <div className="desktop-shell relative flex h-dvh w-screen overflow-hidden">
@@ -287,149 +313,94 @@ export default function App() {
         recommendations={pluginState.recommendations}
         sidebarItems={pluginState.sidebarItems}
         countInGroup={countInGroup}
-        onSelectGroup={setActiveGroup}
+        onSelectGroup={handleSelectGroup}
         onLaunchRecommendation={(name) => void api.launchAppByName(name)}
         onToggleTheme={() => void handleToggleTheme(!darkTheme)}
-        onOpenSettings={() => setViewMode('settings')}
-        onCloseSettings={() => setViewMode('apps')}
-        onSelectSettingsTab={setActiveSettingsTab}
+        onOpenSettings={handleOpenSettings}
+        onCloseSettings={handleCloseSettings}
+        onSelectSettingsTab={handleSelectSettingsTab}
       />
 
       <div className="flex min-w-0 flex-1 p-2.5 pl-0">
         <main className="workspace-pane relative flex h-full w-full flex-col overflow-hidden rounded-[20px]">
-          <header
-            data-tauri-drag-region
-            onDoubleClick={handleHeaderDoubleClick}
-            className="workspace-header flex h-[54px] shrink-0 items-center justify-between px-6"
-          >
-            <div className="flex items-center gap-2" data-tauri-drag-region>
-              <h1 className="text-[15.5px] font-semibold tracking-tight" data-tauri-drag-region>
-                {viewMode === 'apps' ? activeGroup : SETTINGS_TITLES[activeSettingsTab]}
-              </h1>
-            </div>
-
-            <div className="min-w-8 flex-1 self-stretch" data-tauri-drag-region />
-
-            <div className="flex items-center gap-1.5">
-              {viewMode === 'apps' && (
-                <GlassButton
-                  size="sm"
-                  material="tinted"
-                  className="bg-[var(--accent-bg)] text-[var(--accent-fg)]"
-                  icon={<PlusGlyph />}
-                  iconPosition="start"
-                  onClick={() => void handleImportPicker()}
-                >
-                  添加
-                </GlassButton>
-              )}
-
-              {viewMode === 'settings' && activeSettingsTab === 'plugins' && (
-                <GlassButtonGroup
-                  size="sm"
-                  material="tinted"
-                  aria-label="插件目录操作"
-                  className="bg-[var(--glass-elevated-bg)] text-[var(--ink-primary)]"
-                >
-                  <GlassButtonGroupItem onClick={() => setPluginReloadNonce((n) => n + 1)}>
-                    刷新
-                  </GlassButtonGroupItem>
-                  <GlassButtonGroupSeparator />
-                  <GlassButtonGroupItem onClick={() => void api.openPluginsFolder()}>
-                    打开目录
-                  </GlassButtonGroupItem>
-                </GlassButtonGroup>
-              )}
-
-              {viewMode === 'settings' && activeSettingsTab === 'diagnostics' && (
-                <GlassButtonGroup
-                  size="sm"
-                  material="tinted"
-                  aria-label="日志操作"
-                  className="bg-[var(--glass-elevated-bg)] text-[var(--ink-primary)]"
-                >
-                  <GlassButtonGroupItem onClick={() => diagnosticsActionsRef.current?.refresh()}>
-                    刷新
-                  </GlassButtonGroupItem>
-                  <GlassButtonGroupSeparator />
-                  <GlassButtonGroupItem onClick={() => diagnosticsActionsRef.current?.copy()}>
-                    复制
-                  </GlassButtonGroupItem>
-                  <GlassButtonGroupSeparator />
-                  <GlassButtonGroupItem onClick={() => void api.openLogsFolder()}>
-                    打开目录
-                  </GlassButtonGroupItem>
-                  <GlassButtonGroupSeparator />
-                  <GlassButtonGroupItem onClick={() => diagnosticsActionsRef.current?.clear()}>
-                    清空
-                  </GlassButtonGroupItem>
-                </GlassButtonGroup>
-              )}
-
-              <WindowControls />
-            </div>
-          </header>
+          <WorkspaceHeader
+            viewMode={viewMode}
+            title={headerTitle}
+            titleKey={stageKey}
+            navDir={navDir}
+            activeSettingsTab={activeSettingsTab}
+            onHeaderDoubleClick={handleHeaderDoubleClick}
+            onImportPicker={() => void handleImportPicker()}
+            onReloadPlugins={() => setPluginReloadNonce((n) => n + 1)}
+            onOpenPluginsFolder={() => void api.openPluginsFolder()}
+            onDiagnosticsRefresh={() => diagnosticsActionsRef.current?.refresh()}
+            onDiagnosticsCopy={() => diagnosticsActionsRef.current?.copy()}
+            onOpenLogsFolder={() => void api.openLogsFolder()}
+            onDiagnosticsClear={() => diagnosticsActionsRef.current?.clear()}
+          />
 
           <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 pt-4 pb-6">
-            {viewMode === 'apps' ? (
-              <AppGrid
-                apps={visibleApps}
-                covers={covers}
-                icons={icons}
-                pluginIcons={pluginState.pluginIconsByAppId}
-                badgesByAppName={pluginState.badgesByAppName}
-                widgetsByAppId={pluginState.widgetsByAppId}
-                activeModeByAppId={pluginState.activeModeByAppId}
-                activeNativeWidgetByAppId={pluginState.activeNativeWidgetByAppId}
-                runningMap={runningMap}
-                onLaunch={(app) => void handleLaunchApp(app)}
-                onImport={() => void handleImportPicker()}
-                onOpenSettings={(app) => setEditingApp(app)}
-                onTogglePin={(app) => void handleTogglePin(app)}
-                onToggleLanShare={(app) => void handleToggleLanShare(app)}
-                onOpenInBrowser={(app) => void handleOpenInBrowser(app)}
-                onStopApp={(app) => void handleStopApp(app)}
-                onRemoveApp={(app) => setRemoveTarget(app)}
-                onSetDisplayMode={(id, mode) => void pluginState.setAppDisplayMode(id, mode)}
-                onReorder={(ids) => void handleReorderVisible(ids)}
-              />
-            ) : activeSettingsTab === 'general' ? (
-              <GeneralSettingsTab
-                config={config}
-                apps={apps}
-                darkTheme={darkTheme}
-                alwaysOnTop={alwaysOnTop}
-                onToggleTheme={(next) => void handleToggleTheme(next)}
-                onToggleAlwaysOnTop={async (next) => {
-                  setAlwaysOnTop(next);
-                  await api.setAlwaysOnTop(next).catch(() => {});
-                }}
-                onConfigUpdated={refreshData}
-              />
-            ) : activeSettingsTab === 'storage' ? (
-              <StorageSettingsTab
-                config={config}
-                apps={apps}
-                runningMap={runningMap}
-                onConfigUpdated={refreshData}
-              />
-            ) : activeSettingsTab === 'plugins' ? (
-              <PluginsSettingsTab
-                reloadNonce={pluginReloadNonce}
-                onPluginsChanged={() => {
-                  pluginState.refreshPlugins();
-                  void refreshData();
-                }}
-              />
-            ) : (
-              <DiagnosticsAboutTab actionsRef={diagnosticsActionsRef} />
-            )}
+            <div key={stageKey} data-dir={navDir} className="view-stage min-h-full">
+              {viewMode === 'apps' ? (
+                <AppGrid
+                  apps={visibleApps}
+                  covers={covers}
+                  icons={icons}
+                  pluginIcons={pluginState.pluginIconsByAppId}
+                  badgesByAppName={pluginState.badgesByAppName}
+                  widgetsByAppId={pluginState.widgetsByAppId}
+                  activeModeByAppId={pluginState.activeModeByAppId}
+                  activeNativeWidgetByAppId={pluginState.activeNativeWidgetByAppId}
+                  runningMap={runningMap}
+                  onLaunch={(app) => void handleLaunchApp(app)}
+                  onImport={() => void handleImportPicker()}
+                  onOpenSettings={(app) => setEditingApp(app)}
+                  onTogglePin={(app) => void handleTogglePin(app)}
+                  onToggleLanShare={(app) => void handleToggleLanShare(app)}
+                  onOpenInBrowser={(app) => void handleOpenInBrowser(app)}
+                  onStopApp={(app) => void handleStopApp(app)}
+                  onRemoveApp={(app) => setRemoveTarget(app)}
+                  onSetDisplayMode={(id, mode) => void pluginState.setAppDisplayMode(id, mode)}
+                  onReorder={(ids) => void handleReorderVisible(ids)}
+                />
+              ) : activeSettingsTab === 'general' ? (
+                <GeneralSettingsTab
+                  config={config}
+                  apps={apps}
+                  darkTheme={darkTheme}
+                  alwaysOnTop={alwaysOnTop}
+                  onToggleTheme={(next) => void handleToggleTheme(next)}
+                  onToggleAlwaysOnTop={async (next) => {
+                    setAlwaysOnTop(next);
+                    await api.setAlwaysOnTop(next).catch(() => {});
+                  }}
+                  onConfigUpdated={refreshData}
+                />
+              ) : activeSettingsTab === 'storage' ? (
+                <StorageSettingsTab
+                  config={config}
+                  apps={apps}
+                  runningMap={runningMap}
+                  onConfigUpdated={refreshData}
+                />
+              ) : activeSettingsTab === 'plugins' ? (
+                <PluginsSettingsTab
+                  reloadNonce={pluginReloadNonce}
+                  onPluginsChanged={() => {
+                    pluginState.refreshPlugins();
+                    void refreshData();
+                  }}
+                />
+              ) : (
+                <DiagnosticsAboutTab actionsRef={diagnosticsActionsRef} />
+              )}
+            </div>
           </div>
         </main>
       </div>
 
       {dragHover && (
-        <div className="drop-scrim fixed inset-0 z-50 flex flex-col items-center justify-center gap-3">
+        <div className="drop-scrim drop-scrim-enter fixed inset-0 z-50 flex flex-col items-center justify-center gap-3">
           <FolderGlyph className="size-9 text-[var(--ink-primary)] opacity-80" />
           <span className="text-[15px] font-semibold">
             {viewMode === 'settings' && activeSettingsTab === 'plugins'

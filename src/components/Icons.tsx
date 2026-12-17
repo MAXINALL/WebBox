@@ -19,37 +19,17 @@ type SemanticKind =
   | 'layers'
   | 'globe';
 
-type EmblemTone = 'tone-indigo' | 'tone-teal' | 'tone-amber' | 'tone-rose' | 'tone-slate';
-
-function detectKindAndTone(appName: string): { kind: SemanticKind; tone: EmblemTone } {
+function detectSemanticKind(appName: string): SemanticKind {
   const n = (appName || '').toLowerCase();
-  if (/(音乐|歌曲|歌单|播客|音频|遥控|music|audio|player|spotify)/.test(n)) {
-    return { kind: 'music', tone: 'tone-rose' };
-  }
-  if (/(锻炼|运动|健康|健身|跑步|训练|workout|fit|health)/.test(n)) {
-    return { kind: 'activity', tone: 'tone-rose' };
-  }
-  if (/(刷题|题库|客观题|试题|习题|考试|代码|开发|编程|code|quiz)/.test(n)) {
-    return { kind: 'code', tone: 'tone-indigo' };
-  }
-  if (/(专注|番茄|时钟|计时|倒计时|timer|clock)/.test(n)) {
-    return { kind: 'clock', tone: 'tone-amber' };
-  }
-  if (/(阅读|图书|小说|日记|英语|词汇|词|书|book|note)/.test(n)) {
-    return { kind: 'book', tone: 'tone-teal' };
-  }
-  if (/(账本|记账|财富|钱包|理财|money|budget)/.test(n)) {
-    return { kind: 'finance', tone: 'tone-amber' };
-  }
-  if (/(工具|计算|转换|设置|配置|tool|calc)/.test(n)) {
-    return { kind: 'tool', tone: 'tone-slate' };
-  }
+  if (/(音乐|歌曲|歌单|播客|音频|遥控|music|audio|player|spotify)/.test(n)) return 'music';
+  if (/(锻炼|运动|健康|健身|跑步|训练|workout|fit|health)/.test(n)) return 'activity';
+  if (/(刷题|题库|客观题|试题|习题|考试|代码|开发|编程|code|quiz)/.test(n)) return 'code';
+  if (/(专注|番茄|时钟|计时|倒计时|timer|clock)/.test(n)) return 'clock';
+  if (/(阅读|图书|小说|日记|英语|词汇|词|书|book|note)/.test(n)) return 'book';
+  if (/(账本|记账|财富|钱包|理财|money|budget)/.test(n)) return 'finance';
+  if (/(工具|计算|转换|设置|配置|tool|calc)/.test(n)) return 'tool';
 
-  const fallbacks: Array<{ kind: SemanticKind; tone: EmblemTone }> = [
-    { kind: 'compass', tone: 'tone-indigo' },
-    { kind: 'layers', tone: 'tone-teal' },
-    { kind: 'globe', tone: 'tone-slate' },
-  ];
+  const fallbacks: SemanticKind[] = ['compass', 'layers', 'globe'];
   let hash = 0;
   for (let i = 0; i < n.length; i++) {
     hash = n.charCodeAt(i) + ((hash << 5) - hash);
@@ -68,13 +48,17 @@ export function AppEmblem({
   pluginSvg?: string | null;
   compact?: boolean;
 }) {
-  const { kind, tone } = detectKindAndTone(name);
-  const sizeClass = compact ? 'size-8 rounded-[9px]' : '';
+  const kind = detectSemanticKind(name);
 
   if (iconSrc) {
     return (
-      <span className={`app-emblem tone-slate ${sizeClass}`}>
-        <img src={iconSrc} alt="" draggable={false} className="size-6 rounded-[6px] object-contain" />
+      <span className="app-emblem">
+        <img
+          src={iconSrc}
+          alt=""
+          draggable={false}
+          className={compact ? 'size-5 rounded-[5px] object-contain' : 'size-7 rounded-[7px] object-contain'}
+        />
       </span>
     );
   }
@@ -82,22 +66,22 @@ export function AppEmblem({
   if (pluginSvg) {
     return (
       <span
-        className={`app-emblem ${tone} ${sizeClass} [&>svg]:size-5`}
+        className={`app-emblem ${compact ? '[&>svg]:size-5' : '[&>svg]:size-6'}`}
         dangerouslySetInnerHTML={{ __html: pluginSvg }}
       />
     );
   }
 
   return (
-    <span className={`app-emblem ${tone} ${sizeClass}`}>
+    <span className="app-emblem">
       <svg
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.8"
+        strokeWidth="1.75"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className={compact ? 'size-[17px]' : 'size-5'}
+        className={compact ? 'size-5' : 'size-6'}
         aria-hidden
       >
         {kind === 'music' && (

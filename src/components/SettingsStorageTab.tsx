@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import {
@@ -10,6 +10,7 @@ import {
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog';
 import { toast } from '@/components/liquid-glass/glass-toast';
+import { useAnimatedMenu } from '@/hooks/useAnimatedMenu';
 import { api, formatBytes } from '@/ipc';
 import type { AppConfig, AppMeta, BackupEntry, RunningInfo, StorageSizes } from '@/types';
 import { ConfirmDialog } from './AppModals';
@@ -46,7 +47,20 @@ export function StorageSettingsTab({
     backups: BackupEntry[];
     selected: string | null;
   } | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+
+  const {
+    menuRef,
+    rendered: renderedMenu,
+    closing: menuClosing,
+  } = useAnimatedMenu(backupMenu, (menu, el) => {
+    const rect = el.getBoundingClientRect();
+    const pad = 10;
+    const x = Math.max(pad, Math.min(menu.x - rect.width, window.innerWidth - rect.width - pad));
+    const flipUp = window.innerHeight - menu.y - pad < rect.height && menu.y > rect.height + pad;
+    const rawY = flipUp ? menu.y - rect.height - 6 : menu.y;
+    const y = Math.max(pad, Math.min(rawY, window.innerHeight - rect.height - pad));
+    return { x, y, origin: flipUp ? 'bottom-right' : 'top-right' };
+  });
 
   const enabled = Boolean(config.global_backup_enabled);
   const backupDir = config.global_backup_dir || '';
@@ -73,17 +87,6 @@ export function StorageSettingsTab({
   useEffect(() => {
     void loadStorage();
   }, [apps]);
-
-  useLayoutEffect(() => {
-    const el = menuRef.current;
-    if (!el || !backupMenu) return;
-    const rect = el.getBoundingClientRect();
-    const pad = 10;
-    const x = Math.min(backupMenu.x, window.innerWidth - rect.width - pad);
-    const y = Math.min(backupMenu.y, window.innerHeight - rect.height - pad);
-    el.style.setProperty('--ctx-x', `${Math.max(pad, x)}px`);
-    el.style.setProperty('--ctx-y', `${Math.max(pad, y)}px`);
-  }, [backupMenu]);
 
   useEffect(() => {
     const close = () => setBackupMenu(null);
@@ -266,7 +269,7 @@ export function StorageSettingsTab({
                       onClick={(e) => {
                         e.stopPropagation();
                         const rect = e.currentTarget.getBoundingClientRect();
-                        setBackupMenu({ app, x: rect.right - 140, y: rect.bottom + 6 });
+                        setBackupMenu({ app, x: rect.right, y: rect.bottom + 6 });
                       }}
                       className="quiet-group-item px-2.5"
                     >
@@ -280,11 +283,12 @@ export function StorageSettingsTab({
         </div>
       </section>
 
-      {backupMenu &&
+      {renderedMenu &&
         createPortal(
           <div
             ref={menuRef}
             role="menu"
+            data-closing={menuClosing ? 'true' : undefined}
             onClick={(e) => e.stopPropagation()}
             className="glass-context-menu min-w-[140px]"
           >
@@ -292,7 +296,7 @@ export function StorageSettingsTab({
               type="button"
               role="menuitem"
               onClick={() => {
-                const target = backupMenu.app;
+                const target = renderedMenu.app;
                 setBackupMenu(null);
                 void (async () => {
                   try {
@@ -319,7 +323,7 @@ export function StorageSettingsTab({
               type="button"
               role="menuitem"
               onClick={() => {
-                const target = backupMenu.app;
+                const target = renderedMenu.app;
                 setBackupMenu(null);
                 setConfirmState({
                   title: '删除备份',

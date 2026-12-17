@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useAnimatedMenu, type MenuOrigin } from '@/hooks/useAnimatedMenu';
 import { CheckGlyph, ChevronDownGlyph } from './Icons';
 
 export interface CompactSelectOption {
@@ -20,19 +21,20 @@ export function CompactSelect({
 }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const current = options.find((o) => o.value === value) || options[0];
 
-  useLayoutEffect(() => {
-    if (!open || !triggerRef.current || !menuRef.current) return;
-    const tRect = triggerRef.current.getBoundingClientRect();
-    const mRect = menuRef.current.getBoundingClientRect();
+  const { menuRef, rendered, closing } = useAnimatedMenu(open ? true : null, (_state, el) => {
+    const tRect = triggerRef.current?.getBoundingClientRect();
+    const mRect = el.getBoundingClientRect();
     const pad = 10;
-    const x = Math.min(tRect.right - mRect.width, window.innerWidth - mRect.width - pad);
-    const y = Math.min(tRect.bottom + 6, window.innerHeight - mRect.height - pad);
-    menuRef.current.style.setProperty('--ctx-x', `${Math.max(pad, x)}px`);
-    menuRef.current.style.setProperty('--ctx-y', `${Math.max(pad, y)}px`);
-  }, [open]);
+    if (!tRect) return { x: pad, y: pad, origin: 'top-right' as MenuOrigin };
+
+    const x = Math.max(pad, Math.min(tRect.right - mRect.width, window.innerWidth - mRect.width - pad));
+    const flipUp = window.innerHeight - tRect.bottom - pad < mRect.height && tRect.top > mRect.height + pad;
+    const rawY = flipUp ? tRect.top - mRect.height - 6 : tRect.bottom + 6;
+    const y = Math.max(pad, Math.min(rawY, window.innerHeight - mRect.height - pad));
+    return { x, y, origin: flipUp ? 'bottom-right' : 'top-right' };
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -62,15 +64,16 @@ export function CompactSelect({
         className="quiet-btn"
       >
         <span className="max-w-36 truncate">{current?.label || value}</span>
-        <ChevronDownGlyph className="size-3.5 opacity-60" />
+        <ChevronDownGlyph className="select-chevron size-3.5 opacity-60" />
       </button>
 
-      {open &&
+      {rendered &&
         createPortal(
           <div
             ref={menuRef}
             role="listbox"
             aria-label={ariaLabel}
+            data-closing={closing ? 'true' : undefined}
             onClick={(e) => e.stopPropagation()}
             className="glass-context-menu min-w-[152px]"
           >
