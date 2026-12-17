@@ -91,6 +91,11 @@ pub async fn add_app(
         backup_enabled: Some(false),
         backup_dir: None,
         backup_freq: Some("close".to_string()),
+        window_width: None,
+        window_height: None,
+        window_x: None,
+        window_y: None,
+        window_maximized: None,
     };
 
     let owned_cfg = {

@@ -115,21 +115,29 @@ export async function addAppFromPath(path) {
         try {
           await api.updateApp(existingApp.id, { path, entry });
         } catch (e) {
-          alert(`覆盖更新失败: ${e}`);
+          showToast(`覆盖更新失败: ${e}`, 'error');
           cachedRunning = await api.getRunning();
           renderAppList(cachedApps, cachedRunning);
           return;
         }
-        
+
+        if (wasRunning) {
+          try {
+            const startRes = await api.startApp(existingApp.id);
+            await api.openAppWindow(existingApp.id, startRes.url, existingApp.name);
+          } catch (e) {
+            showToast(`覆盖更新后重启失败: ${e}`, 'error');
+          }
+        }
+
         cachedApps = await api.listApps();
         cachedRunning = await api.getRunning();
         renderAppList(cachedApps, cachedRunning);
         bus.emit('apps-updated', cachedApps);
-        
-        const msg = wasRunning
-          ? `已成功覆盖更新「${existingApp.name}」。\n应用已停止，请重新启动以加载新内容。`
-          : `已成功覆盖更新「${existingApp.name}」。`;
-        alert(msg);
+
+        showToast(wasRunning
+          ? `已覆盖更新「${existingApp.name}」并重新加载`
+          : `已成功覆盖更新「${existingApp.name}」`);
         return;
       } else if (action === "rename") {
         let newName = baseName + "_新导入";

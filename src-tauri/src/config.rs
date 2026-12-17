@@ -50,6 +50,16 @@ pub struct AppMeta {
     pub backup_dir: Option<String>,
     #[serde(default)]
     pub backup_freq: Option<String>,
+    #[serde(default)]
+    pub window_width: Option<f64>,
+    #[serde(default)]
+    pub window_height: Option<f64>,
+    #[serde(default)]
+    pub window_x: Option<i32>,
+    #[serde(default)]
+    pub window_y: Option<i32>,
+    #[serde(default)]
+    pub window_maximized: Option<bool>,
 }
 
 pub fn config_dir() -> PathBuf {

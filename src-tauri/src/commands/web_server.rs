@@ -190,6 +190,22 @@ pub async fn get_thumbnail(id: String) -> Result<Option<String>, String> {
     .map_err(|e| format!("读取缩略图任务失败: {}", e))?
 }
 
+fn valid_window_size(w: Option<f64>, h: Option<f64>) -> (f64, f64) {
+    match (w, h) {
+        (Some(ww), Some(hh)) if (480.0..=7680.0).contains(&ww) && (360.0..=4320.0).contains(&hh) => (ww, hh),
+        _ => (1024.0, 768.0),
+    }
+}
+
+fn valid_window_pos(x: Option<i32>, y: Option<i32>) -> Option<(f64, f64)> {
+    match (x, y) {
+        (Some(xx), Some(yy)) if (-3200..=7680).contains(&xx) && (-2160..=4320).contains(&yy) => {
+            Some((xx as f64, yy as f64))
+        }
+        _ => None,
+    }
+}
+
 #[tauri::command]
 pub async fn open_app_window(
     id: String,
@@ -198,12 +214,30 @@ pub async fn open_app_window(
     app_handle: AppHandle,
 ) -> Result<(), String> {
     let window_label = format!("app_win_{}", id);
-    
+
     if let Some(win) = app_handle.get_webview_window(&window_label) {
+        if url.contains("_webbox_params=") {
+            if let Ok(url_json) = serde_json::to_string(&url) {
+                let _ = win.eval(&format!("window.location.href = {};", url_json));
+            }
+        }
+        let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();
         return Ok(());
     }
+
+    let (win_w, win_h, win_pos, win_max) = {
+        let config_mutex = app_handle.state::<tokio::sync::Mutex<AppConfig>>();
+        let cfg = config_mutex.lock().await;
+        if let Some(app) = cfg.apps.iter().find(|a| a.id == id) {
+            let (w, h) = valid_window_size(app.window_width, app.window_height);
+            let pos = valid_window_pos(app.window_x, app.window_y);
+            (w, h, pos, app.window_maximized.unwrap_or(false))
+        } else {
+            (1024.0, 768.0, None, false)
+        }
+    };
 
     let app_local_data = app_handle.path().app_local_data_dir()
         .map_err(|e| format!("获取应用本地数据目录失败: {}", e))?;
@@ -211,32 +245,81 @@ pub async fn open_app_window(
 
     let init_script = super::system_utils::get_initialization_script();
 
-    let builder = tauri::WebviewWindowBuilder::new(
+    let mut builder = tauri::WebviewWindowBuilder::new(
         &app_handle,
         &window_label,
         tauri::WebviewUrl::External(url.parse().map_err(|e| format!("URL 解析错误: {}", e))?),
     )
     .title(title)
-    .inner_size(1024.0, 768.0)
+    .inner_size(win_w, win_h)
     .min_inner_size(480.0, 360.0)
     .data_directory(data_directory)
     .initialization_script(&init_script);
 
+    if let Some((x, y)) = win_pos {
+        builder = builder.position(x, y);
+    } else {
+        builder = builder.center();
+    }
+
     let app_win = builder.build().map_err(|e| format!("无法创建 Webview 窗口: {}", e))?;
+    if win_max {
+        let _ = app_win.maximize();
+    }
 
     let id_clone = id.clone();
+    let label_clone = window_label.clone();
     let app_handle_clone = app_handle.clone();
     app_win.on_window_event(move |event| {
         if let tauri::WindowEvent::CloseRequested { .. } = event {
+            let sampled_geom = app_handle_clone.get_webview_window(&label_clone).map(|win| {
+                let is_max = win.is_maximized().unwrap_or(false);
+                let scale = win.scale_factor().unwrap_or(1.0).max(0.5);
+                let size = win.inner_size().ok().map(|s| {
+                    (s.width as f64 / scale, s.height as f64 / scale)
+                });
+                let pos = win.outer_position().ok().map(|p| {
+                    ((p.x as f64 / scale).round() as i32, (p.y as f64 / scale).round() as i32)
+                });
+                (is_max, size, pos)
+            });
+
             let app_handle = app_handle_clone.clone();
             let id = id_clone.clone();
-            
+
             tauri::async_runtime::spawn(async move {
-                let (global_backup_enabled, global_backup_dir) = {
+                let (global_backup_enabled, global_backup_dir, owned_cfg_to_save) = {
                     let config_mutex = app_handle.state::<tokio::sync::Mutex<AppConfig>>();
-                    let cfg = config_mutex.lock().await;
-                    (cfg.global_backup_enabled.unwrap_or(false), cfg.global_backup_dir.clone())
+                    let mut cfg = config_mutex.lock().await;
+                    let mut to_save = None;
+
+                    if let Some((is_max, size_opt, pos_opt)) = sampled_geom {
+                        if let Some(app) = cfg.apps.iter_mut().find(|a| a.id == id) {
+                            app.window_maximized = Some(is_max);
+                            if !is_max {
+                                if let Some((w, h)) = size_opt {
+                                    if (480.0..=7680.0).contains(&w) && (360.0..=4320.0).contains(&h) {
+                                        app.window_width = Some(w);
+                                        app.window_height = Some(h);
+                                    }
+                                }
+                                if let Some((x, y)) = pos_opt {
+                                    if (-3200..=7680).contains(&x) && (-2160..=4320).contains(&y) {
+                                        app.window_x = Some(x);
+                                        app.window_y = Some(y);
+                                    }
+                                }
+                            }
+                            to_save = Some((*cfg).clone());
+                        }
+                    }
+
+                    (cfg.global_backup_enabled.unwrap_or(false), cfg.global_backup_dir.clone(), to_save)
                 };
+
+                if let Some(owned_cfg) = owned_cfg_to_save {
+                    let _ = tokio::task::spawn_blocking(move || crate::config::save_config(&owned_cfg)).await;
+                }
 
                 if global_backup_enabled {
                     if let Some(ref b_dir) = global_backup_dir {
@@ -258,8 +341,6 @@ pub async fn open_app_window(
                     }
                     std::process::exit(0);
                 }
-                // 卡片模式：仅执行上面的数据备份，不终止服务器；
-                // 服务器继续在后台运行，直到用户在卡片页点击“停止”或退出软件。
             });
         }
     });
@@ -469,4 +550,18 @@ pub async fn launch_app_by_name_internal(
     }
 
     open_app_window(target_id, target_url, target_name, app_handle.clone()).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_geometry_validation_clamps_invalid_values() {
+        assert_eq!(valid_window_size(Some(1280.0), Some(800.0)), (1280.0, 800.0));
+        assert_eq!(valid_window_size(Some(100.0), Some(100.0)), (1024.0, 768.0));
+        assert_eq!(valid_window_size(None, None), (1024.0, 768.0));
+        assert_eq!(valid_window_pos(Some(120), Some(80)), Some((120.0, 80.0)));
+        assert_eq!(valid_window_pos(Some(-32000), Some(-32000)), None);
+    }
 }
