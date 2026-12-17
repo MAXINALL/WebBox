@@ -14,6 +14,8 @@ pub struct AppConfig {
     pub global_backup_dir: Option<String>,
     #[serde(default)]
     pub global_backup_enabled: Option<bool>,
+    #[serde(default)]
+    pub theme: Option<String>,
 }
 
 fn default_startup_category() -> String {
@@ -29,6 +31,7 @@ impl Default for AppConfig {
             default_category: "全部".to_string(),
             global_backup_dir: None,
             global_backup_enabled: Some(false),
+            theme: Some("light".to_string()),
         }
     }
 }
@@ -60,6 +63,8 @@ pub struct AppMeta {
     pub window_y: Option<i32>,
     #[serde(default)]
     pub window_maximized: Option<bool>,
+    #[serde(default)]
+    pub pinned: Option<bool>,
 }
 
 pub fn config_dir() -> PathBuf {

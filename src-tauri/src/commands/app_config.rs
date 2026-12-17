@@ -96,6 +96,7 @@ pub async fn add_app(
         window_x: None,
         window_y: None,
         window_maximized: None,
+        pinned: Some(false),
     };
 
     let owned_cfg = {
@@ -137,13 +138,12 @@ pub async fn remove_app(
         let app_local_data = app_handle.path().app_local_data_dir()
             .map_err(|e| format!("无法获取本地数据目录: {}", e))?;
         let id_clone = id.clone();
-        let has_thumb = app.thumbnail.is_some();
 
         tokio::task::spawn_blocking(move || -> Result<(), String> {
             crate::config::save_config(&owned_cfg)?;
 
-            if has_thumb {
-                let thumb_path = crate::thumbnail::thumbnail_path(&id_clone);
+            for ext in ["svg", "png", "jpg", "jpeg", "webp"] {
+                let thumb_path = crate::config::thumbnails_dir().join(format!("{}.{}", id_clone, ext));
                 if thumb_path.exists() {
                     let _ = std::fs::remove_file(thumb_path);
                 }
@@ -178,6 +178,7 @@ pub async fn update_app(
     backup_enabled: Option<bool>,
     backup_dir: Option<String>,
     backup_freq: Option<String>,
+    pinned: Option<bool>,
     config: State<'_, Mutex<AppConfig>>,
     servers: State<'_, ServerManager>,
 ) -> Result<AppMeta, String> {
@@ -270,6 +271,10 @@ pub async fn update_app(
         app.backup_freq = Some(bf);
         changed = true;
     }
+    if let Some(pin) = pinned {
+        app.pinned = Some(pin);
+        changed = true;
+    }
 
     if changed {
         cfg.apps[pos] = app.clone();
@@ -302,6 +307,7 @@ pub async fn update_global_config(
     default_category: Option<String>,
     global_backup_dir: Option<String>,
     global_backup_enabled: Option<bool>,
+    theme: Option<String>,
     config: State<'_, Mutex<AppConfig>>,
 ) -> Result<(), String> {
     let owned_cfg = {
@@ -320,6 +326,12 @@ pub async fn update_global_config(
         }
         if let Some(enabled) = global_backup_enabled {
             cfg.global_backup_enabled = Some(enabled);
+        }
+        if let Some(t) = theme {
+            let trimmed = t.trim().to_string();
+            if trimmed == "light" || trimmed == "dark" {
+                cfg.theme = Some(trimmed);
+            }
         }
         (*cfg).clone()
     };
@@ -365,4 +377,136 @@ pub async fn reorder_apps(
         .map_err(|e| format!("保存排序任务失败: {}", e))??;
 
     Ok(())
+}
+
+const MAX_COVER_BYTES: u64 = 4 * 1024 * 1024;
+const COVER_EXTS: [&str; 5] = ["svg", "png", "jpg", "jpeg", "webp"];
+
+fn cover_mime(ext: &str) -> Option<&'static str> {
+    match ext.to_ascii_lowercase().as_str() {
+        "svg" => Some("image/svg+xml"),
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        _ => None,
+    }
+}
+
+fn read_cover_data_uri(path: &std::path::Path) -> Result<Option<String>, String> {
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let mime = match cover_mime(ext) {
+        Some(m) => m,
+        None => return Ok(None),
+    };
+    let meta = std::fs::metadata(path).map_err(|e| format!("读取封面信息失败: {}", e))?;
+    if meta.len() > MAX_COVER_BYTES {
+        return Err("封面图片不能超过 4MB".to_string());
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("读取封面文件失败: {}", e))?;
+    use base64::prelude::*;
+    let b64 = BASE64_STANDARD.encode(bytes);
+    Ok(Some(format!("data:{};base64,{}", mime, b64)))
+}
+
+fn remove_custom_covers(id: &str) {
+    let dir = crate::config::thumbnails_dir();
+    for ext in COVER_EXTS {
+        let p = dir.join(format!("{}.{}", id, ext));
+        if p.exists() {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn get_app_cover(
+    id: String,
+    config: State<'_, Mutex<AppConfig>>,
+) -> Result<Option<String>, String> {
+    let app_path = {
+        let cfg = config.lock().await;
+        cfg.apps.iter().find(|a| a.id == id).map(|a| a.path.clone())
+    };
+
+    tokio::task::spawn_blocking(move || -> Result<Option<String>, String> {
+        let thumbs_dir = crate::config::thumbnails_dir();
+        for ext in COVER_EXTS {
+            let p = thumbs_dir.join(format!("{}.{}", id, ext));
+            if let Some(uri) = read_cover_data_uri(&p)? {
+                return Ok(Some(uri));
+            }
+        }
+        if let Some(dir_str) = app_path {
+            let dir = std::path::Path::new(&dir_str);
+            for stem in ["cover", "preview"] {
+                for ext in COVER_EXTS {
+                    let p = dir.join(format!("{}.{}", stem, ext));
+                    if let Some(uri) = read_cover_data_uri(&p)? {
+                        return Ok(Some(uri));
+                    }
+                }
+            }
+        }
+        Ok(None)
+    })
+    .await
+    .map_err(|e| format!("读取应用封面任务失败: {}", e))?
+}
+
+#[tauri::command]
+pub async fn pick_app_cover(
+    id: String,
+    app_handle: AppHandle,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    tokio::task::spawn_blocking(move || -> Result<Option<String>, String> {
+        let picked = app_handle
+            .dialog()
+            .file()
+            .add_filter("图片封面", &["png", "jpg", "jpeg", "webp", "svg"])
+            .blocking_pick_file();
+
+        let src_path = match picked {
+            Some(tauri_plugin_dialog::FilePath::Path(p)) => p,
+            Some(tauri_plugin_dialog::FilePath::Url(url)) => url
+                .to_file_path()
+                .map_err(|_| "不支持的封面路径格式".to_string())?,
+            None => return Ok(None),
+        };
+
+        let ext = src_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .unwrap_or_default();
+        if cover_mime(&ext).is_none() {
+            return Err("仅支持 PNG、JPG、WEBP 或 SVG 图片".to_string());
+        }
+
+        let uri = read_cover_data_uri(&src_path)?
+            .ok_or_else(|| "无效的图片文件".to_string())?;
+
+        remove_custom_covers(&id);
+        let dest = crate::config::thumbnails_dir().join(format!("{}.{}", id, ext));
+        std::fs::copy(&src_path, &dest)
+            .map_err(|e| format!("保存封面文件失败: {}", e))?;
+
+        Ok(Some(uri))
+    })
+    .await
+    .map_err(|e| format!("选择封面任务失败: {}", e))?
+}
+
+#[tauri::command]
+pub async fn clear_app_cover(id: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        remove_custom_covers(&id);
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("清除封面任务失败: {}", e))?
 }
