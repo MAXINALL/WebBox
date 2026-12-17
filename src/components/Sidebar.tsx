@@ -1,3 +1,4 @@
+import { GlassLens } from '@/components/liquid-glass';
 import type { SettingsTab } from '@/types';
 import { BackGlyph, BrandMark, MoonGlyph, SettingsGlyph, SunGlyph } from './Icons';
 
@@ -65,33 +66,49 @@ export function Sidebar({
   onSelectSettingsTab: (tab: SettingsTab) => void;
 }) {
   return (
-    <aside className="flex w-[216px] shrink-0 flex-col justify-between px-3 py-4">
+    <aside className="flex w-[212px] shrink-0 flex-col justify-between px-3 py-4">
       {viewMode === 'apps' ? (
         <>
           <div className="flex flex-col gap-5">
-            <div className="flex items-center gap-2.5 px-2.5 pt-0.5" data-tauri-drag-region>
-              <div className="primary-action-pill flex size-7 items-center justify-center rounded-[8px]">
-                <BrandMark className="size-3.5" />
-              </div>
-              <span className="text-[14px] font-semibold tracking-tight" data-tauri-drag-region>
+            <div className="flex items-center gap-2.5 px-3 pt-0.5" data-tauri-drag-region>
+              <BrandMark className="size-[22px] shrink-0 text-[var(--brand-mark)]" />
+              <span className="text-[14.5px] font-semibold tracking-tight" data-tauri-drag-region>
                 网页盒子
               </span>
             </div>
 
-            <nav aria-label="应用分类" className="flex flex-col gap-0.5">
+            <nav
+              role="radiogroup"
+              aria-label="应用分类"
+              aria-orientation="vertical"
+              data-glass-host=""
+              className="relative isolate flex flex-col gap-0.5"
+            >
+              <GlassLens value={activeGroup} orientation="vertical" />
               {groupsList.map((group) => {
                 const selected = activeGroup === group;
                 return (
                   <button
                     key={group}
                     type="button"
+                    role="radio"
+                    aria-checked={selected}
                     onClick={() => onSelectGroup(group)}
-                    className={`sidebar-nav-item flex h-8 w-full cursor-pointer items-center justify-between rounded-[8px] px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
-                      selected ? 'is-active font-semibold' : ''
+                    className={`relative flex h-8.5 w-full cursor-pointer items-center justify-between rounded-[11px] px-3 text-[13px] transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40 ${
+                      selected
+                        ? 'font-semibold text-[var(--ink-primary)] [[data-glass-traveling]_&]:text-[var(--ink-secondary)]'
+                        : 'font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                     }`}
                   >
-                    <span className="truncate">{group}</span>
-                    <span className="text-[11.5px] tabular-nums opacity-60">
+                    {selected && (
+                      <span
+                        aria-hidden
+                        data-glass-highlight=""
+                        className="sidebar-lens-pill absolute inset-0 rounded-[11px] [[data-glass-moving]_&]:opacity-0"
+                      />
+                    )}
+                    <span className="relative z-20 truncate">{group}</span>
+                    <span className="relative z-20 text-[11.5px] tabular-nums opacity-60">
                       {countInGroup(group)}
                     </span>
                   </button>
@@ -104,7 +121,7 @@ export function Sidebar({
             <button
               type="button"
               onClick={onToggleTheme}
-              className="sidebar-nav-item flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              className="sidebar-nav-btn flex h-8.5 w-full cursor-pointer items-center gap-2.5 rounded-[11px] px-3 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40"
             >
               {darkTheme ? <SunGlyph className="size-4" /> : <MoonGlyph className="size-4" />}
               <span>{darkTheme ? '浅色外观' : '深色外观'}</span>
@@ -112,7 +129,7 @@ export function Sidebar({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="sidebar-nav-item flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              className="sidebar-nav-btn flex h-8.5 w-full cursor-pointer items-center gap-2.5 rounded-[11px] px-3 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40"
             >
               <SettingsGlyph className="size-4" />
               <span>设置</span>
@@ -124,31 +141,54 @@ export function Sidebar({
           <button
             type="button"
             onClick={onCloseSettings}
-            className="sidebar-nav-item flex h-8 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2.5 text-[13px] font-medium"
+            className="sidebar-nav-btn flex h-8.5 w-full cursor-pointer items-center gap-2 rounded-[11px] px-3 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40"
           >
             <BackGlyph className="size-4" />
             <span>返回</span>
           </button>
 
-          {SETTINGS_NAV.map((group) => (
-            <div key={group.section} className="flex flex-col gap-0.5">
-              <div className="sidebar-section-label px-2.5 pb-1 text-[11px] font-medium">
-                {group.section}
+          <nav
+            role="radiogroup"
+            aria-label="设置导航"
+            aria-orientation="vertical"
+            data-glass-host=""
+            className="relative isolate flex flex-col gap-4"
+          >
+            <GlassLens value={activeSettingsTab} orientation="vertical" />
+            {SETTINGS_NAV.map((group) => (
+              <div key={group.section} className="flex flex-col gap-0.5">
+                <div className="sidebar-section-label relative z-20 px-3 pb-1 text-[11px] font-medium">
+                  {group.section}
+                </div>
+                {group.items.map((item) => {
+                  const selected = activeSettingsTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => onSelectSettingsTab(item.id)}
+                      className={`relative flex h-8.5 w-full cursor-pointer items-center rounded-[11px] px-3 text-[13px] transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]/40 ${
+                        selected
+                          ? 'font-semibold text-[var(--ink-primary)] [[data-glass-traveling]_&]:text-[var(--ink-secondary)]'
+                          : 'font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                      }`}
+                    >
+                      {selected && (
+                        <span
+                          aria-hidden
+                          data-glass-highlight=""
+                          className="sidebar-lens-pill absolute inset-0 rounded-[11px] [[data-glass-moving]_&]:opacity-0"
+                        />
+                      )}
+                      <span className="relative z-20">{item.label}</span>
+                    </button>
+                  );
+                })}
               </div>
-              {group.items.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onSelectSettingsTab(item.id)}
-                  className={`sidebar-nav-item flex h-8 w-full cursor-pointer items-center rounded-[8px] px-2.5 text-[13px] font-medium ${
-                    activeSettingsTab === item.id ? 'is-active font-semibold' : ''
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          ))}
+            ))}
+          </nav>
         </div>
       )}
     </aside>

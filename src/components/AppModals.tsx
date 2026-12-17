@@ -1,5 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { GlassButton } from '@/components/liquid-glass';
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+} from '@/components/liquid-glass';
 import {
   GlassDialog,
   GlassDialogClose,
@@ -8,10 +13,10 @@ import {
   GlassDialogFooter,
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog';
-import { GlassSelect } from '@/components/liquid-glass/glass-select';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { api, formatBytes } from '@/ipc';
 import type { AppMeta, BackupEntry } from '@/types';
+import { CheckGlyph } from './Icons';
 
 export function AppSettingsDialog({
   app,
@@ -168,105 +173,137 @@ export function AppSettingsDialog({
         <form onSubmit={handleSave} className="mt-0.5 flex min-h-0 flex-col gap-3">
           <div
             className={`flex min-h-0 flex-col gap-3 px-0.5 pb-1 ${
-              restoreOpen ? 'max-h-[70vh] overflow-x-hidden overflow-y-auto' : ''
+              restoreOpen ? 'max-h-[65vh] overflow-x-hidden overflow-y-auto' : ''
             }`}
           >
-          <label className="flex flex-col gap-1.5 text-xs font-medium text-[var(--ink-secondary)]">
-            <span>名称</span>
-            <input
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="native-field"
-            />
-          </label>
-
-          <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1.5 text-xs font-medium text-[var(--ink-secondary)]">
-              <span>分类标签</span>
+              <span>名称</span>
               <input
-                value={group}
-                onChange={(e) => setGroup(e.target.value)}
-                placeholder="例如：刷题"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
                 className="native-field"
               />
             </label>
-            <label className="flex flex-col gap-1.5 text-xs font-medium text-[var(--ink-secondary)]">
-              <span>入口文件</span>
-              <input
-                value={entry}
-                onChange={(e) => setEntry(e.target.value)}
-                placeholder="index.html"
-                className="native-field"
-              />
-            </label>
-          </div>
 
-          <div className="flex flex-col gap-2">
-            <span className="text-xs font-medium text-[var(--ink-secondary)]">封面图</span>
-            <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--hairline)] p-2">
-              {coverUrl ? (
-                <img src={coverUrl} alt="封面预览" className="h-10 w-16 rounded-[6px] object-cover" />
-              ) : (
-                <span className="text-xs text-[var(--ink-muted)]">未设置封面</span>
-              )}
-              <div className="flex items-center gap-2">
-                <GlassButton type="button" size="sm" onClick={handlePickCover}>
-                  选择图片
-                </GlassButton>
-                {coverUrl && (
-                  <GlassButton type="button" size="sm" onClick={handleClearCover}>
-                    清除
-                  </GlassButton>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1.5 text-xs font-medium text-[var(--ink-secondary)]">
+                <span>分类标签</span>
+                <input
+                  value={group}
+                  onChange={(e) => setGroup(e.target.value)}
+                  placeholder="例如：刷题"
+                  className="native-field"
+                />
+              </label>
+              <label className="flex flex-col gap-1.5 text-xs font-medium text-[var(--ink-secondary)]">
+                <span>入口文件</span>
+                <input
+                  value={entry}
+                  onChange={(e) => setEntry(e.target.value)}
+                  placeholder="index.html"
+                  className="native-field"
+                />
+              </label>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-[var(--ink-secondary)]">封面图</span>
+              <div className="field-surface flex items-center justify-between gap-3 rounded-[12px] p-2.5">
+                {coverUrl ? (
+                  <img src={coverUrl} alt="封面预览" className="h-10 w-16 rounded-[7px] object-cover" />
+                ) : (
+                  <span className="pl-1 text-xs text-[var(--ink-muted)]">未设置封面</span>
                 )}
+                <div className="flex items-center gap-2">
+                  <GlassButton
+                    type="button"
+                    size="sm"
+                    material="tinted"
+                    className="bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
+                    onClick={handlePickCover}
+                  >
+                    选择图片
+                  </GlassButton>
+                  {coverUrl && (
+                    <GlassButton
+                      type="button"
+                      size="sm"
+                      material="tinted"
+                      className="bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
+                      onClick={handleClearCover}
+                    >
+                      清除
+                    </GlassButton>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <GlassButton type="button" size="sm" disabled={busy} onClick={handleBackupNow}>
-              立即备份
-            </GlassButton>
-            <GlassButton type="button" size="sm" disabled={busy} onClick={handleOpenRestore}>
-              还原备份
-            </GlassButton>
-            <GlassButton type="button" size="sm" disabled={busy} onClick={handleExport}>
-              导出
-            </GlassButton>
-            <GlassButton type="button" size="sm" disabled={busy} onClick={handleShortcut}>
-              桌面快捷方式
-            </GlassButton>
-          </div>
-
-          {restoreOpen && backups.length > 0 && (
-            <div className="flex flex-col gap-2.5 rounded-[12px] border border-[var(--hairline)] p-3">
-              <GlassSelect
-                label="选择历史备份"
-                className="w-full"
-                value={selectedBackup}
-                onValueChange={setSelectedBackup}
-                options={backups.map((b) => ({
-                  value: b.folder_name,
-                  label: `${b.formatted_time} (${formatBytes(b.size)})`,
-                }))}
-              />
-              <div className="flex justify-end gap-2">
-                <GlassButton type="button" size="sm" onClick={() => setRestoreOpen(false)}>
-                  收起
-                </GlassButton>
-                <GlassButton
-                  type="button"
-                  size="sm"
-                  material="tinted"
-                  className="primary-action-pill"
-                  disabled={busy}
-                  onClick={handleConfirmRestore}
-                >
-                  确认还原
-                </GlassButton>
-              </div>
+            <div className="flex pt-1">
+              <GlassButtonGroup
+                size="sm"
+                material="tinted"
+                aria-label="应用维护操作"
+                disabled={busy}
+                className="bg-[var(--glass-control-bg)] text-[var(--ink-primary)]"
+              >
+                <GlassButtonGroupItem onClick={handleBackupNow}>立即备份</GlassButtonGroupItem>
+                <GlassButtonGroupSeparator />
+                <GlassButtonGroupItem onClick={handleOpenRestore}>还原备份</GlassButtonGroupItem>
+                <GlassButtonGroupSeparator />
+                <GlassButtonGroupItem onClick={handleExport}>导出</GlassButtonGroupItem>
+                <GlassButtonGroupSeparator />
+                <GlassButtonGroupItem onClick={handleShortcut}>桌面快捷方式</GlassButtonGroupItem>
+              </GlassButtonGroup>
             </div>
-          )}
+
+            {restoreOpen && backups.length > 0 && (
+              <div className="field-surface flex flex-col gap-2.5 rounded-[14px] p-3">
+                <span className="text-xs font-medium text-[var(--ink-secondary)]">选择历史备份</span>
+                <div className="flex max-h-36 flex-col gap-1 overflow-y-auto">
+                  {backups.map((b) => {
+                    const isSelected = selectedBackup === b.folder_name;
+                    return (
+                      <button
+                        key={b.folder_name}
+                        type="button"
+                        onClick={() => setSelectedBackup(b.folder_name)}
+                        className={`snapshot-option flex h-9 shrink-0 cursor-pointer items-center justify-between rounded-[10px] px-3 text-[12.5px] font-medium ${
+                          isSelected ? 'is-selected font-semibold' : ''
+                        }`}
+                      >
+                        <span className="tabular-nums">
+                          {b.formatted_time} · {formatBytes(b.size)}
+                        </span>
+                        {isSelected && <CheckGlyph className="size-3.5 opacity-80" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex justify-end gap-2">
+                  <GlassButton
+                    type="button"
+                    size="sm"
+                    material="tinted"
+                    className="bg-[var(--surface-elevated)] text-[var(--ink-primary)]"
+                    onClick={() => setRestoreOpen(false)}
+                  >
+                    收起
+                  </GlassButton>
+                  <GlassButton
+                    type="button"
+                    size="sm"
+                    material="tinted"
+                    className="bg-[var(--accent-bg)] text-[var(--accent-fg)]"
+                    disabled={busy}
+                    onClick={handleConfirmRestore}
+                  >
+                    确认还原
+                  </GlassButton>
+                </div>
+              </div>
+            )}
           </div>
 
           <GlassDialogFooter>
@@ -276,7 +313,7 @@ export function AppSettingsDialog({
               size="lg"
               material="tinted"
               disabled={busy}
-              className="primary-action-pill"
+              className="bg-[var(--accent-bg)] text-[var(--accent-fg)]"
             >
               保存
             </GlassButton>
@@ -318,7 +355,9 @@ export function LanShareDialog({
           <input readOnly value={lanUrl} className="native-field font-mono text-xs" />
           <GlassButton
             type="button"
-            size="md"
+            size="sm"
+            material="tinted"
+            className="bg-[var(--glass-control-bg)] text-[var(--ink-primary)]"
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(lanUrl);

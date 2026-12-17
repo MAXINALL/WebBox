@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { GlassButton } from '@/components/liquid-glass';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
-import { GlassSelect } from '@/components/liquid-glass/glass-select';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { api } from '@/ipc';
 import type { AppConfig, AppMeta } from '@/types';
+import { CompactSelect } from './CompactSelect';
 import { CloseGlyph, PlusGlyph } from './Icons';
 
 export function GeneralSettingsTab({
@@ -47,45 +47,36 @@ export function GeneralSettingsTab({
   }, []);
 
   return (
-    <div className="max-w-2xl pr-3">
+    <div className="max-w-2xl pr-2">
       {glassSync && <span aria-hidden data-theme={darkTheme ? 'dark' : 'light'} />}
-      <div className="hairline-row flex items-center justify-between gap-4 py-4">
-        <div className="flex flex-col gap-0.5">
+      <div className="settings-surface overflow-hidden rounded-[18px]">
+        <div className="settings-row flex items-center justify-between gap-4 px-5 py-4">
           <span className="text-[14px] font-medium">深色外观</span>
-          <span className="text-[12.5px] text-[var(--ink-secondary)]">切换浅色或深色界面主题</span>
+          <Switch label="" checked={darkTheme} onChange={onToggleTheme} size="sm" />
         </div>
-        <Switch label="" checked={darkTheme} onChange={onToggleTheme} size="md" />
-      </div>
 
-      <div className="hairline-row flex items-center justify-between gap-4 py-4">
-        <div className="flex flex-col gap-0.5">
+        <div className="settings-row flex items-center justify-between gap-4 px-5 py-3.5">
           <span className="text-[14px] font-medium">默认启动分类</span>
-          <span className="text-[12.5px] text-[var(--ink-secondary)]">打开时默认显示的分组</span>
+          <CompactSelect
+            ariaLabel="默认启动分类"
+            value={config.default_category || '全部'}
+            options={options}
+            onValueChange={async (val) => {
+              try {
+                await api.updateGlobalConfig({ defaultCategory: val });
+                await onConfigUpdated();
+                toast.success('已更新默认启动分类');
+              } catch (err) {
+                toast.error(`保存失败: ${err}`);
+              }
+            }}
+          />
         </div>
-        <GlassSelect
-          label=""
-          className="w-44 gap-0 [&_label]:hidden"
-          value={config.default_category || '全部'}
-          onValueChange={async (val) => {
-            if (!val) return;
-            try {
-              await api.updateGlobalConfig({ defaultCategory: val });
-              await onConfigUpdated();
-              toast.success('已更新默认启动分类');
-            } catch (err) {
-              toast.error(`保存失败: ${err}`);
-            }
-          }}
-          options={options}
-        />
-      </div>
 
-      <div className="hairline-row flex items-center justify-between gap-4 py-4">
-        <div className="flex flex-col gap-0.5">
+        <div className="settings-row flex items-center justify-between gap-4 px-5 py-4">
           <span className="text-[14px] font-medium">窗口置顶</span>
-          <span className="text-[12.5px] text-[var(--ink-secondary)]">保持主窗口位于其他窗口之上</span>
+          <Switch label="" checked={alwaysOnTop} onChange={onToggleAlwaysOnTop} size="sm" />
         </div>
-        <Switch label="" checked={alwaysOnTop} onChange={onToggleAlwaysOnTop} size="md" />
       </div>
     </div>
   );
@@ -135,21 +126,21 @@ export function CategoriesSettingsTab({
   };
 
   return (
-    <div className="max-w-2xl pr-3">
-      <div className="hairline-row flex flex-col gap-3 py-4">
+    <div className="max-w-2xl pr-2">
+      <div className="settings-surface flex flex-col gap-3.5 rounded-[18px] p-5">
         <span className="text-[14px] font-medium">标签分类</span>
         <div className="flex flex-wrap items-center gap-2">
           {categoryList.map((cat) => (
             <span
               key={cat}
-              className="meta-pill inline-flex h-8 items-center gap-2 rounded-[9px] px-3 text-[13px] font-medium"
+              className="meta-pill inline-flex h-8 items-center gap-2 rounded-full px-3.5 text-[13px] font-medium"
             >
               <span>{cat}</span>
               <button
                 type="button"
                 aria-label={`删除分类 ${cat}`}
                 onClick={() => void removeCategory(cat)}
-                className="flex size-4 cursor-pointer items-center justify-center rounded opacity-60 hover:opacity-100"
+                className="flex size-4 cursor-pointer items-center justify-center rounded-full opacity-55 hover:opacity-100"
               >
                 <CloseGlyph />
               </button>
@@ -172,12 +163,14 @@ export function CategoriesSettingsTab({
                 }
               }}
               placeholder="输入分类名称..."
-              className="native-field h-8 w-36 text-[13px]"
+              className="native-field h-8 w-36 rounded-full text-[13px]"
             />
           ) : (
             <GlassButton
               type="button"
               size="sm"
+              material="tinted"
+              className="bg-[var(--glass-control-bg)] text-[var(--ink-primary)]"
               icon={<PlusGlyph />}
               iconPosition="start"
               onClick={() => setAdding(true)}
@@ -202,54 +195,53 @@ export function BackupSettingsTab({
   const backupDir = config.global_backup_dir || '';
 
   return (
-    <div className="max-w-2xl pr-3">
-      <div className="hairline-row flex items-center justify-between gap-4 py-4">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-[14px] font-medium">全局自动备份</span>
-          <span className="text-[12.5px] text-[var(--ink-secondary)]">
-            应用关闭时自动将本地数据备份到指定目录
-          </span>
+    <div className="max-w-2xl pr-2">
+      <div className="settings-surface overflow-hidden rounded-[18px]">
+        <div className="settings-row flex items-center justify-between gap-4 px-5 py-4">
+          <span className="text-[14px] font-medium">关闭应用时自动备份</span>
+          <Switch
+            label=""
+            checked={enabled}
+            onChange={async (next) => {
+              try {
+                await api.updateGlobalConfig({ globalBackupEnabled: next });
+                await onConfigUpdated();
+                toast.success(next ? '已开启自动备份' : '已关闭自动备份');
+              } catch (err) {
+                toast.error(`设置失败: ${err}`);
+              }
+            }}
+            size="sm"
+          />
         </div>
-        <Switch
-          label=""
-          checked={enabled}
-          onChange={async (next) => {
-            try {
-              await api.updateGlobalConfig({ globalBackupEnabled: next });
-              await onConfigUpdated();
-              toast.success(next ? '已开启自动备份' : '已关闭自动备份');
-            } catch (err) {
-              toast.error(`设置失败: ${err}`);
-            }
-          }}
-          size="md"
-        />
-      </div>
 
-      <div className="hairline-row flex items-center justify-between gap-4 py-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="text-[14px] font-medium">默认备份目录</span>
-          <span className="truncate font-mono text-[12px] text-[var(--ink-secondary)]">
-            {backupDir || '未选择备份目录'}
-          </span>
+        <div className="settings-row flex items-center justify-between gap-4 px-5 py-4">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-[14px] font-medium">默认备份目录</span>
+            <span className="truncate font-mono text-[12px] text-[var(--ink-secondary)]">
+              {backupDir || '未选择备份目录'}
+            </span>
+          </div>
+          <GlassButton
+            type="button"
+            size="sm"
+            material="tinted"
+            className="bg-[var(--glass-control-bg)] text-[var(--ink-primary)]"
+            onClick={async () => {
+              try {
+                const folder = await api.pickFolder();
+                if (!folder) return;
+                await api.updateGlobalConfig({ globalBackupDir: folder });
+                await onConfigUpdated();
+                toast.success('备份目录已保存');
+              } catch (err) {
+                toast.error(`选择文件夹失败: ${err}`);
+              }
+            }}
+          >
+            选择目录
+          </GlassButton>
         </div>
-        <GlassButton
-          type="button"
-          size="sm"
-          onClick={async () => {
-            try {
-              const folder = await api.pickFolder();
-              if (!folder) return;
-              await api.updateGlobalConfig({ globalBackupDir: folder });
-              await onConfigUpdated();
-              toast.success('备份目录已保存');
-            } catch (err) {
-              toast.error(`选择文件夹失败: ${err}`);
-            }
-          }}
-        >
-          选择目录
-        </GlassButton>
       </div>
     </div>
   );

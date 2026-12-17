@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GlassButton } from '@/components/liquid-glass';
 import type { AppMeta, RunningInfo } from '@/types';
-import { AppMark, DotsGlyph, FolderGlyph, PlusGlyph } from './Icons';
+import { AppSemanticMark, DotsGlyph, FolderGlyph, PlusGlyph } from './Icons';
 
 interface ContextMenuState {
   app: AppMeta;
@@ -69,14 +69,12 @@ export function AppGrid({
   if (apps.length === 0) {
     return (
       <div className="flex h-full min-h-[320px] flex-col items-center justify-center gap-4 text-center">
-        <div className="icon-well flex size-12 items-center justify-center rounded-[13px] border">
-          <FolderGlyph className="size-5 opacity-70" />
-        </div>
+        <FolderGlyph className="size-9 text-[var(--ink-muted)]" />
         <h2 className="text-[15px] font-semibold">拖入网页文件或文件夹</h2>
         <GlassButton
-          size="md"
+          size="sm"
           material="tinted"
-          className="primary-action-pill"
+          className="bg-[var(--accent-bg)] text-[var(--accent-fg)]"
           icon={<PlusGlyph />}
           iconPosition="start"
           onClick={onImport}
@@ -87,7 +85,6 @@ export function AppGrid({
     );
   }
 
-  // Split covered apps and compact apps cleanly so covered 16:10 cards never leave blank vertical gaps beside compact tiles
   const sortedApps = [...apps].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
   const coveredApps = sortedApps.filter((a) => Boolean(covers[a.id]));
   const compactApps = sortedApps.filter((a) => !covers[a.id]);
@@ -114,7 +111,7 @@ export function AppGrid({
         const rect = e.currentTarget.getBoundingClientRect();
         setContextMenu({ app, x: rect.right - 176, y: rect.bottom + 6 });
       }}
-      className="card-corner-btn absolute top-2.5 right-2.5 flex size-7 cursor-pointer items-center justify-center rounded-[8px] opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      className="card-corner-btn absolute top-2.5 right-2.5 flex size-7 cursor-pointer items-center justify-center rounded-full opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
     >
       <DotsGlyph className="size-3.5" />
     </button>
@@ -142,14 +139,14 @@ export function AppGrid({
                   e.stopPropagation();
                   setContextMenu({ app, x: e.clientX, y: e.clientY });
                 }}
-                className={`app-card-surface group relative flex flex-col overflow-hidden rounded-[14px] ${
+                className={`app-tile group relative flex flex-col overflow-hidden rounded-[16px] ${
                   draggedId === app.id ? 'is-dragging' : ''
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => onLaunch(app)}
-                  className="flex h-full w-full cursor-pointer flex-col text-left outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="flex h-full w-full cursor-pointer flex-col text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   <div className="app-cover-well aspect-[16/10] w-full overflow-hidden">
                     <img
@@ -159,10 +156,10 @@ export function AppGrid({
                       className="h-full w-full object-cover"
                     />
                   </div>
-                  <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-t border-[var(--hairline)] px-3.5">
-                    <span className="truncate text-[14px] font-semibold tracking-tight">{app.name}</span>
+                  <div className="flex h-11 shrink-0 items-center justify-between gap-2 px-4">
+                    <span className="truncate text-[14.5px] font-semibold tracking-tight">{app.name}</span>
                     {running?.lan_shared && (
-                      <span className="meta-pill shrink-0 rounded-[6px] px-2 py-0.5 text-[11px] font-medium">
+                      <span className="meta-pill shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium">
                         局域网
                       </span>
                     )}
@@ -176,7 +173,7 @@ export function AppGrid({
       )}
 
       {compactApps.length > 0 && (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3.5">
           {compactApps.map((app) => {
             const running = runningMap.get(app.id);
             return (
@@ -192,23 +189,24 @@ export function AppGrid({
                   e.stopPropagation();
                   setContextMenu({ app, x: e.clientX, y: e.clientY });
                 }}
-                className={`app-card-surface group relative flex h-[72px] items-center overflow-hidden rounded-[13px] ${
+                className={`app-tile group relative flex h-[76px] items-center overflow-hidden rounded-[16px] ${
                   draggedId === app.id ? 'is-dragging' : ''
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => onLaunch(app)}
-                  className="flex h-full w-full cursor-pointer items-center justify-between gap-3 px-4 pr-11 text-left outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="flex h-full w-full cursor-pointer items-center justify-between gap-3 px-4.5 pr-11 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="icon-well flex size-9 shrink-0 items-center justify-center rounded-[10px] border">
-                      <AppMark />
-                    </span>
-                    <span className="truncate text-[14px] font-semibold tracking-tight">{app.name}</span>
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    <AppSemanticMark
+                      name={app.name}
+                      className="size-[22px] shrink-0 text-[var(--ink-primary)] opacity-85"
+                    />
+                    <span className="truncate text-[14.5px] font-semibold tracking-tight">{app.name}</span>
                   </div>
                   {running?.lan_shared && (
-                    <span className="meta-pill shrink-0 rounded-[6px] px-2 py-0.5 text-[11px] font-medium">
+                    <span className="meta-pill shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium">
                       局域网
                     </span>
                   )}

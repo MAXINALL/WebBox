@@ -4,40 +4,40 @@
 
 ---
 
-## 1. 技术栈与美学基线
+## 1. 技术栈与统一液态玻璃桌面基线
 
-- **技术栈**：React 19 + TypeScript + Tailwind CSS v4 + `bilalgursen/liquid-glass`（WebGL2 光学控件与浮层）。`src/components/liquid-glass/` 按上游原样拷贝，业务层仅通过 Props、语义 Class 与 `:root` Token 调用，不直接修改组件库内部文件。
-- **双外观中性秩序（Daylight Neutral & Obsidian Dark）**：
-  - 浅色模式以微冷云母灰外框（`--shell-bg: #f1f2f5`）承托纯白浮起主画布（`--pane-bg: #ffffff`），高对比深墨主强调（`--accent-bg: #111318`）；
-  - 深色模式采用黑曜石底色（`--shell-bg: #0b0c0f`）配深灰工作区（`--pane-bg: #12141a`）与纯白强调。
+- **技术栈**：React 19 + TypeScript + Tailwind CSS v4 + `bilalgursen/liquid-glass`（WebGL2 光学控件与浮层）。`src/components/liquid-glass/` 按上游原样拷贝，业务层仅通过 Props、语义 Class 与 `:root` Token 调用，禁止修改组件库内部文件。
+- **统一柔和材质层次（取代“2018 扁平线框 + 2026 肥胶囊”混搭）**：
+  - **外层空气画布（`--shell-bg`）**：柔和冷雾渐变，承托右侧半透雾面主工作区（`.workspace-pane`）。
+  - **分组浮面（`.settings-surface`）**：取消 `1px` 硬边框线框，改用 `--surface-elevated` 与轻量环境阴影（`--surface-elevated-shadow`）承载设置行与统计区，行间仅保留缩进内发丝线（`::before` `20px` 缩进）。
+  - **材质边界（严禁在纯白底上贴 `clear` 灰胶囊）**：所有静止在浅/深面板上的 `GlassButton`、`GlassButtonGroup` 与 `CompactSelect` 必须显式使用 `material="tinted"`，并配合 `bg-[var(--glass-control-bg)]` 或 `bg-[var(--glass-elevated-bg)]`（主按钮使用 `bg-[var(--accent-bg)] text-[var(--accent-fg)]`）；`GlassLens` 承担导航滑动透镜，`GlassDropdownMenu` / `GlassTabs` 承担弹层与分段折射。
 - **零硬编码色值与零内联样式**：`src/styles.css` 在 `/* ===== 全局重置与基础样式 ===== */` 之后禁止裸写 `#hex`、`rgb()` / `rgba()`；业务 `.ts`/`.tsx` 与 `src/index.html` 禁止出现 `style="..."` 或 JSX `style={{...}}`。
-- **克制原则**：禁止无信息价值的假封面渐变、运行状态绿点、搜索框、Slogan 与冗余解释文案。
+- **原版标志保留**：左侧边栏与关于页必须原样呈现项目原有 `viewBox="0 0 1024 1024"` 开口盒子双路径 SVG，仅随 `--brand-mark` Token 适配浅/深色，不包外框方盒。
 
-详见 [src/styles.css](file:///d:/Temp/Demo/WebAppBox/src/styles.css#L1-L115) 中的 `:root` 与 `[data-theme='dark']` 语义 Token 清单。
+详见 [src/styles.css](file:///d:/Temp/Demo/WebAppBox/src/styles.css#L1-L150) 中的 `:root` 与 `[data-theme='dark']` 语义 Token 清单。
 
 ---
 
-## 2. 桌面双栏窗口架构（侧边栏 + 浮起主画布）
+## 2. 桌面双栏窗口架构与控件尺度
 
 - **默认窗口尺寸**：`860 × 580`（最小 `680 × 460`），无边框透明主窗配合 Windows Mica。
-- **左侧边栏（`216px`）**：
-  - 主导航模式：应用标识（支持 `data-tauri-drag-region` 拖拽）、动态分类导航与数量计数、底部浅/深色外观切换及「设置」入口；
-  - 设置模式：「← 返回」与三组设置导航（偏好：常规/分类；数据：备份/存储；扩展与诊断：插件/日志/关于）。
-- **右侧浮起主画布（`.inset-pane`）**：带 `1px` 细描边与顶部微高光；集成式顶栏（`h-13`）提供分类/设置标题、空白拖拽区、唯一主按钮「添加」（仅应用视图）以及右上角窗口控制按钮（最小化/最大化/关闭）。
+- **桌面尺度铁律（禁止移动端大尺寸控件）**：
+  - `Switch`：全站统一 `size="sm"`（`22 × 50px`）；
+  - 选择器：禁止使用固定 `48 × 256px` 的 `GlassSelect`；少项固定选项使用 `GlassTabs size="sm"`（`36px` 高），动态单选列表使用 `CompactSelect`（基于 `GlassDropdownMenu` + `GlassButtonGroup size="sm"`，`32px` 高、宽贴合内容）；
+  - 按钮合并：同一行多个关联或二级操作统一收进单个 `GlassButtonGroup size="sm"`，低频项收进相邻 `···` `GlassDropdownMenu`。
+- **左侧边栏（`212px`）**：应用分类导航与设置导航均接入垂直 `GlassLens` 滑动透镜，选中胶囊使用 `.sidebar-lens-pill`（`rounded-[11px]`）。
 
 ---
 
-## 3. 自适应应用展示与按需交互
+## 3. 应用网格去嵌套与自适应展示
 
-- **真实封面优先 + 无图紧凑降级**：
-  - 优先加载 `{config_dir}/thumbnails/{id}.*` 自定义封面或应用根目录 `{cover,preview}.{svg,png,jpg,jpeg,webp}`，以 `16:10` 比例渲染在卡片上半区；若设为焦点置顶（`pinned`）且有多个封面应用，在宽屏下自动跨 2 列展示；
-  - 尚未配置封面的应用自动渲染为紧凑「图标 + 名称」卡片（`.app-card-surface`，`72px` 高），不留空白占位框。
-  - 所有布局采用响应式 `auto-fill` 网格，适应任意应用数量（`0` 到多屏滚动）与窗口宽度。
-- **零常驻按钮堆叠**：卡片静态下仅保留应用名与按需显示的「局域网」标识；点击主体直接启动服务并打开独立窗口；支持拖拽排序（`reorderApps`）；右键卡片任意区域或悬停点击右上角 `28×28` 图标按钮展开毛玻璃上下文菜单（`.glass-context-menu`）。
+- **真实封面优先 + 无图紧凑磁贴**：
+  - 有封面应用以 `16:10` 比例满出血呈现于 `.app-tile`（`rounded-[16px]`），移除图片与标题间多余分割线；
+  - 无封面应用（`76px` 高）**取消描边 `.icon-well` 外框**，直接渲染按应用语义匹配的 `22px` 单色线性图标（`AppSemanticMark`）与应用名；
+  - 仅保留名称与按需显示的「局域网」胶囊，支持拖拽排序与右键 / 悬停 `···` 上下文菜单。
 
 ---
 
-## 4. 设置页、弹窗与 GPU 护栏
+## 4. GPU 护栏
 
-- **统一细分割行骨架**：7 个设置 Tab 统一使用 `.hairline-row` 分割行，搭配 `bilalgursen/liquid-glass` 的 `Switch`、`GlassSelect`、`GlassButton` 与 `GlassDialog`。
-- **GPU 护栏**：窗口隐藏至托盘或页面不可见时挂载 `body.webbox-anims-paused`，全面暂停动画与过渡。
+- 窗口隐藏至托盘或页面不可见时挂载 `body.webbox-anims-paused`，全面暂停 CSS 动画与过渡。

@@ -270,23 +270,23 @@ export default function App() {
         onSelectSettingsTab={setActiveSettingsTab}
       />
 
-      <div className="flex min-w-0 flex-1 p-2 pl-0">
-        <main className="inset-pane flex h-full w-full flex-col overflow-hidden rounded-[14px] border">
-          <header className="pane-header flex h-13 shrink-0 items-center justify-between border-b px-6">
+      <div className="flex min-w-0 flex-1 p-2.5 pl-0">
+        <main className="workspace-pane relative flex h-full w-full flex-col overflow-hidden rounded-[20px]">
+          <header className="flex h-[54px] shrink-0 items-center justify-between px-6">
             <div className="flex items-center gap-2" data-tauri-drag-region>
-              <h1 className="text-[15px] font-semibold tracking-tight" data-tauri-drag-region>
+              <h1 className="text-[15.5px] font-semibold tracking-tight" data-tauri-drag-region>
                 {viewMode === 'apps' ? activeGroup : SETTINGS_TITLES[activeSettingsTab]}
               </h1>
             </div>
 
             <div className="min-w-8 flex-1 self-stretch" data-tauri-drag-region />
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
               {viewMode === 'apps' && (
                 <GlassButton
                   size="sm"
                   material="tinted"
-                  className="primary-action-pill"
+                  className="bg-[var(--accent-bg)] text-[var(--accent-fg)]"
                   icon={<PlusGlyph />}
                   iconPosition="start"
                   onClick={() => void handleImportPicker()}
@@ -298,7 +298,7 @@ export default function App() {
             </div>
           </header>
 
-          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
+          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 pb-6 pt-1">
             {viewMode === 'apps' ? (
               <AppGrid
                 apps={visibleApps}
@@ -346,9 +346,7 @@ export default function App() {
 
       {dragHover && (
         <div className="drop-scrim fixed inset-0 z-50 flex flex-col items-center justify-center gap-3">
-          <div className="icon-well flex size-14 items-center justify-center rounded-[16px] border">
-            <FolderGlyph className="size-6" />
-          </div>
+          <FolderGlyph className="size-9 text-[var(--ink-primary)] opacity-80" />
           <span className="text-[15px] font-semibold">
             {viewMode === 'settings' && activeSettingsTab === 'plugins'
               ? '松开安装插件'

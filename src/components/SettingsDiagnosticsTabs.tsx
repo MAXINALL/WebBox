@@ -1,11 +1,24 @@
 import { useEffect, useState } from 'react';
-import { GlassButton } from '@/components/liquid-glass';
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassTabs,
+} from '@/components/liquid-glass';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
-import { GlassSelect } from '@/components/liquid-glass/glass-select';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { api } from '@/ipc';
 import type { LogSettings, SettingsTab } from '@/types';
 import { ConfirmDialog } from './AppModals';
+import { BrandMark } from './Icons';
+
+const LOG_LEVEL_OPTIONS = [
+  { value: 'debug', label: '调试' },
+  { value: 'info', label: '常规' },
+  { value: 'warn', label: '警告' },
+  { value: 'error', label: '错误' },
+] as const;
 
 export function LogsSettingsTab() {
   const [settings, setSettings] = useState<LogSettings>({ enabled: true, level: 'info' });
@@ -37,44 +50,41 @@ export function LogsSettingsTab() {
   };
 
   return (
-    <div className="flex max-w-3xl flex-col gap-4 pr-3">
-      <div>
-        <div className="hairline-row flex items-center justify-between gap-4 py-4">
-          <span className="text-[14px] font-medium">启用运行日志</span>
+    <div className="flex max-w-3xl flex-col gap-4 pr-2">
+      <div className="settings-surface overflow-hidden rounded-[18px]">
+        <div className="settings-row flex items-center justify-between gap-4 px-5 py-4">
+          <span className="text-[14px] font-medium">运行日志</span>
           <Switch
             label=""
             checked={settings.enabled}
             onChange={(next) => void updateLogCfg(next, settings.level)}
-            size="md"
+            size="sm"
           />
         </div>
-        <div className="hairline-row flex items-center justify-between gap-4 py-4">
+        <div className="settings-row flex items-center justify-between gap-4 px-5 py-3">
           <span className="text-[14px] font-medium">日志级别</span>
-          <GlassSelect
-            label=""
-            className="w-40 gap-0 [&_label]:hidden"
+          <GlassTabs
+            size="sm"
+            aria-label="日志级别"
             value={settings.level}
-            onValueChange={(next) => {
-              if (next) void updateLogCfg(settings.enabled, next);
-            }}
-            options={[
-              { value: 'debug', label: '调试' },
-              { value: 'info', label: '常规' },
-              { value: 'warn', label: '警告' },
-              { value: 'error', label: '错误' },
-            ]}
+            onValueChange={(next) => void updateLogCfg(settings.enabled, next)}
+            highlightClassName="bg-[var(--sidebar-active-bg)]"
+            options={LOG_LEVEL_OPTIONS}
           />
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[13px] font-medium text-[var(--ink-secondary)]">最近 150 条</span>
-        <div className="flex items-center gap-2">
-          <GlassButton size="sm" onClick={() => void loadLogs()}>
-            刷新
-          </GlassButton>
-          <GlassButton
-            size="sm"
+      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+        <span className="text-[12.5px] font-medium text-[var(--ink-secondary)]">最近 150 条</span>
+        <GlassButtonGroup
+          size="sm"
+          material="tinted"
+          aria-label="日志操作"
+          className="bg-[var(--glass-elevated-bg)] text-[var(--ink-primary)]"
+        >
+          <GlassButtonGroupItem onClick={() => void loadLogs()}>刷新</GlassButtonGroupItem>
+          <GlassButtonGroupSeparator />
+          <GlassButtonGroupItem
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(lines.join('\n'));
@@ -85,17 +95,17 @@ export function LogsSettingsTab() {
             }}
           >
             复制
-          </GlassButton>
-          <GlassButton size="sm" onClick={() => void api.openLogsFolder()}>
+          </GlassButtonGroupItem>
+          <GlassButtonGroupSeparator />
+          <GlassButtonGroupItem onClick={() => void api.openLogsFolder()}>
             打开目录
-          </GlassButton>
-          <GlassButton size="sm" onClick={() => setClearConfirm(true)}>
-            清空
-          </GlassButton>
-        </div>
+          </GlassButtonGroupItem>
+          <GlassButtonGroupSeparator />
+          <GlassButtonGroupItem onClick={() => setClearConfirm(true)}>清空</GlassButtonGroupItem>
+        </GlassButtonGroup>
       </div>
 
-      <pre className="log-box h-64 overflow-y-auto rounded-[12px] p-4">
+      <pre className="log-box h-60 overflow-y-auto rounded-[16px] p-4">
         {lines.length > 0 ? lines.join('\n') : '暂无日志'}
       </pre>
 
@@ -123,22 +133,37 @@ export function LogsSettingsTab() {
 
 export function AboutSettingsTab({ onOpenLogs }: { onOpenLogs: (tab: SettingsTab) => void }) {
   return (
-    <div className="max-w-2xl pr-3">
-      <div className="hairline-row flex items-center justify-between py-4">
-        <span className="text-[14px] font-medium">网页盒子</span>
-        <span className="font-mono text-[13px] text-[var(--ink-secondary)]">v1.0.3</span>
-      </div>
-      <div className="hairline-row flex items-center justify-between py-4">
-        <span className="text-[14px] font-medium">配置与本地数据目录</span>
-        <GlassButton size="sm" onClick={() => void api.openConfigFolder()}>
-          打开配置目录
-        </GlassButton>
-      </div>
-      <div className="hairline-row flex items-center justify-between py-4">
-        <span className="text-[14px] font-medium">运行日志诊断</span>
-        <GlassButton size="sm" onClick={() => onOpenLogs('logs')}>
-          查看日志
-        </GlassButton>
+    <div className="max-w-2xl pr-2">
+      <div className="settings-surface overflow-hidden rounded-[18px]">
+        <div className="settings-row flex items-center justify-between px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <BrandMark className="size-5 shrink-0 text-[var(--brand-mark)]" />
+            <span className="text-[14px] font-medium">网页盒子</span>
+          </div>
+          <span className="font-mono text-[13px] text-[var(--ink-secondary)]">v1.0.3</span>
+        </div>
+        <div className="settings-row flex items-center justify-between px-5 py-3.5">
+          <span className="text-[14px] font-medium">配置目录</span>
+          <GlassButton
+            size="sm"
+            material="tinted"
+            className="bg-[var(--glass-control-bg)] text-[var(--ink-primary)]"
+            onClick={() => void api.openConfigFolder()}
+          >
+            打开
+          </GlassButton>
+        </div>
+        <div className="settings-row flex items-center justify-between px-5 py-3.5">
+          <span className="text-[14px] font-medium">运行日志</span>
+          <GlassButton
+            size="sm"
+            material="tinted"
+            className="bg-[var(--glass-control-bg)] text-[var(--ink-primary)]"
+            onClick={() => onOpenLogs('logs')}
+          >
+            查看
+          </GlassButton>
+        </div>
       </div>
     </div>
   );

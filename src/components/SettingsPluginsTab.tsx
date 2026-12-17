@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react';
-import { GlassButton } from '@/components/liquid-glass';
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+} from '@/components/liquid-glass';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
-import { GlassSelect } from '@/components/liquid-glass/glass-select';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { api } from '@/ipc';
 import type { PluginInfo, PluginSettingField } from '@/types';
+import { CompactSelect } from './CompactSelect';
 import { BackGlyph } from './Icons';
 
 interface WebBoxWindowApi {
@@ -126,29 +131,31 @@ export function PluginsSettingsTab({ onPluginsChanged }: { onPluginsChanged: () 
     const schema = slot?.getSchema?.() || [];
 
     return (
-      <div className="flex max-w-2xl flex-col gap-4">
+      <div className="flex max-w-2xl flex-col gap-4 pr-2">
         <div className="flex items-center gap-3">
           <GlassButton
             size="sm"
+            material="tinted"
+            className="bg-[var(--glass-elevated-bg)] text-[var(--ink-primary)]"
             icon={<BackGlyph />}
             iconPosition="start"
             onClick={() => setEditingPlugin(null)}
           >
-            返回插件列表
+            返回
           </GlassButton>
           <span className="text-[14px] font-semibold">{editingPlugin}</span>
         </div>
 
-        <div>
+        <div className="settings-surface overflow-hidden rounded-[18px]">
           {schema.length === 0 ? (
-            <div className="py-6 text-[13px] text-[var(--ink-secondary)]">该插件没有可配置项</div>
+            <div className="px-5 py-6 text-[13px] text-[var(--ink-secondary)]">该插件没有可配置项</div>
           ) : (
             schema.map((field) => {
               const val = pluginValues[field.key] ?? field.default ?? '';
               return (
                 <div
                   key={field.key}
-                  className="hairline-row flex flex-wrap items-center justify-between gap-3 py-4"
+                  className="settings-row flex flex-wrap items-center justify-between gap-3 px-5 py-4"
                 >
                   <div className="flex flex-col gap-0.5">
                     <span className="text-[14px] font-medium">{field.label}</span>
@@ -164,19 +171,16 @@ export function PluginsSettingsTab({ onPluginsChanged }: { onPluginsChanged: () 
                       label=""
                       checked={Boolean(val)}
                       onChange={(next) => void savePluginField(editingPlugin, field.key, next)}
-                      size="md"
+                      size="sm"
                     />
                   ) : field.type === 'select' ? (
-                    <GlassSelect
-                      label=""
-                      className="w-48 gap-0 [&_label]:hidden"
+                    <CompactSelect
+                      ariaLabel={field.label}
                       value={String(val)}
-                      onValueChange={(next) => {
-                        if (next !== null) void savePluginField(editingPlugin, field.key, next);
-                      }}
                       options={(field.options || []).map((opt) =>
                         typeof opt === 'object' ? opt : { label: String(opt), value: String(opt) },
                       )}
+                      onValueChange={(next) => void savePluginField(editingPlugin, field.key, next)}
                     />
                   ) : field.type === 'textarea' ? (
                     <textarea
@@ -211,26 +215,28 @@ export function PluginsSettingsTab({ onPluginsChanged }: { onPluginsChanged: () 
   }
 
   return (
-    <div className="flex max-w-2xl flex-col gap-4 pr-3">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-[13px] text-[var(--ink-secondary)]">
-          将插件 .zip 压缩包拖入此处即可安装
-        </span>
-        <div className="flex items-center gap-2">
-          <GlassButton size="sm" onClick={() => void loadPlugins()}>
-            刷新
-          </GlassButton>
-          <GlassButton size="sm" onClick={() => void api.openPluginsFolder()}>
-            打开插件目录
-          </GlassButton>
-        </div>
+    <div className="flex max-w-2xl flex-col gap-3.5 pr-2">
+      <div className="flex items-center justify-between gap-3 px-0.5">
+        <span className="text-[12.5px] text-[var(--ink-secondary)]">拖入 .zip 安装</span>
+        <GlassButtonGroup
+          size="sm"
+          material="tinted"
+          aria-label="插件目录操作"
+          className="bg-[var(--glass-elevated-bg)] text-[var(--ink-primary)]"
+        >
+          <GlassButtonGroupItem onClick={() => void loadPlugins()}>刷新</GlassButtonGroupItem>
+          <GlassButtonGroupSeparator />
+          <GlassButtonGroupItem onClick={() => void api.openPluginsFolder()}>
+            打开目录
+          </GlassButtonGroupItem>
+        </GlassButtonGroup>
       </div>
 
-      <div>
+      <div className="settings-surface overflow-hidden rounded-[18px]">
         {loading ? (
-          <div className="py-6 text-[13px] text-[var(--ink-secondary)]">加载中...</div>
+          <div className="px-5 py-6 text-[13px] text-[var(--ink-secondary)]">加载中...</div>
         ) : plugins.length === 0 ? (
-          <div className="py-8 text-[13px] text-[var(--ink-secondary)]">暂无已安装插件</div>
+          <div className="px-5 py-8 text-[13px] text-[var(--ink-secondary)]">暂无已安装插件</div>
         ) : (
           plugins.map((p) => {
             const isEnabled = !disabled.includes(p.name);
@@ -240,23 +246,30 @@ export function PluginsSettingsTab({ onPluginsChanged }: { onPluginsChanged: () 
             return (
               <div
                 key={p.name}
-                className="hairline-row flex items-center justify-between gap-4 py-4"
+                className="settings-row flex items-center justify-between gap-4 px-5 py-3.5"
               >
-                <div className="flex flex-col gap-0.5">
+                <div className="flex min-w-0 flex-col gap-0.5">
                   <div className="flex items-center gap-2">
-                    <span className="text-[14px] font-medium">{p.displayName || p.name}</span>
-                    <span className="meta-pill rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium">
+                    <span className="truncate text-[14px] font-medium">
+                      {p.displayName || p.name}
+                    </span>
+                    <span className="meta-pill shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums">
                       v{p.version || '1.0.0'}
                     </span>
                   </div>
-                  <span className="text-[12.5px] text-[var(--ink-secondary)]">
+                  <span className="line-clamp-1 text-[12.5px] text-[var(--ink-secondary)]">
                     {p.description || '扩展功能插件'}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex shrink-0 items-center gap-3">
                   {isEnabled && hasSettings && (
-                    <GlassButton size="sm" onClick={() => void openPluginConfig(p.name)}>
+                    <GlassButton
+                      size="sm"
+                      material="tinted"
+                      className="bg-[var(--glass-control-bg)] text-[var(--ink-primary)]"
+                      onClick={() => void openPluginConfig(p.name)}
+                    >
                       配置
                     </GlassButton>
                   )}
@@ -264,7 +277,7 @@ export function PluginsSettingsTab({ onPluginsChanged }: { onPluginsChanged: () 
                     label=""
                     checked={isEnabled}
                     onChange={(next) => void togglePlugin(p.name, next)}
-                    size="md"
+                    size="sm"
                   />
                 </div>
               </div>
