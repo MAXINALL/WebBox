@@ -177,7 +177,7 @@ export function AppGrid({
     }
 
     return (
-      <div className="flex h-full flex-col justify-between p-4">
+      <div className={`flex h-full flex-col justify-between ${app.pinned ? 'p-5' : 'p-4'}`}>
         <div className="flex items-start justify-between gap-2 pr-8">
           <AppEmblem
             name={app.name}
@@ -186,7 +186,11 @@ export function AppGrid({
           />
           {badges}
         </div>
-        <span className="truncate text-[15px] font-semibold tracking-tight text-[var(--ink-primary)]">
+        <span
+          className={`truncate font-semibold tracking-tight text-[var(--ink-primary)] ${
+            app.pinned ? 'text-[18px]' : 'text-[15px]'
+          }`}
+        >
           {app.name}
         </span>
       </div>
@@ -245,9 +249,9 @@ export function AppGrid({
               e.stopPropagation();
               setContextMenu({ app, x: e.clientX, y: e.clientY, anchorCorner: 'top-left' });
             }}
-            className={`app-tile card-enter group relative h-[152px] cursor-pointer overflow-hidden rounded-[22px] text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
-              draggingId === app.id ? 'is-drag-source' : ''
-            }`}
+            className={`app-tile card-enter group relative cursor-pointer overflow-hidden rounded-[22px] text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+              app.pinned ? 'is-featured h-[188px]' : 'h-[152px]'
+            } ${draggingId === app.id ? 'is-drag-source' : ''}`}
           >
             {renderCardContent(app)}
             {renderCornerBtn(app)}

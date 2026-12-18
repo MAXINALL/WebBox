@@ -1,6 +1,6 @@
 # 网页盒子 (WebBox) 前端 UI/UX 设计规范
 
-> 状态：已实现 · 最后核对：2026-12-17
+> 状态：已实现 · 最后核对：2026-12-18
 
 ---
 
@@ -26,6 +26,7 @@
 
 - **统一桌面小组件网格（`src/components/AppGrid.tsx`、`src/components/NativeWidgets.tsx`）**：
   - 全站应用统一归入同一网格，统一为 `h-[152px] rounded-[22px]` 手机小组件大卡片比例与单色矢量图标系统（`.app-emblem` 直接落于卡片表面，不加灰底与边框嵌套）；
+  - 焦点置顶应用附加 `.app-tile.is-featured`（`grid-column: 1 / -1`，`h-[188px]`），在主面板顶部通栏作为最大主卡片展示（默认卡片态采用 `p-5` 内边距与 `18px` 标题字号）；
   - `NativeClockCardBody`：左上单色徽标，左下紧致时间读数（`32px` `tabular-nums`）+ 应用名与右下日期星期；
   - `NativeMediaCardBody`：未播放媒体时保持与默认应用卡片一致的克制大卡片布局，不渲染占位文案或无效灰钮；播放中时展示封面、曲目、细进度条与精简播控；
   - **直接原卡拖拽**：`usePointerDragSort` 通过同步回调 ref 写入 `--drag-x` / `--drag-y` 并为 `.drag-floating-card` 独立设置表面样式（不继承 `.app-tile` 的 `transform` 过渡），拖起真实卡片内容并由 `useFlipGrid` 在松手后平滑落回目标槽位。

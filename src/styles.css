@@ -404,6 +404,10 @@ button[aria-expanded='true'] .select-chevron {
     opacity 180ms ease;
 }
 
+.app-tile.is-featured {
+  grid-column: 1 / -1;
+}
+
 .app-tile:hover {
   transform: translate3d(0, -2px, 0);
   box-shadow: var(--surface-hover-shadow);
