@@ -1,58 +1,60 @@
 # 网页盒子 (WebBox)
 
-**网页盒子 (WebBox)** 是一款基于 **Tauri v2 + Rust** 构建的高性能、极简主义本地网页应用管理与插件扩展桌面平台。它专为个人高效管理 HTML 单文件应用、本地 Web 项目、打卡提醒及离线工具而设计，提供了一套全功能的双通道 API 注入与插件生命周期系统。
+一个基于 Tauri v2 和 Rust 的 Windows 本地网页应用管理器。
 
----
+平时积累的单页 HTML、静态小工具或本地前端项目，放进 WebBox 后会各自获得一个本地端口，在独立桌面窗口里运行，也可以共享给同一局域网下的手机或其他设备打开。
 
-## 核心特性与架构亮点
+## 主要功能
 
-*   **本地微服务托管与网络隔离**：每个添加的本地 Web App 均由 Rust 后端分配独立端口并通过 Axum 托管，享受浏览器原生 Origin 隔离，防止数据互相污染。
-*   **双通道 API Bridge**：软件内 WebView 走进程内 IPC（`__TAURI_INTERNALS__.invoke`），局域网浏览器访问自动降级为 `fetch('/api/invoke')`，前后端同构。
-*   **安全受控的插件系统**：支持 ZIP 插件安装，通过 IIFE 沙箱隔离词法作用域。严禁动态执行任意 Shell 脚本，外部系统任务必须在 `manifest.json` 中声明式注册（`hostCommands`），参数强 Schema 校验。
-*   **Windows 原生媒体控制 (GSMTC)**：基于 Rust `windows` crate 直接读写系统媒体会话（歌名、歌手、专辑、进度、封面 Base64），支持手机局域网远程遥控。
-*   **GPU 功耗护栏 (GPU Guardrail)**：窗口最小化或隐藏到托盘时自动挂起 WebView2 内部所有 CSS 动画与渲染，彻底根治核显空转。
-*   **沙箱共享存储与 Cron 调度**：提供路径防穿越的全局共享存储（`{config_dir}/shared_data/`），支持离线定时任务调度与系统原生通知唤醒。
-*   **莫兰迪静谧极简设计**：遵循 Pure Typographic Minimalism 设计语言，去除一切冗余视觉杂音，全站基于 Design Tokens 驱动。
+- **独立端口托管**：每个本地应用启动时由 Rust 后端（Axum）分配独立端口托管，浏览器按源隔离各自的 localStorage 和缓存，互不干扰。
+- **双通道 `window.WebBox` 接口**：在桌面 WebView 窗口里直接走 Tauri IPC；通过局域网浏览器访问时，后端会在页面中注入桥接脚本并切换到 `/api/invoke` HTTP 调用，两端写法一致。接口定义见 [webbox.d.ts](webbox.d.ts)。
+- **插件与声明式宿主命令**：支持导入 ZIP 插件，脚本以 IIFE 封装隔离作用域。插件如需调用外部程序，必须在 `manifest.json` 的 `hostCommands` 中声明并校验参数，不开放任意命令执行入口。
+- **Windows 系统媒体控制**：通过 `windows` crate 直接对接 WinRT GSMTC，读取当前播放的曲目、进度与封面并控制播放状态，主面板媒体卡片和局域网页面均可联动。
+- **共享存储、定时任务与备份**：提供限制在 `{config_dir}/shared_data/` 内的防路径穿越读写接口；后台定时轮询 Cron 规则，在窗口未打开时也能触发系统通知或拉起对应应用；支持配置自动备份与清理。
+- **卡片式主面板与后台省电**：主界面采用统一尺寸的应用与小组件卡片网格，支持指针直接拖拽排序和深浅主题切换；窗口最小化或隐藏到托盘时会挂起页面动画与轮询，减少后台 GPU 占用。
 
----
+## 技术栈
 
-## 项目技术文档全景导览
+- **前端**：React 19、TypeScript、Tailwind CSS v4、Vite、[`bilalgursen/liquid-glass`](https://github.com/bilalgursen/liquid-glass)
+- **桌面壳与后端**：Tauri v2、Rust、Axum、Tokio、Windows WinRT (`windows` crate)
 
-项目的详细技术设计、规范与历史档案已系统性归档在 `docs/` 目录下：
+## 目录结构
 
-| 文档名称 | 存放路径 | 核心内容 |
-| :--- | :--- | :--- |
-| **系统概览与文档地图** | [docs/overview.md](file:///d:/Temp/Demo/WebAppBox/docs/overview.md) | 系统工作原理、核心技术架构全景与文档快速跳转导览 |
-| **前端界面设计规范** | [docs/design/frontend-design-spec.md](file:///d:/Temp/Demo/WebAppBox/docs/design/frontend-design-spec.md) | 莫兰迪极简视觉规范、标题栏控制、网格系统与 CSS Token 规范 |
-| **插件与 API 开发手册** | [docs/design/plugin-developer-guide.md](file:///d:/Temp/Demo/WebAppBox/docs/design/plugin-developer-guide.md) | 插件清单规范、TypeScript 声明、API 参考手册与宿主命令声明 |
-| **强化层：行为规则** | [docs/notes/enforcement-notes.md](file:///d:/Temp/Demo/WebAppBox/docs/notes/enforcement-notes.md) | **每次会话唯一必读**的代码规范、安全红线与开发铁律 |
-| **事实层：开发避坑档案** | [docs/notes/development-pitfalls.md](file:///d:/Temp/Demo/WebAppBox/docs/notes/development-pitfalls.md) | 真实踩坑案例、WinRT/GSMTC 投影陷阱与 GPU 优化事故档案 |
-| **代码质量重构规划** | [docs/plans/code-quality-refactoring-plan.md](file:///d:/Temp/Demo/WebAppBox/docs/plans/code-quality-refactoring-plan.md) | 前端巨石解耦、去内联样式、样式模块化与治理路线图 |
-| **全栈代码质量审计报告** | [docs/reports/code-quality-audit-report.md](file:///d:/Temp/Demo/WebAppBox/docs/reports/code-quality-audit-report.md) | 自动化 Doctor 扫描结果、耦合度分析与安全暴露面评估 |
+```text
+.
+├── src/                # React 前端界面、组件与样式
+├── src-tauri/          # Rust 后端、Axum 静态服务、IPC 命令与 Windows GSMTC
+├── plugins/            # 内置示例插件（如 clock-widgets）
+├── scripts/            # 静态质量检查脚本（code_doctor.cjs）
+├── docs/               # 架构说明、设计规范、插件开发文档与排障笔记
+└── webbox.d.ts         # window.WebBox 类型声明
+```
 
----
+## 本地开发
 
-## 本地开发与构建
-
-### 运行环境要求
-- **Node.js** >= 18
-- **Rust / Cargo** (MSRV 1.75+)
-
-### 常用命令
+环境要求：Windows 10/11（依赖 WebView2；媒体控制等原生能力仅针对 Windows）、Node.js 18+、Rust 工具链。
 
 ```bash
-# 1. 安装前端依赖
+# 安装前端依赖
 npm install
 
-# 2. 启动桌面端开发调试服务 (Vite 前端 + Tauri 桌面应用)
+# 启动开发模式（Vite + Tauri 桌面窗口）
 npm run tauri dev
 
-# 3. 运行全栈代码质量自动化体检 (Doctor 脚本)
-node scripts/code_doctor.cjs
+# 运行代码质量检查
+npm run doctor
 
-# 4. 后端 Rust 语法与指令校验
+# 校验 Rust 后端编译
 cargo check --manifest-path src-tauri/Cargo.toml
 
-# 5. 打包生成生产环境桌面安装包
+# 构建安装包（NSIS）
 npm run tauri build
 ```
+
+## 项目文档
+
+- [系统概览与架构说明](docs/overview.md)
+- [底层架构与双通道桥接](docs/design/system-architecture.md)
+- [前端界面设计规范](docs/design/frontend-design-spec.md)
+- [插件与 API 开发手册](docs/design/plugin-developer-guide.md)
+- [开发避坑记录](docs/notes/development-pitfalls.md)
