@@ -1,6 +1,6 @@
 # WebBox 全量白盒审计与系统性整改计划
 
-> 状态：执行中 · 最后核对：2026-12-18
+> 状态：已完成 · 最后核对：2026-12-18
 
 本文档用于持久化追踪全栈审计后的三阶段系统性整改任务，确保在多轮迭代与上下文切换中不遗漏任何一项修复与验收标准。
 
@@ -57,7 +57,7 @@
 - [x] **升级守门员 `scripts/code_doctor.cjs`**：违规（死 Token、未定义 Token、裸写色值、内联 style/setProperty、超大文件、ACL 失配、`ipc.ts` <-> Rust 命令失配）时 `process.exitCode = 1`；消除中文注释锚点依赖与正则盲区；`npm test` 集成 `tsc --noEmit` 校验。
 - [x] **裁剪 `src/components/liquid-glass/`**：移除未被引用的 20 个多余组件文件并精简 `index.ts`，配合 `vite.config.js` 分块消除单 bundle > 500KB 警告。
 - [x] **文档同步**：更新 `AGENTS.md` 与 `docs/`（对齐实际架构、消除旧类名描述与全部本地路径 `file:///` 链接）。
-- [ ] **全量测试与双子代理复审验收**：
+- [x] **全量测试与双子代理复审验收**：
   - 通过 `cargo check` / `cargo test`、`npm test`、`npx tsc --noEmit`、`npm run build`；
-  - 派发 2 个全新只读子代理（前端 + 后端）独立全量复审，发现问题立即修复复审直至 0 问题；
+  - 经 R1~R4 四轮双子代理独立全量白盒复审，最终均确认 `PASSED_ZERO_ISSUES`；
   - 全部勾选完成、打包安装更新本机 `D:\Program\网页盒子\` 并推送 GitHub。
