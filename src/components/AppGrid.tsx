@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { GlassButton } from '@/components/liquid-glass';
 import type { AppWidgetOption } from '@/hooks/useDashboardPlugins';
@@ -7,8 +7,7 @@ import { usePointerDragSort } from '@/hooks/usePointerDragSort';
 import type { AppMeta, RunningInfo } from '@/types';
 import { CardContextMenu, type ContextMenuState } from './CardContextMenu';
 import { AppEmblem, DotsGlyph, FolderGlyph, PlusGlyph } from './Icons';
-import { NativeClockCardBody, NativeMediaCardBody, type NativeWidgetKind } from './NativeWidgets';
-import { PluginCardBody, type PluginCardData } from './PluginCardWidget';
+import { PluginWidgetHost, type PluginWidgetDescriptor } from './PluginWidgetHost';
 
 interface AppGridProps {
   apps: AppMeta[];
@@ -18,8 +17,8 @@ interface AppGridProps {
   badgesByAppName: Record<string, string>;
   widgetsByAppId: Record<string, AppWidgetOption[]>;
   activeModeByAppId: Record<string, string>;
-  activeNativeWidgetByAppId: Record<string, NativeWidgetKind>;
-  activePluginCardByAppId: Record<string, PluginCardData>;
+  activePluginWidgetByAppId: Record<string, PluginWidgetDescriptor>;
+  pluginRefreshKey: number;
   runningMap: Map<string, RunningInfo>;
   onLaunch: (app: AppMeta) => void;
   onImport: () => void;
@@ -41,8 +40,8 @@ export function AppGrid({
   badgesByAppName,
   widgetsByAppId,
   activeModeByAppId,
-  activeNativeWidgetByAppId,
-  activePluginCardByAppId,
+  activePluginWidgetByAppId,
+  pluginRefreshKey,
   runningMap,
   onLaunch,
   onImport,
@@ -110,10 +109,18 @@ export function AppGrid({
     );
   }
 
-  const handleCardClick = (app: AppMeta, target: EventTarget | null) => {
+  const handleCardClick = (app: AppMeta, e: ReactMouseEvent<HTMLElement>) => {
     if (shouldSuppressClick()) return;
-    const el = target as HTMLElement | null;
-    if (el?.closest('.card-corner-btn, button, a, input, [data-no-drag]')) return;
+    const path = e.nativeEvent.composedPath?.() ?? [e.target];
+    for (const node of path) {
+      if (
+        node instanceof Element &&
+        node.matches('.card-corner-btn, button, a, input, [data-no-drag]')
+      ) {
+        return;
+      }
+      if (node === e.currentTarget) break;
+    }
     onLaunch(app);
   };
 
@@ -133,42 +140,17 @@ export function AppGrid({
     );
   };
 
-  const renderCardContent = (app: AppMeta) => {
-    const widgetKind = activeNativeWidgetByAppId[app.id];
+  const renderCardContent = (app: AppMeta, isDragPreview = false) => {
     const badges = renderBadges(app);
-
-    if (widgetKind === 'media') {
+    const pluginWidget = !isDragPreview ? activePluginWidgetByAppId[app.id] : undefined;
+    if (pluginWidget) {
       return (
-        <NativeMediaCardBody
-          appName={app.name}
+        <PluginWidgetHost
+          widget={pluginWidget}
+          app={app}
           iconSrc={icons[app.id]}
-          pluginSvg={pluginIcons[app.id]}
-          badges={badges}
-        />
-      );
-    }
-
-    if (widgetKind === 'clock') {
-      return (
-        <NativeClockCardBody
-          appName={app.name}
-          iconSrc={icons[app.id]}
-          pluginSvg={pluginIcons[app.id]}
-          badges={badges}
-        />
-      );
-    }
-
-    const pluginCard = activePluginCardByAppId[app.id];
-    if (pluginCard) {
-      return (
-        <PluginCardBody
-          data={pluginCard}
-          appName={app.name}
-          iconSrc={icons[app.id]}
-          pluginSvg={pluginIcons[app.id]}
-          badges={badges}
           featured={Boolean(app.pinned)}
+          refreshKey={pluginRefreshKey}
         />
       );
     }
@@ -254,7 +236,7 @@ export function AppGrid({
             data-card-id={app.id}
             data-app-name={app.name}
             onPointerDown={(e) => beginPointerCandidate(e, app.id, gridRef.current, sectionIds)}
-            onClick={(e) => handleCardClick(app, e.target)}
+            onClick={(e) => handleCardClick(app, e)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
@@ -282,7 +264,7 @@ export function AppGrid({
             ref={setFloatingEl}
             className="drag-floating-card overflow-hidden rounded-[22px] text-left"
           >
-            {renderCardContent(draggingApp)}
+            {renderCardContent(draggingApp, true)}
           </div>,
           document.body,
         )}

@@ -137,13 +137,15 @@ export function usePointerDragSort(onReorder: (orderedIds: string[]) => void) {
       sectionIds: string[],
     ) => {
       if (e.button !== 0 || !container) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target?.closest(
-          'button, a, input, select, textarea, .card-corner-btn, [data-no-drag], [data-mw-act]',
-        )
-      ) {
-        return;
+      const path = e.nativeEvent.composedPath?.() ?? [e.target];
+      for (const node of path) {
+        if (
+          node instanceof Element &&
+          node.matches('button, a, input, select, textarea, .card-corner-btn, [data-no-drag]')
+        ) {
+          return;
+        }
+        if (node === e.currentTarget) break;
       }
 
       const rect = e.currentTarget.getBoundingClientRect();

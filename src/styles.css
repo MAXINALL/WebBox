@@ -475,149 +475,10 @@ button[aria-expanded='true'] .select-chevron {
   transform: scale(1.04);
 }
 
-.widget-art-box {
-  width: 54px;
-  height: 54px;
-  border-radius: 13px;
-  overflow: hidden;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg-subtle);
-  border: 1px solid var(--card-edge);
-  box-shadow: var(--surface-elevated-shadow);
-}
-
-.widget-transport-ghost {
-  width: 26px;
-  height: 26px;
-  border-radius: 9999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ink-secondary);
-  background: transparent;
-  cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    color 140ms ease,
-    transform 150ms var(--ease-out-expo);
-}
-
-.widget-transport-ghost:hover {
-  background: var(--row-hover);
-  color: var(--ink-primary);
-}
-
-.widget-transport-ghost:active {
-  transform: scale(0.88);
-}
-
-.widget-transport-primary {
-  width: 30px;
-  height: 30px;
-  border-radius: 9999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--accent-bg);
-  color: var(--accent-fg);
-  box-shadow: var(--surface-elevated-shadow);
-  cursor: pointer;
-  transition:
-    opacity 140ms ease,
-    transform 150ms var(--ease-out-expo);
-}
-
-.widget-transport-primary:hover {
-  opacity: 0.9;
-}
-
-.widget-transport-primary:active {
-  transform: scale(0.9);
-}
-
-.widget-phase-pill {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 8px;
-  border-radius: 9999px;
-  font-size: 11px;
-  font-weight: 500;
-  background: var(--accent-subtle);
-  color: var(--accent);
-  flex-shrink: 0;
-}
-
-.widget-mini-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.widget-mini-chip {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-
-.widget-mini-chip-bar {
-  height: 2.5px;
+.plugin-widget-host {
+  display: block;
   width: 100%;
-  border-radius: 9999px;
-  background: var(--bar-track);
-}
-
-.widget-mini-chip-label {
-  font-size: 11.5px;
-  line-height: 1.25;
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.widget-mini-chip.is-current .widget-mini-chip-bar {
-  background: var(--ink-primary);
-}
-
-.widget-mini-chip.is-current .widget-mini-chip-label {
-  color: var(--ink-primary);
-  font-weight: 600;
-}
-
-.widget-mini-chip.is-active .widget-mini-chip-bar {
-  background: var(--bar-cache);
-}
-
-.widget-mini-chip.is-active .widget-mini-chip-label {
-  color: var(--ink-secondary);
-  font-weight: 500;
-}
-
-.widget-mini-chip.is-done .widget-mini-chip-bar {
-  background: var(--bar-cache);
-}
-
-.widget-mini-chip.is-done .widget-mini-chip-label {
-  color: var(--text-muted);
-  opacity: 0.72;
-}
-
-.widget-art-img {
-  animation: fade-soft-in 220ms ease-out backwards;
-}
-
-.widget-progress-track {
-  fill: var(--bar-track);
-}
-
-.widget-progress-fill {
-  fill: var(--ink-primary);
-  transition: width 360ms var(--ease-out-expo);
+  height: 100%;
 }
 
 .card-badge-plugin {
@@ -1080,9 +941,7 @@ html:active-view-transition-type(theme-switch)::view-transition-new(root) {
   .quiet-group-item:active:not(:disabled),
   .sidebar-nav-btn:active,
   .win-ctrl-btn:active,
-  .ctx-item:active,
-  .widget-transport-ghost:active,
-  .widget-transport-primary:active {
+  .ctx-item:active {
     transform: none !important;
     transition-duration: 120ms;
   }

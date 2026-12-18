@@ -33,11 +33,11 @@
 
 ## 阶段 2：彻底纯壳子化（小组件 100% 交还插件）
 
-- [ ] **清除壳子内置小组件与硬编码**：删除 `src/components/NativeWidgets.tsx`、`src/components/PluginCardWidget.tsx` 及对应壳子专用 CSS。
-- [ ] **新建 Shadow DOM 通用插件挂载器**（`src/components/PluginWidgetHost.tsx`）：支持插件 `card-preview` 槽位返回 `mount(root, ctx)` 或 `{ type: 'html', html, css }`，同时兼容 `getPreviews` 与 `getPreview`，继承壳子深浅主题 CSS 变量并带卸载清理。
-- [ ] **净化 `useDashboardPlugins.ts`**：移除硬编码 `'music-widgets'` / `'clock-widgets'` 与名称正则劫持，移除死事件 `'shared-data-updated'`，绑定按 `app.id` 优先/兼容 `app.name` 的安全查找。
-- [ ] **净化 `Icons.tsx` 与封堵 SVG XSS**：移除 7 条中文业务词正则（未配图标/封面的应用统一渲染通用默认应用图标），对插件返回的 `<svg>` 进行严格白名单/节点清洗（剔除 `<script>`、`on*` 事件与 `javascript:`）。
-- [ ] **三个小组件插件 100% 自绘迁移**：更新数据目录 `clock-widgets`、`music-widgets`、`studyloop-widget`（同步仓内 `plugins/clock-widgets/index.js`），全部通过 `card-preview` 自主渲染界面与交互，以后调整任意小组件外观永久免重装壳子。
+- [x] **清除壳子内置小组件与硬编码**：删除 `src/components/NativeWidgets.tsx`、`src/components/PluginCardWidget.tsx` 及对应壳子专用 CSS。
+- [x] **新建 Shadow DOM 通用插件挂载器**（`src/components/PluginWidgetHost.tsx`）：支持插件 `card-preview` 槽位返回 `mount(root, ctx)` 或 `{ type: 'html', html, css }`，同时兼容 `getPreviews` 与 `getPreview`，继承壳子深浅主题 CSS 变量并带卸载清理。
+- [x] **净化 `useDashboardPlugins.ts`**：移除硬编码 `'music-widgets'` / `'clock-widgets'` 与名称正则劫持，移除死事件 `'shared-data-updated'`，绑定按 `app.id` 优先/兼容 `app.name` 的安全查找。
+- [x] **净化 `Icons.tsx` 与封堵 SVG XSS**：移除 7 条中文业务词正则（未配图标/封面的应用统一渲染通用默认应用图标），对插件返回的 `<svg>` 进行严格白名单/节点清洗（剔除 `<script>`、`on*` 事件与 `javascript:`）。
+- [x] **三个小组件插件 100% 自绘迁移**：更新数据目录 `clock-widgets`、`music-widgets`、`studyloop-widget`（同步仓内 `plugins/clock-widgets/index.js`），全部通过 `card-preview` 自主渲染界面与交互，以后调整任意小组件外观永久免重装壳子。
 
 ---
 

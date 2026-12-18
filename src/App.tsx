@@ -350,8 +350,8 @@ export default function App() {
                   badgesByAppName={pluginState.badgesByAppName}
                   widgetsByAppId={pluginState.widgetsByAppId}
                   activeModeByAppId={pluginState.activeModeByAppId}
-                  activeNativeWidgetByAppId={pluginState.activeNativeWidgetByAppId}
-                  activePluginCardByAppId={pluginState.activePluginCardByAppId}
+                  activePluginWidgetByAppId={pluginState.activePluginWidgetByAppId}
+                  pluginRefreshKey={pluginState.refreshTick}
                   runningMap={runningMap}
                   onLaunch={(app) => void handleLaunchApp(app)}
                   onImport={() => void handleImportPicker()}

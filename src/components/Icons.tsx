@@ -7,49 +7,77 @@ export function BrandMark({ className = 'size-5' }: { className?: string }) {
   );
 }
 
-type SemanticKind =
-  | 'music'
-  | 'clock'
-  | 'code'
-  | 'activity'
-  | 'book'
-  | 'finance'
-  | 'tool'
-  | 'compass'
-  | 'layers'
-  | 'globe';
+const ALLOWED_SVG_TAGS = new Set([
+  'svg',
+  'g',
+  'path',
+  'circle',
+  'ellipse',
+  'rect',
+  'line',
+  'polyline',
+  'polygon',
+  'defs',
+  'clippath',
+  'lineargradient',
+  'radialgradient',
+  'stop',
+  'title',
+  'mask',
+]);
 
-function detectSemanticKind(appName: string): SemanticKind {
-  const n = (appName || '').toLowerCase();
-  if (/(音乐|歌曲|歌单|播客|音频|遥控|music|audio|player|spotify)/.test(n)) return 'music';
-  if (/(锻炼|运动|健康|健身|跑步|训练|workout|fit|health)/.test(n)) return 'activity';
-  if (/(刷题|题库|客观题|试题|习题|考试|代码|开发|编程|code|quiz)/.test(n)) return 'code';
-  if (/(专注|番茄|时钟|计时|倒计时|timer|clock)/.test(n)) return 'clock';
-  if (/(阅读|图书|小说|日记|英语|词汇|词|书|复习|学习|看板|book|note|study)/.test(n)) return 'book';
-  if (/(账本|记账|财富|钱包|理财|money|budget)/.test(n)) return 'finance';
-  if (/(工具|计算|转换|设置|配置|tool|calc)/.test(n)) return 'tool';
+export function sanitizeSvgMarkup(raw: string): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(raw.trim(), 'image/svg+xml');
+    if (doc.querySelector('parsererror')) return null;
+    const root = doc.documentElement;
+    if (!root || root.tagName.toLowerCase() !== 'svg') return null;
 
-  const fallbacks: SemanticKind[] = ['compass', 'layers', 'globe'];
-  let hash = 0;
-  for (let i = 0; i < n.length; i++) {
-    hash = n.charCodeAt(i) + ((hash << 5) - hash);
+    const cleanNode = (el: Element) => {
+      const children = Array.from(el.children);
+      for (const child of children) {
+        if (!ALLOWED_SVG_TAGS.has(child.tagName.toLowerCase())) {
+          child.remove();
+        } else {
+          cleanNode(child);
+        }
+      }
+
+      for (const attr of Array.from(el.attributes)) {
+        const name = attr.name.toLowerCase();
+        const val = attr.value.trim().toLowerCase();
+        if (
+          name.startsWith('on') ||
+          name === 'style' ||
+          ((name === 'href' || name === 'xlink:href') &&
+            (val.startsWith('javascript:') ||
+              val.startsWith('vbscript:') ||
+              (val.startsWith('data:') && !val.startsWith('data:image/'))))
+        ) {
+          el.removeAttribute(attr.name);
+        }
+      }
+    };
+
+    cleanNode(root);
+    return new XMLSerializer().serializeToString(root);
+  } catch {
+    return null;
   }
-  return fallbacks[Math.abs(hash) % fallbacks.length];
 }
 
 export function AppEmblem({
-  name,
   iconSrc,
   pluginSvg,
   compact = false,
 }: {
-  name: string;
+  name?: string;
   iconSrc?: string | null;
   pluginSvg?: string | null;
   compact?: boolean;
 }) {
-  const kind = detectSemanticKind(name);
-
   if (iconSrc) {
     return (
       <span className="app-emblem">
@@ -57,17 +85,20 @@ export function AppEmblem({
           src={iconSrc}
           alt=""
           draggable={false}
-          className={compact ? 'size-5 rounded-[5px] object-contain' : 'size-7 rounded-[7px] object-contain'}
+          className={
+            compact ? 'size-5 rounded-[5px] object-contain' : 'size-7 rounded-[7px] object-contain'
+          }
         />
       </span>
     );
   }
 
-  if (pluginSvg) {
+  const safeSvg = pluginSvg ? sanitizeSvgMarkup(pluginSvg) : null;
+  if (safeSvg) {
     return (
       <span
         className={`app-emblem ${compact ? '[&>svg]:size-5' : '[&>svg]:size-6'}`}
-        dangerouslySetInnerHTML={{ __html: pluginSvg }}
+        dangerouslySetInnerHTML={{ __html: safeSvg }}
       />
     );
   }
@@ -84,88 +115,10 @@ export function AppEmblem({
         className={compact ? 'size-5' : 'size-6'}
         aria-hidden
       >
-        {kind === 'music' && (
-          <>
-            <path d="M9 17.5V6l11-2v11.5" />
-            <circle cx="6.5" cy="17.5" r="2.5" fill="currentColor" fillOpacity="0.22" />
-            <circle cx="17.5" cy="15.5" r="2.5" fill="currentColor" fillOpacity="0.22" />
-          </>
-        )}
-        {kind === 'clock' && (
-          <>
-            <circle cx="12" cy="12.5" r="8.5" fill="currentColor" fillOpacity="0.14" />
-            <path d="M12 8v4.5l3 2" />
-            <path d="M9.5 2.5h5" />
-          </>
-        )}
-        {kind === 'code' && (
-          <>
-            <rect
-              x="3.5"
-              y="4.5"
-              width="17"
-              height="15"
-              rx="3.5"
-              fill="currentColor"
-              fillOpacity="0.13"
-              stroke="none"
-            />
-            <polyline points="15.5 16 19.5 12 15.5 8" />
-            <polyline points="8.5 8 4.5 12 8.5 16" />
-            <line x1="13.2" y1="6.5" x2="10.8" y2="17.5" />
-          </>
-        )}
-        {kind === 'activity' && (
-          <>
-            <circle cx="12" cy="12" r="8.5" fill="currentColor" fillOpacity="0.13" stroke="none" />
-            <polyline points="20.5 12 17 12 14.5 19 9.5 5 7 12 3.5 12" />
-          </>
-        )}
-        {kind === 'book' && (
-          <>
-            <path
-              d="M3 5h6a3.5 3.5 0 0 1 3 1.7V19a2.5 2.5 0 0 0-2.5-2H3V5Z"
-              fill="currentColor"
-              fillOpacity="0.16"
-            />
-            <path d="M21 5h-6a3.5 3.5 0 0 0-3 1.7V19a2.5 2.5 0 0 1 2.5-2H21V5Z" />
-          </>
-        )}
-        {kind === 'finance' && (
-          <>
-            <rect x="3" y="6" width="18" height="12.5" rx="3" fill="currentColor" fillOpacity="0.14" />
-            <path d="M3 10.5h18" />
-            <circle cx="16.5" cy="14.5" r="1.2" fill="currentColor" stroke="none" />
-          </>
-        )}
-        {kind === 'tool' && (
-          <>
-            <line x1="4" y1="8.5" x2="20" y2="8.5" />
-            <line x1="4" y1="15.5" x2="20" y2="15.5" />
-            <circle cx="9" cy="8.5" r="2.2" fill="currentColor" />
-            <circle cx="15" cy="15.5" r="2.2" fill="currentColor" />
-          </>
-        )}
-        {kind === 'compass' && (
-          <>
-            <circle cx="12" cy="12" r="8.5" fill="currentColor" fillOpacity="0.12" />
-            <polygon points="15.5 8.5 13.8 13.8 8.5 15.5 10.2 10.2 15.5 8.5" fill="currentColor" fillOpacity="0.24" />
-          </>
-        )}
-        {kind === 'layers' && (
-          <>
-            <polygon points="12 3.5 20.5 8 12 12.5 3.5 8 12 3.5" fill="currentColor" fillOpacity="0.18" />
-            <polyline points="3.5 12.2 12 16.7 20.5 12.2" />
-            <polyline points="3.5 16.3 12 20.8 20.5 16.3" />
-          </>
-        )}
-        {kind === 'globe' && (
-          <>
-            <circle cx="12" cy="12" r="8.5" fill="currentColor" fillOpacity="0.12" />
-            <line x1="3.5" y1="12" x2="20.5" y2="12" />
-            <ellipse cx="12" cy="12" rx="3.8" ry="8.5" />
-          </>
-        )}
+        <rect x="4" y="4" width="6.5" height="6.5" rx="1.6" fill="currentColor" fillOpacity="0.16" />
+        <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" />
+        <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" />
+        <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" fill="currentColor" fillOpacity="0.16" />
       </svg>
     </span>
   );
@@ -301,41 +254,6 @@ export function CloseGlyph() {
   return (
     <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden>
       <path d="M1 1L9 9M9 1L1 9" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-export function PrevTrackGlyph({ className = 'size-3.5' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 20 20" fill="currentColor" className={className} aria-hidden>
-      <rect x="4" y="4.5" width="1.8" height="11" rx="0.9" />
-      <path d="M15 4.8a.9.9 0 0 1 1.4.75v8.9a.9.9 0 0 1-1.4.75l-7.2-4.45a.9.9 0 0 1 0-1.5L15 4.8Z" />
-    </svg>
-  );
-}
-
-export function NextTrackGlyph({ className = 'size-3.5' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 20 20" fill="currentColor" className={className} aria-hidden>
-      <rect x="14.2" y="4.5" width="1.8" height="11" rx="0.9" />
-      <path d="M5 4.8a.9.9 0 0 0-1.4.75v8.9a.9.9 0 0 0 1.4.75l7.2-4.45a.9.9 0 0 0 0-1.5L5 4.8Z" />
-    </svg>
-  );
-}
-
-export function PlayGlyph({ className = 'size-3.5' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 20 20" fill="currentColor" className={className} aria-hidden>
-      <path d="M6.2 4.3a1 1 0 0 1 1.52-.85l8.8 5.7a1 1 0 0 1 0 1.7l-8.8 5.7A1 1 0 0 1 6.2 15.7V4.3Z" />
-    </svg>
-  );
-}
-
-export function PauseGlyph({ className = 'size-3.5' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 20 20" fill="currentColor" className={className} aria-hidden>
-      <rect x="5.5" y="4.2" width="3.2" height="11.6" rx="1.2" />
-      <rect x="11.3" y="4.2" width="3.2" height="11.6" rx="1.2" />
     </svg>
   );
 }
