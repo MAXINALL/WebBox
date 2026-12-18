@@ -192,11 +192,17 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
 
           const nativeKind = detectNativeWidgetKind(app.name);
           const pluginEnabled =
+            nativeKind === 'study' ||
             (nativeKind === 'media' && !disabledList.includes('music-widgets')) ||
             (nativeKind === 'clock' && !disabledList.includes('clock-widgets'));
 
           if (nativeKind && pluginEnabled) {
-            const label = nativeKind === 'media' ? '媒体控制小组件' : '实时时钟小组件';
+            const label =
+              nativeKind === 'media'
+                ? '媒体控制小组件'
+                : nativeKind === 'clock'
+                  ? '实时时钟小组件'
+                  : '复习看板小组件';
             nextWidgets[app.id] = [{ id: nativeKind, name: label }];
             const preferred = savedPrefs[app.id];
             const mode = preferred === 'icon' ? 'icon' : nativeKind;

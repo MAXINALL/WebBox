@@ -136,6 +136,8 @@ export const api = {
   openConfigFolder: () => call<void>('open_config_folder', undefined, () => undefined),
   logClientMessage: (level: string, message: string, stack?: string) =>
     call<void>('log_client_message', { level, message, stack }, () => undefined),
+  readSharedData: (filename: string) =>
+    call<string | null>('read_shared_data', { filename }, () => null),
 };
 
 export function formatBytes(bytes: number): string {

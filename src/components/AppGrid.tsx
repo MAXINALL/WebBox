@@ -7,7 +7,12 @@ import { usePointerDragSort } from '@/hooks/usePointerDragSort';
 import type { AppMeta, RunningInfo } from '@/types';
 import { CardContextMenu, type ContextMenuState } from './CardContextMenu';
 import { AppEmblem, DotsGlyph, FolderGlyph, PlusGlyph } from './Icons';
-import { NativeClockCardBody, NativeMediaCardBody, type NativeWidgetKind } from './NativeWidgets';
+import {
+  NativeClockCardBody,
+  NativeMediaCardBody,
+  NativeStudyCardBody,
+  type NativeWidgetKind,
+} from './NativeWidgets';
 
 interface AppGridProps {
   apps: AppMeta[];
@@ -148,6 +153,17 @@ export function AppGrid({
     if (widgetKind === 'clock') {
       return (
         <NativeClockCardBody
+          appName={app.name}
+          iconSrc={icons[app.id]}
+          pluginSvg={pluginIcons[app.id]}
+          badges={badges}
+        />
+      );
+    }
+
+    if (widgetKind === 'study') {
+      return (
+        <NativeStudyCardBody
           appName={app.name}
           iconSrc={icons[app.id]}
           pluginSvg={pluginIcons[app.id]}
