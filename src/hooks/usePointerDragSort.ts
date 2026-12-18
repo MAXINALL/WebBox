@@ -72,7 +72,10 @@ export function usePointerDragSort(onReorder: (orderedIds: string[]) => void) {
         applyFloatingCoords(floatingRef.current, d.lastX, d.lastY, d.width, d.height);
       }
 
-      const cards = Array.from(d.container.querySelectorAll<HTMLElement>('[data-card-id]'));
+      const sectionSet = new Set(d.sectionIds);
+      const cards = Array.from(d.container.querySelectorAll<HTMLElement>('[data-card-id]')).filter(
+        (el) => Boolean(el.dataset.cardId && sectionSet.has(el.dataset.cardId)),
+      );
       if (cards.length < 2) return;
 
       let targetIdx = cards.length - 1;
@@ -136,7 +139,7 @@ export function usePointerDragSort(onReorder: (orderedIds: string[]) => void) {
       container: HTMLElement | null,
       sectionIds: string[],
     ) => {
-      if (e.button !== 0 || !container) return;
+      if (e.button !== 0 || !container || sectionIds.length < 2) return;
       const path = e.nativeEvent.composedPath?.() ?? [e.target];
       for (const node of path) {
         if (

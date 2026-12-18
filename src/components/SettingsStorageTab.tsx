@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { GlassButton } from '@/components/liquid-glass';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import {
   GlassDialog,
@@ -14,7 +15,8 @@ import { useAnimatedMenu } from '@/hooks/useAnimatedMenu';
 import { api, formatBytes } from '@/ipc';
 import type { AppConfig, AppMeta, BackupEntry, RunningInfo, StorageSizes } from '@/types';
 import { ConfirmDialog } from './AppModals';
-import { CheckGlyph, DotsGlyph } from './Icons';
+import { BackupSnapshotList } from './BackupSnapshotList';
+import { DotsGlyph } from './Icons';
 
 interface BackupMenuState {
   app: AppMeta;
@@ -47,6 +49,8 @@ export function StorageSettingsTab({
     backups: BackupEntry[];
     selected: string | null;
   } | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const loadSeqRef = useRef(0);
 
   const {
     menuRef,
@@ -65,8 +69,10 @@ export function StorageSettingsTab({
   const enabled = Boolean(config.global_backup_enabled);
   const backupDir = config.global_backup_dir || '';
 
-  const loadStorage = async () => {
+  const loadStorage = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
+    let failedCount = 0;
     try {
       const results = await Promise.all(
         apps.map(async (app) => {
@@ -74,19 +80,29 @@ export function StorageSettingsTab({
             const sizes = await api.getAppStorageSizes(app.id);
             return { app, sizes };
           } catch {
+            failedCount += 1;
             return { app, sizes: { app_size: 0, cache_size: 0, backup_size: null } };
           }
         }),
       );
+      if (seq !== loadSeqRef.current) return;
       setRows(results);
+      if (failedCount > 0) {
+        toast.error(`有 ${failedCount} 个应用的存储占用统计失败`);
+      }
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
-  };
+  }, [apps]);
 
   useEffect(() => {
     void loadStorage();
-  }, [apps]);
+    return () => {
+      loadSeqRef.current += 1;
+    };
+  }, [loadStorage]);
 
   useEffect(() => {
     const close = () => setBackupMenu(null);
@@ -106,9 +122,35 @@ export function StorageSettingsTab({
   const totalBackup = rows.reduce((sum, r) => sum + (r.sizes.backup_size || 0), 0);
   const totalBytes = totalApp + totalCache + totalBackup;
 
-  const segApp = totalBytes > 0 ? Math.round((totalApp / totalBytes) * 1000) : 0;
-  const segCache = totalBytes > 0 ? Math.round((totalCache / totalBytes) * 1000) : 0;
-  const segBackup = totalBytes > 0 ? Math.max(0, 1000 - segApp - segCache) : 0;
+  let segApp = 0;
+  let segCache = 0;
+  let segBackup = 0;
+  if (totalBytes > 0) {
+    segApp = totalApp > 0 ? Math.max(1, Math.round((totalApp / totalBytes) * 1000)) : 0;
+    segBackup = totalBackup > 0 ? Math.max(1, Math.round((totalBackup / totalBytes) * 1000)) : 0;
+    if (totalCache > 0) {
+      segCache = Math.max(1, 1000 - segApp - segBackup);
+    } else if (segBackup > 0) {
+      segBackup = Math.max(1, 1000 - segApp);
+    } else {
+      segApp = Math.min(1000, segApp || 1000);
+    }
+  }
+
+  const handleRestoreBackup = async () => {
+    if (!restoreModal?.selected || restoring) return;
+    setRestoring(true);
+    try {
+      await api.restoreBackup(restoreModal.app.id, restoreModal.selected);
+      setRestoreModal(null);
+      toast.success('备份已还原');
+      await loadStorage();
+    } catch (err) {
+      toast.error(`还原失败: ${err}`);
+    } finally {
+      setRestoring(false);
+    }
+  };
 
   return (
     <div className="flex max-w-2xl flex-col gap-5 pr-2">
@@ -251,9 +293,13 @@ export function StorageSettingsTab({
                           description: `确定清除「${app.name}」的本地浏览器缓存？`,
                           confirmLabel: '清除',
                           onConfirm: async () => {
-                            await api.clearAppCache(app.id);
-                            toast.success('缓存已清除');
-                            await loadStorage();
+                            try {
+                              await api.clearAppCache(app.id);
+                              toast.success('缓存已清除');
+                              await loadStorage();
+                            } catch (err) {
+                              toast.error(`清除缓存失败: ${err}`);
+                            }
                           },
                         })
                       }
@@ -330,9 +376,13 @@ export function StorageSettingsTab({
                   description: `确定清除「${target.name}」的全部历史备份？`,
                   confirmLabel: '删除',
                   onConfirm: async () => {
-                    await api.clearAppBackup(target.id);
-                    toast.success('已删除备份');
-                    await loadStorage();
+                    try {
+                      await api.clearAppBackup(target.id);
+                      toast.success('已删除备份');
+                      await loadStorage();
+                    } catch (err) {
+                      toast.error(`删除备份失败: ${err}`);
+                    }
                   },
                 });
               }}
@@ -361,7 +411,7 @@ export function StorageSettingsTab({
       <GlassDialog
         open={Boolean(restoreModal)}
         onOpenChange={(open) => {
-          if (!open) setRestoreModal(null);
+          if (!open && !restoring) setRestoreModal(null);
         }}
       >
         <GlassDialogContent>
@@ -370,49 +420,26 @@ export function StorageSettingsTab({
             {restoreModal ? `选择「${restoreModal.app.name}」要还原的快照版本` : ''}
           </GlassDialogDescription>
           {restoreModal && (
-            <div className="flex max-h-56 flex-col gap-1.5 overflow-y-auto">
-              {restoreModal.backups.map((b) => {
-                const isSelected = restoreModal.selected === b.folder_name;
-                return (
-                  <button
-                    key={b.folder_name}
-                    type="button"
-                    onClick={() =>
-                      setRestoreModal((prev) =>
-                        prev ? { ...prev, selected: b.folder_name } : null,
-                      )
-                    }
-                    className={`snapshot-option flex h-9.5 w-full shrink-0 cursor-pointer items-center justify-between rounded-[11px] px-3 text-[13px] font-medium ${
-                      isSelected ? 'is-selected font-semibold' : ''
-                    }`}
-                  >
-                    <span className="tabular-nums">
-                      {b.formatted_time} · {formatBytes(b.size)}
-                    </span>
-                    {isSelected && <CheckGlyph className="size-3.5 opacity-80" />}
-                  </button>
-                );
-              })}
-            </div>
+            <BackupSnapshotList
+              backups={restoreModal.backups}
+              selected={restoreModal.selected}
+              onSelect={(folderName) =>
+                setRestoreModal((prev) => (prev ? { ...prev, selected: folderName } : null))
+              }
+            />
           )}
           <GlassDialogFooter>
-            <GlassDialogClose>取消</GlassDialogClose>
-            <GlassDialogClose
-              variant="solid"
-              onClick={async () => {
-                if (!restoreModal?.selected) return;
-                try {
-                  await api.restoreBackup(restoreModal.app.id, restoreModal.selected);
-                  setRestoreModal(null);
-                  toast.success('备份已还原');
-                  await loadStorage();
-                } catch (err) {
-                  toast.error(`还原失败: ${err}`);
-                }
-              }}
+            <GlassDialogClose disabled={restoring}>取消</GlassDialogClose>
+            <GlassButton
+              type="button"
+              size="lg"
+              material="tinted"
+              disabled={restoring || !restoreModal?.selected}
+              className="bg-[var(--accent-bg)] text-[var(--accent-fg)]"
+              onClick={() => void handleRestoreBackup()}
             >
-              还原
-            </GlassDialogClose>
+              {restoring ? '还原中...' : '还原'}
+            </GlassButton>
           </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>

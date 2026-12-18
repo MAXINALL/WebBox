@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import type { DropOrigin } from '@/hooks/usePointerDragSort';
 import { getFlipEasing, isMotionReduced } from '@/utils/motion';
 
@@ -11,11 +11,26 @@ export function useFlipGrid(
   const prevRectsRef = useRef<Map<string, DOMRect>>(new Map());
   const animsRef = useRef<WeakMap<Element, Animation>>(new WeakMap());
 
+  useEffect(() => {
+    const handleResize = () => {
+      prevRectsRef.current.clear();
+    };
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+    };
+  }, []);
+
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const nodes = Array.from(container.querySelectorAll<HTMLElement>('[data-card-id]'));
+    for (const el of nodes) {
+      animsRef.current.get(el)?.cancel();
+      animsRef.current.delete(el);
+    }
+
     const nextRects = new Map<string, DOMRect>();
     const prevRects = prevRectsRef.current;
     const reduced = isMotionReduced();
@@ -42,7 +57,6 @@ export function useFlipGrid(
       const dy = from.top - rect.top;
       if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
 
-      animsRef.current.get(el)?.cancel();
       const anim = el.animate(
         [
           { transform: `translate3d(${dx}px, ${dy}px, 0)` },

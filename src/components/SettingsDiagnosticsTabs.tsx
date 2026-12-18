@@ -1,8 +1,14 @@
-import { useCallback, useEffect, useState, type MutableRefObject } from 'react';
-import { GlassTabs } from '@/components/liquid-glass';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { getVersion } from '@tauri-apps/api/app';
+import {
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassTabs,
+} from '@/components/liquid-glass';
 import { Switch } from '@/components/liquid-glass/controls/Switch';
 import { toast } from '@/components/liquid-glass/glass-toast';
-import { api } from '@/ipc';
+import { api, isTauriRuntime } from '@/ipc';
 import type { LogSettings } from '@/types';
 import { ConfirmDialog } from './AppModals';
 import { BrandMark } from './Icons';
@@ -14,20 +20,18 @@ const LOG_LEVEL_OPTIONS = [
   { value: 'error', label: '错误' },
 ] as const;
 
-export interface DiagnosticsActions {
-  refresh: () => void;
-  copy: () => void;
-  clear: () => void;
-}
-
 export function DiagnosticsAboutTab({
-  actionsRef,
+  onHeaderActionsChange,
 }: {
-  actionsRef: MutableRefObject<DiagnosticsActions | null>;
+  onHeaderActionsChange?: (actions: ReactNode) => void;
 }) {
   const [settings, setSettings] = useState<LogSettings>({ enabled: true, level: 'info' });
   const [lines, setLines] = useState<string[]>([]);
+  const [appVersion, setAppVersion] = useState<string>('dev');
   const [clearConfirm, setClearConfirm] = useState(false);
+
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
 
   const loadLogs = useCallback(async () => {
     try {
@@ -44,24 +48,64 @@ export function DiagnosticsAboutTab({
   }, [loadLogs]);
 
   useEffect(() => {
-    actionsRef.current = {
-      refresh: () => void loadLogs(),
-      copy: () => {
-        void (async () => {
-          try {
-            await navigator.clipboard.writeText(lines.join('\n'));
-            toast.success('已复制日志');
-          } catch {
-            toast.error('复制失败');
-          }
-        })();
-      },
-      clear: () => setClearConfirm(true),
-    };
+    if (!isTauriRuntime()) return;
+    let active = true;
+    void getVersion()
+      .then((ver) => {
+        if (active && ver) setAppVersion(ver);
+      })
+      .catch(() => {});
     return () => {
-      actionsRef.current = null;
+      active = false;
     };
-  }, [actionsRef, lines, loadLogs]);
+  }, []);
+
+  useEffect(() => {
+    onHeaderActionsChange?.(
+      <GlassButtonGroup
+        size="sm"
+        material="tinted"
+        aria-label="日志操作"
+        className="bg-[var(--glass-elevated-bg)] text-[var(--ink-primary)]"
+      >
+        <GlassButtonGroupItem onClick={() => void loadLogs()}>刷新</GlassButtonGroupItem>
+        <GlassButtonGroupSeparator />
+        <GlassButtonGroupItem
+          onClick={() => {
+            if (linesRef.current.length === 0) {
+              toast.warning('暂无可复制的日志');
+              return;
+            }
+            void (async () => {
+              try {
+                await navigator.clipboard.writeText(linesRef.current.join('\n'));
+                toast.success('已复制日志');
+              } catch {
+                toast.error('复制失败');
+              }
+            })();
+          }}
+        >
+          复制
+        </GlassButtonGroupItem>
+        <GlassButtonGroupSeparator />
+        <GlassButtonGroupItem
+          onClick={() => {
+            void api.openLogsFolder().catch((err) => {
+              toast.error(`打开日志目录失败: ${err}`);
+            });
+          }}
+        >
+          打开目录
+        </GlassButtonGroupItem>
+        <GlassButtonGroupSeparator />
+        <GlassButtonGroupItem onClick={() => setClearConfirm(true)}>清空</GlassButtonGroupItem>
+      </GlassButtonGroup>,
+    );
+    return () => {
+      onHeaderActionsChange?.(null);
+    };
+  }, [loadLogs, onHeaderActionsChange]);
 
   const updateLogCfg = async (enabled: boolean, level: string) => {
     try {
@@ -114,10 +158,18 @@ export function DiagnosticsAboutTab({
               <BrandMark className="size-5 shrink-0 text-[var(--brand-mark)]" />
               <span className="text-[14px] font-medium">网页盒子</span>
               <span className="meta-pill rounded-full px-2 py-0.5 font-mono text-[11px] font-medium">
-                v1.0.3
+                {appVersion === 'dev' ? 'dev' : `v${appVersion}`}
               </span>
             </div>
-            <button type="button" onClick={() => void api.openConfigFolder()} className="quiet-btn">
+            <button
+              type="button"
+              onClick={() => {
+                void api.openConfigFolder().catch((err) => {
+                  toast.error(`打开配置目录失败: ${err}`);
+                });
+              }}
+              className="quiet-btn"
+            >
               打开配置目录
             </button>
           </div>

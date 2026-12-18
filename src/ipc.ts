@@ -38,8 +38,12 @@ const emptyMediaInfo: MediaInfo = {
   playing: false,
   status: 'closed',
   thumbnail: null,
-  app_name: '',
+  appName: '',
 };
+
+function rejectOutsideDesktop(): never {
+  throw new Error('仅支持桌面运行环境');
+}
 
 async function call<T>(cmd: string, args: Record<string, unknown> | undefined, fallback: () => T): Promise<T> {
   if (isTauriRuntime()) {
@@ -51,10 +55,8 @@ async function call<T>(cmd: string, args: Record<string, unknown> | undefined, f
 export const api = {
   listApps: () => call<AppMeta[]>('list_apps', undefined, () => []),
   addApp: (name: string, path: string, entry?: string) =>
-    call<AppMeta>('add_app', { name, path, entry }, () => {
-      throw new Error('仅支持桌面运行环境');
-    }),
-  removeApp: (id: string) => call<void>('remove_app', { id }, () => undefined),
+    call<AppMeta>('add_app', { name, path, entry }, rejectOutsideDesktop),
+  removeApp: (id: string) => call<void>('remove_app', { id }, rejectOutsideDesktop),
   updateApp: (
     id: string,
     updates: Partial<{
@@ -67,35 +69,34 @@ export const api = {
       backupFreq: string;
       pinned: boolean;
     }>,
-  ) =>
-    call<AppMeta>('update_app', { id, ...updates }, () => {
-      throw new Error('仅支持桌面运行环境');
-    }),
-  reorderApps: (orderedIds: string[]) => call<void>('reorder_apps', { orderedIds }, () => undefined),
+  ) => call<AppMeta>('update_app', { id, ...updates }, rejectOutsideDesktop),
+  reorderApps: (orderedIds: string[]) =>
+    call<void>('reorder_apps', { orderedIds }, rejectOutsideDesktop),
 
-  startApp: (id: string) =>
-    call<StartResult>('start_app', { id }, () => ({ port: 0, url: '', lan_url: null })),
-  stopApp: (id: string) => call<void>('stop_app', { id }, () => undefined),
-  launchAppByName: (name: string) => call<void>('launch_app_by_name', { name }, () => undefined),
+  startApp: (id: string) => call<StartResult>('start_app', { id }, rejectOutsideDesktop),
+  stopApp: (id: string) => call<void>('stop_app', { id }, rejectOutsideDesktop),
+  launchAppByName: (appName: string, params?: Record<string, unknown>) =>
+    call<void>('launch_app_by_name', { appName, params }, rejectOutsideDesktop),
   getRunning: () => call<RunningInfo[]>('get_running_apps', undefined, () => []),
   setAppLanShare: (id: string, shared: boolean) =>
-    call<void>('set_app_lan_share', { id, shared }, () => undefined),
+    call<void>('set_app_lan_share', { id, shared }, rejectOutsideDesktop),
 
-  openInBrowser: (url: string) => call<void>('open_in_browser', { url }, () => undefined),
+  openInBrowser: (url: string) => call<void>('open_in_browser', { url }, rejectOutsideDesktop),
   pickFolder: () => call<string | null>('pick_folder', undefined, () => null),
   detectEntry: (path: string) => call<string>('detect_entry', { path }, () => 'index.html'),
   getAppCover: (id: string) => call<string | null>('get_app_cover', { id }, () => null),
   getAppIcon: (id: string) => call<string | null>('get_app_icon', { id }, () => null),
-  pickAppCover: (id: string) => call<string | null>('pick_app_cover', { id }, () => null),
-  clearAppCover: (id: string) => call<void>('clear_app_cover', { id }, () => undefined),
+  pickAppCover: (id: string) => call<string | null>('pick_app_cover', { id }, rejectOutsideDesktop),
+  clearAppCover: (id: string) => call<void>('clear_app_cover', { id }, rejectOutsideDesktop),
   openAppWindow: (id: string, url: string, title: string) =>
-    call<void>('open_app_window', { id, url, title }, () => undefined),
-  exportApp: (id: string, destDir: string) => call<string>('export_app', { id, destDir }, () => destDir),
-  backupApp: (id: string) => call<string>('backup_app', { id }, () => ''),
+    call<void>('open_app_window', { id, url, title }, rejectOutsideDesktop),
+  exportApp: (id: string, destDir: string) =>
+    call<string>('export_app', { id, destDir }, rejectOutsideDesktop),
+  backupApp: (id: string) => call<void>('backup_app', { id }, rejectOutsideDesktop),
 
   getMediaInfo: () => call<MediaInfo>('get_media_info', undefined, () => emptyMediaInfo),
   controlMedia: (action: 'play' | 'pause' | 'play_pause' | 'next' | 'prev') =>
-    call<void>('control_media', { action, value: null }, () => undefined),
+    call<void>('control_media', { action, value: null }, rejectOutsideDesktop),
 
   getAppStorageSizes: (id: string) =>
     call<StorageSizes>('get_app_storage_sizes', { id }, () => ({
@@ -103,8 +104,8 @@ export const api = {
       cache_size: 0,
       backup_size: null,
     })),
-  clearAppCache: (id: string) => call<void>('clear_app_cache', { id }, () => undefined),
-  clearAppBackup: (id: string) => call<void>('clear_app_backup', { id }, () => undefined),
+  clearAppCache: (id: string) => call<void>('clear_app_cache', { id }, rejectOutsideDesktop),
+  clearAppBackup: (id: string) => call<void>('clear_app_backup', { id }, rejectOutsideDesktop),
   getGlobalConfig: () => call<AppConfig>('get_global_config', undefined, () => emptyConfig),
   updateGlobalConfig: (updates: {
     customCategories?: string[];
@@ -112,28 +113,28 @@ export const api = {
     globalBackupDir?: string;
     globalBackupEnabled?: boolean;
     theme?: string;
-  }) => call<void>('update_global_config', updates, () => undefined),
+  }) => call<void>('update_global_config', updates, rejectOutsideDesktop),
   restoreBackup: (id: string, backupFolderName: string) =>
-    call<void>('restore_backup', { id, backupFolderName }, () => undefined),
+    call<void>('restore_backup', { id, backupFolderName }, rejectOutsideDesktop),
   createDesktopShortcut: (id: string) =>
-    call<void>('create_desktop_shortcut', { id }, () => undefined),
+    call<void>('create_desktop_shortcut', { id }, rejectOutsideDesktop),
   listAppBackups: (id: string) => call<BackupEntry[]>('list_app_backups', { id }, () => []),
 
-  setAlwaysOnTop: (value: boolean) => call<void>('set_always_on_top', { value }, () => undefined),
+  setAlwaysOnTop: (value: boolean) => call<void>('set_always_on_top', { value }, rejectOutsideDesktop),
   listPlugins: () => call<PluginInfo[]>('list_plugins', undefined, () => []),
-  openPluginsFolder: () => call<void>('open_plugins_folder', undefined, () => undefined),
+  openPluginsFolder: () => call<void>('open_plugins_folder', undefined, rejectOutsideDesktop),
   installPluginFromZip: (zipPath: string) =>
-    call<void>('install_plugin_from_zip', { zipPath }, () => undefined),
+    call<void>('install_plugin_from_zip', { zipPath }, rejectOutsideDesktop),
   getPluginScript: (name: string) => call<string>('get_plugin_script', { name }, () => ''),
 
   getLogSettings: () =>
     call<LogSettings>('get_log_settings', undefined, () => ({ enabled: true, level: 'info' })),
   updateLogSettings: (enabled: boolean, level: string) =>
-    call<LogSettings>('update_log_settings', { enabled, level }, () => ({ enabled, level })),
+    call<LogSettings>('update_log_settings', { enabled, level }, rejectOutsideDesktop),
   getLogs: (lines: number) => call<string[]>('get_logs', { lines }, () => []),
-  clearLogs: () => call<void>('clear_logs', undefined, () => undefined),
-  openLogsFolder: () => call<void>('open_logs_folder', undefined, () => undefined),
-  openConfigFolder: () => call<void>('open_config_folder', undefined, () => undefined),
+  clearLogs: () => call<void>('clear_logs', undefined, rejectOutsideDesktop),
+  openLogsFolder: () => call<void>('open_logs_folder', undefined, rejectOutsideDesktop),
+  openConfigFolder: () => call<void>('open_config_folder', undefined, rejectOutsideDesktop),
   logClientMessage: (level: string, message: string, stack?: string) =>
     call<void>('log_client_message', { level, message, stack }, () => undefined),
 };

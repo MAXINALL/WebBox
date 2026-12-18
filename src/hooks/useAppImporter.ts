@@ -1,9 +1,50 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { api, isTauriRuntime } from '@/ipc';
 import type { AppMeta, SettingsTab } from '@/types';
+
+type ConflictAction = 'overwrite' | 'rename' | 'cancel';
+
+interface ConflictItem {
+  name: string;
+  resolve: (action: ConflictAction) => void;
+}
+
+const REJECTED_NON_WEBPAGE_EXTS = new Set([
+  '.zip',
+  '.rar',
+  '.7z',
+  '.tar',
+  '.gz',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.svg',
+  '.ico',
+  '.pdf',
+  '.txt',
+  '.md',
+  '.json',
+  '.exe',
+  '.msi',
+  '.bat',
+  '.cmd',
+  '.ps1',
+  '.mp3',
+  '.mp4',
+  '.wav',
+  '.flac',
+]);
+
+function getLowerExtension(filePath: string): string {
+  const clean = filePath.split(/[/\\]/).pop() || '';
+  const dotIdx = clean.lastIndexOf('.');
+  if (dotIdx <= 0) return '';
+  return clean.slice(dotIdx).toLowerCase();
+}
 
 export function useAppImporter({
   appsRef,
@@ -11,58 +52,59 @@ export function useAppImporter({
   activeSettingsTabRef,
   refreshData,
   setCovers,
+  onPluginInstalled,
 }: {
   appsRef: React.RefObject<AppMeta[]>;
   viewModeRef: React.RefObject<'apps' | 'settings'>;
   activeSettingsTabRef: React.RefObject<SettingsTab>;
   refreshData: () => Promise<void>;
   setCovers: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  onPluginInstalled?: () => void;
 }) {
   const [dragHover, setDragHover] = useState(false);
-  const [conflictState, setConflictState] = useState<{
-    name: string;
-    resolve: (action: 'overwrite' | 'rename' | 'cancel') => void;
-  } | null>(null);
+  const [conflictQueue, setConflictQueue] = useState<ConflictItem[]>([]);
 
   const askConflict = useCallback(
-    (name: string): Promise<'overwrite' | 'rename' | 'cancel'> =>
+    (name: string): Promise<ConflictAction> =>
       new Promise((resolve) => {
-        setConflictState({
-          name,
-          resolve: (action) => {
-            setConflictState(null);
-            resolve(action);
+        setConflictQueue((prev) => [
+          ...prev,
+          {
+            name,
+            resolve: (action) => {
+              setConflictQueue((q) => q.slice(1));
+              resolve(action);
+            },
           },
-        });
+        ]);
       }),
     [],
   );
 
   const addAppFromPath = useCallback(
-    async (path: string) => {
+    async (path: string, batchKnownNames?: Set<string>) => {
       try {
+        const ext = getLowerExtension(path);
+        if (ext && REJECTED_NON_WEBPAGE_EXTS.has(ext)) {
+          toast.warning('请拖入网页文件夹或 .html 文件；安装插件请先进入「设置 -> 插件」');
+          return;
+        }
+
         const parts = path.split(/[/\\]/).filter(Boolean);
         const baseName = (parts.pop() || '网页应用').replace(/\.html?$/i, '');
+        const knownNames =
+          batchKnownNames || new Set(appsRef.current.map((a) => a.name.toLowerCase()));
         const existing = appsRef.current.find(
           (a) => a.name.toLowerCase() === baseName.toLowerCase(),
         );
 
-        if (existing) {
+        if (existing || knownNames.has(baseName.toLowerCase())) {
           const action = await askConflict(baseName);
           if (action === 'cancel') return;
-          if (action === 'overwrite') {
+          if (action === 'overwrite' && existing) {
             const entry = await api.detectEntry(path);
             const running = await api.getRunning();
             const wasRunning = running.some((r) => r.id === existing.id);
-            if (wasRunning) {
-              try {
-                const win = await WebviewWindow.getByLabel(`app_win_${existing.id}`);
-                if (win) await win.close();
-              } catch {
-                // ignore
-              }
-              await api.stopApp(existing.id).catch(() => {});
-            }
             await api.updateApp(existing.id, { path, entry });
             if (wasRunning) {
               const res = await api.startApp(existing.id);
@@ -74,12 +116,13 @@ export function useAppImporter({
           }
           let newName = `${baseName}_新导入`;
           let counter = 1;
-          while (appsRef.current.some((a) => a.name.toLowerCase() === newName.toLowerCase())) {
+          while (knownNames.has(newName.toLowerCase())) {
             newName = `${baseName}_新导入_${counter}`;
             counter += 1;
           }
           const entry = await api.detectEntry(path);
           await api.addApp(newName, path, entry);
+          knownNames.add(newName.toLowerCase());
           await refreshData();
           toast.success(`已添加「${newName}」`);
           return;
@@ -87,6 +130,7 @@ export function useAppImporter({
 
         const entry = await api.detectEntry(path);
         await api.addApp(baseName, path, entry);
+        knownNames.add(baseName.toLowerCase());
         await refreshData();
         toast.success(`已添加「${baseName}」`);
       } catch (err) {
@@ -95,6 +139,9 @@ export function useAppImporter({
     },
     [appsRef, askConflict, refreshData],
   );
+
+  const onPluginInstalledRef = useRef(onPluginInstalled);
+  onPluginInstalledRef.current = onPluginInstalled;
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -107,16 +154,18 @@ export function useAppImporter({
         const paths = event.payload?.paths || [];
         const onPlugins =
           viewModeRef.current === 'settings' && activeSettingsTabRef.current === 'plugins';
+        const batchKnownNames = new Set(appsRef.current.map((a) => a.name.toLowerCase()));
         for (const p of paths) {
           if (p.toLowerCase().endsWith('.zip') && onPlugins) {
             try {
               await api.installPluginFromZip(p);
+              onPluginInstalledRef.current?.();
               toast.success('插件已安装');
             } catch (err) {
               toast.error(`安装插件失败: ${err}`);
             }
           } else {
-            await addAppFromPath(p);
+            await addAppFromPath(p, batchKnownNames);
           }
         }
       }),
@@ -138,11 +187,11 @@ export function useAppImporter({
         p.then((u) => u()).catch(() => {});
       });
     };
-  }, [activeSettingsTabRef, addAppFromPath, setCovers, viewModeRef]);
+  }, [activeSettingsTabRef, addAppFromPath, appsRef, setCovers, viewModeRef]);
 
   return {
     dragHover,
-    conflictState,
+    conflictState: conflictQueue[0] || null,
     addAppFromPath,
   };
 }

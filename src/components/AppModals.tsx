@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { GlassButton } from '@/components/liquid-glass';
 import {
   GlassDialog,
@@ -9,9 +9,9 @@ import {
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog';
 import { toast } from '@/components/liquid-glass/glass-toast';
-import { api, formatBytes } from '@/ipc';
+import { api } from '@/ipc';
 import type { AppMeta, BackupEntry } from '@/types';
-import { CheckGlyph } from './Icons';
+import { BackupSnapshotList } from './BackupSnapshotList';
 
 export function AppSettingsDialog({
   app,
@@ -46,12 +46,14 @@ export function AppSettingsDialog({
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
-    if (!app) return;
+    if (!app || busy) return;
     const cleanName = name.trim();
     if (!cleanName) return;
     setBusy(true);
     try {
-      const tags = group.trim() ? [group.trim()] : [];
+      const primary = group.trim();
+      const rest = (app.tags || []).slice(1).filter((t) => t && t !== primary);
+      const tags = primary ? [primary, ...rest] : rest;
       await api.updateApp(app.id, {
         name: cleanName,
         tags,
@@ -68,7 +70,7 @@ export function AppSettingsDialog({
   };
 
   const handlePickCover = async () => {
-    if (!app) return;
+    if (!app || busy) return;
     try {
       const uri = await api.pickAppCover(app.id);
       if (uri) {
@@ -81,7 +83,7 @@ export function AppSettingsDialog({
   };
 
   const handleClearCover = async () => {
-    if (!app) return;
+    if (!app || busy) return;
     try {
       await api.clearAppCover(app.id);
       onCoverChanged(app.id, null);
@@ -92,7 +94,7 @@ export function AppSettingsDialog({
   };
 
   const handleBackupNow = async () => {
-    if (!app) return;
+    if (!app || busy) return;
     setBusy(true);
     try {
       await api.backupApp(app.id);
@@ -105,7 +107,7 @@ export function AppSettingsDialog({
   };
 
   const handleOpenRestore = async () => {
-    if (!app) return;
+    if (!app || busy) return;
     try {
       const list = await api.listAppBackups(app.id);
       if (list.length === 0) {
@@ -121,7 +123,7 @@ export function AppSettingsDialog({
   };
 
   const handleConfirmRestore = async () => {
-    if (!app || !selectedBackup) return;
+    if (!app || !selectedBackup || busy) return;
     setBusy(true);
     try {
       await api.restoreBackup(app.id, selectedBackup);
@@ -135,7 +137,8 @@ export function AppSettingsDialog({
   };
 
   const handleExport = async () => {
-    if (!app) return;
+    if (!app || busy) return;
+    setBusy(true);
     try {
       const folder = await api.pickFolder();
       if (!folder) return;
@@ -143,16 +146,21 @@ export function AppSettingsDialog({
       toast.success('已导出到所选目录');
     } catch (err) {
       toast.error(`导出失败: ${err}`);
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleShortcut = async () => {
-    if (!app) return;
+    if (!app || busy) return;
+    setBusy(true);
     try {
       await api.createDesktopShortcut(app.id);
       toast.success('已在桌面创建快捷方式');
     } catch (err) {
       toast.error(`创建快捷方式失败: ${err}`);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -160,7 +168,7 @@ export function AppSettingsDialog({
     <GlassDialog
       open={Boolean(app)}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !busy) onClose();
       }}
     >
       <GlassDialogContent className="w-[min(32rem,calc(100%-2rem))]">
@@ -187,7 +195,7 @@ export function AppSettingsDialog({
                 <input
                   value={group}
                   onChange={(e) => setGroup(e.target.value)}
-                  placeholder="例如：刷题"
+                  placeholder="输入分类标签"
                   className="native-field"
                 />
               </label>
@@ -266,26 +274,13 @@ export function AppSettingsDialog({
             {restoreOpen && backups.length > 0 && (
               <div className="field-surface inline-reveal flex flex-col gap-2.5 rounded-[14px] p-3">
                 <span className="text-xs font-medium text-[var(--ink-secondary)]">选择历史备份</span>
-                <div className="flex max-h-36 flex-col gap-1 overflow-y-auto">
-                  {backups.map((b) => {
-                    const isSelected = selectedBackup === b.folder_name;
-                    return (
-                      <button
-                        key={b.folder_name}
-                        type="button"
-                        onClick={() => setSelectedBackup(b.folder_name)}
-                        className={`snapshot-option flex h-9 shrink-0 cursor-pointer items-center justify-between rounded-[10px] px-3 text-[12.5px] font-medium ${
-                          isSelected ? 'is-selected font-semibold' : ''
-                        }`}
-                      >
-                        <span className="tabular-nums">
-                          {b.formatted_time} · {formatBytes(b.size)}
-                        </span>
-                        {isSelected && <CheckGlyph className="size-3.5 opacity-80" />}
-                      </button>
-                    );
-                  })}
-                </div>
+                <BackupSnapshotList
+                  backups={backups}
+                  selected={selectedBackup}
+                  onSelect={setSelectedBackup}
+                  maxHeightClass="max-h-36"
+                  compact
+                />
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
@@ -310,7 +305,7 @@ export function AppSettingsDialog({
           </div>
 
           <GlassDialogFooter>
-            <GlassDialogClose>取消</GlassDialogClose>
+            <GlassDialogClose disabled={busy}>取消</GlassDialogClose>
             <GlassButton
               type="submit"
               size="lg"
@@ -339,9 +334,20 @@ export function LanShareDialog({
   onStopShare: (app: AppMeta) => Promise<void>;
 }) {
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
     setCopied(false);
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
   }, [app?.id, lanUrl]);
 
   return (
@@ -362,7 +368,13 @@ export function LanShareDialog({
               try {
                 await navigator.clipboard.writeText(lanUrl);
                 setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
+                if (copyTimerRef.current !== null) {
+                  window.clearTimeout(copyTimerRef.current);
+                }
+                copyTimerRef.current = window.setTimeout(() => {
+                  copyTimerRef.current = null;
+                  setCopied(false);
+                }, 1500);
               } catch {
                 toast.error('复制地址失败');
               }

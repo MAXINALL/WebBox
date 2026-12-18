@@ -5,8 +5,6 @@ export interface AppMeta {
   entry: string;
   created_at: string;
   tags: string[];
-  thumbnail?: string | null;
-  port?: number | null;
   backup_enabled?: boolean | null;
   backup_dir?: string | null;
   backup_freq?: string | null;
@@ -74,7 +72,7 @@ export interface MediaInfo {
   playing: boolean;
   status: string;
   thumbnail?: string | null;
-  app_name: string;
+  appName: string;
 }
 
 export interface PluginSettingField {

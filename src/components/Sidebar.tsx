@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { GlassLens } from '@/components/liquid-glass';
 import type { RecommendationItem, SidebarPluginItem } from '@/hooks/useDashboardPlugins';
 import type { SettingsTab } from '@/types';
@@ -10,12 +11,13 @@ export const SETTINGS_NAV: Array<{ id: SettingsTab; label: string }> = [
   { id: 'diagnostics', label: '诊断与关于' },
 ];
 
-export const SETTINGS_TITLES: Record<SettingsTab, string> = {
-  general: '通用',
-  storage: '数据与存储',
-  plugins: '插件',
-  diagnostics: '诊断与关于',
-};
+export const SETTINGS_TITLES: Record<SettingsTab, string> = SETTINGS_NAV.reduce(
+  (acc, item) => {
+    acc[item.id] = item.label;
+    return acc;
+  },
+  {} as Record<SettingsTab, string>,
+);
 
 export function Sidebar({
   viewMode,
@@ -48,10 +50,26 @@ export function Sidebar({
   onCloseSettings: () => void;
   onSelectSettingsTab: (tab: SettingsTab) => void;
 }) {
+  const prevModeRef = useRef(viewMode);
+  const [hasSwitchedMode, setHasSwitchedMode] = useState(false);
+
+  useEffect(() => {
+    if (prevModeRef.current !== viewMode) {
+      prevModeRef.current = viewMode;
+      setHasSwitchedMode(true);
+    }
+  }, [viewMode]);
+
+  const animateModeSwitch = hasSwitchedMode || prevModeRef.current !== viewMode;
+
   return (
     <aside className="flex w-[208px] shrink-0 flex-col justify-between px-3 py-4">
       {viewMode === 'apps' ? (
-        <div key="apps-sidebar" data-dir="backward" className="sidebar-mode-enter flex min-h-0 flex-1 flex-col justify-between">
+        <div
+          key="apps-sidebar"
+          data-dir="backward"
+          className={`${animateModeSwitch ? 'sidebar-mode-enter ' : ''}flex min-h-0 flex-1 flex-col justify-between`}
+        >
           <div className="flex min-h-0 flex-1 flex-col gap-5">
             <div className="flex items-center gap-2.5 px-3 pt-0.5" data-tauri-drag-region>
               <BrandMark className="size-[22px] shrink-0 text-[var(--brand-mark)]" />
@@ -104,9 +122,9 @@ export function Sidebar({
                 <div className="sidebar-section-label px-3 pb-1 text-[11px] font-medium">
                   扩展快捷
                 </div>
-                {recommendations.map((rec) => (
+                {recommendations.map((rec, idx) => (
                   <button
-                    key={rec.appName}
+                    key={`rec:${idx}:${rec.appName}`}
                     type="button"
                     onClick={() => onLaunchRecommendation(rec.appName)}
                     className="sidebar-nav-btn flex h-8 w-full cursor-pointer items-center rounded-[10px] px-3 text-[12.5px] font-medium outline-none"
@@ -114,9 +132,9 @@ export function Sidebar({
                     <span className="truncate">{rec.appName}</span>
                   </button>
                 ))}
-                {sidebarItems.map((item) => (
+                {sidebarItems.map((item, idx) => (
                   <button
-                    key={item.label}
+                    key={`item:${idx}:${item.label}`}
                     type="button"
                     onClick={() => item.onClick?.()}
                     className="sidebar-nav-btn flex h-8 w-full cursor-pointer items-center rounded-[10px] px-3 text-[12.5px] font-medium outline-none"
@@ -152,7 +170,11 @@ export function Sidebar({
           </div>
         </div>
       ) : (
-        <div key="settings-sidebar" data-dir="forward" className="sidebar-mode-enter flex flex-1 flex-col gap-4">
+        <div
+          key="settings-sidebar"
+          data-dir="forward"
+          className={`${animateModeSwitch ? 'sidebar-mode-enter ' : ''}flex flex-1 flex-col gap-4`}
+        >
           <div className="flex items-center" data-tauri-drag-region>
             <button
               type="button"

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { GlassButton } from '@/components/liquid-glass';
 import type { AppWidgetOption } from '@/hooks/useDashboardPlugins';
@@ -57,6 +57,22 @@ export function AppGrid({
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
 
+  const pinnedApps = useMemo(() => apps.filter((a) => Boolean(a.pinned)), [apps]);
+  const unpinnedApps = useMemo(() => apps.filter((a) => !a.pinned), [apps]);
+  const pinnedIds = useMemo(() => pinnedApps.map((a) => a.id), [pinnedApps]);
+  const unpinnedIds = useMemo(() => unpinnedApps.map((a) => a.id), [unpinnedApps]);
+
+  const handleSectionReorder = useCallback(
+    (nextSectionIds: string[]) => {
+      const pinnedSet = new Set(pinnedIds);
+      const nextMerged = nextSectionIds.some((id) => pinnedSet.has(id))
+        ? [...nextSectionIds, ...unpinnedIds]
+        : [...pinnedIds, ...nextSectionIds];
+      onReorder(nextMerged);
+    },
+    [onReorder, pinnedIds, unpinnedIds],
+  );
+
   const {
     draggingId,
     previewOrder,
@@ -64,7 +80,7 @@ export function AppGrid({
     dropOriginRef,
     beginPointerCandidate,
     shouldSuppressClick,
-  } = usePointerDragSort(onReorder);
+  } = usePointerDragSort(handleSectionReorder);
 
   useEffect(() => {
     const close = () => setContextMenu(null);
@@ -79,14 +95,21 @@ export function AppGrid({
     };
   }, []);
 
-  const sortedApps = [...apps].sort(
-    (a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)),
-  );
-  const orderedApps = (() => {
-    if (!previewOrder || !sortedApps.some((a) => a.id === draggingId)) return sortedApps;
-    const map = new Map(sortedApps.map((a) => [a.id, a]));
-    return previewOrder.map((id) => map.get(id)).filter((x): x is AppMeta => Boolean(x));
-  })();
+  const orderedApps = useMemo(() => {
+    if (!previewOrder || !draggingId) {
+      return [...pinnedApps, ...unpinnedApps];
+    }
+    const isDraggingPinned = pinnedIds.includes(draggingId);
+    const isDraggingUnpinned = unpinnedIds.includes(draggingId);
+    if (!isDraggingPinned && !isDraggingUnpinned) {
+      return [...pinnedApps, ...unpinnedApps];
+    }
+    const map = new Map(apps.map((a) => [a.id, a]));
+    const mappedPreview = previewOrder
+      .map((id) => map.get(id))
+      .filter((x): x is AppMeta => Boolean(x));
+    return isDraggingPinned ? [...mappedPreview, ...unpinnedApps] : [...pinnedApps, ...mappedPreview];
+  }, [apps, draggingId, pinnedApps, pinnedIds, previewOrder, unpinnedApps, unpinnedIds]);
 
   useFlipGrid(gridRef, orderedApps.map((a) => a.id).join(','), draggingId, dropOriginRef);
 
@@ -122,6 +145,23 @@ export function AppGrid({
       if (node === e.currentTarget) break;
     }
     onLaunch(app);
+  };
+
+  const openContextMenuForApp = (
+    app: AppMeta,
+    x: number,
+    y: number,
+    anchorCorner: 'top-left' | 'top-right',
+  ) => {
+    setContextMenu({
+      app,
+      x,
+      y,
+      anchorCorner,
+      running: runningMap.get(app.id),
+      widgets: widgetsByAppId[app.id] || [],
+      activeMode: activeModeByAppId[app.id] || 'icon',
+    });
   };
 
   const renderBadges = (app: AppMeta) => {
@@ -203,12 +243,7 @@ export function AppGrid({
       onClick={(e) => {
         e.stopPropagation();
         const rect = e.currentTarget.getBoundingClientRect();
-        setContextMenu({
-          app,
-          x: rect.right,
-          y: rect.bottom + 6,
-          anchorCorner: 'top-right',
-        });
+        openContextMenuForApp(app, rect.right, rect.bottom + 6, 'top-right');
       }}
       className="card-corner-btn absolute top-3 right-3 flex size-7 cursor-pointer items-center justify-center rounded-full"
     >
@@ -216,11 +251,7 @@ export function AppGrid({
     </button>
   );
 
-  const sectionIds = orderedApps.map((x) => x.id);
   const draggingApp = draggingId ? orderedApps.find((a) => a.id === draggingId) || null : null;
-  const activeRunning = contextMenu ? runningMap.get(contextMenu.app.id) : undefined;
-  const menuWidgets = contextMenu ? widgetsByAppId[contextMenu.app.id] || [] : [];
-  const activeMenuMode = contextMenu ? activeModeByAppId[contextMenu.app.id] || 'icon' : 'icon';
 
   return (
     <div className="flex flex-col">
@@ -235,7 +266,14 @@ export function AppGrid({
             tabIndex={0}
             data-card-id={app.id}
             data-app-name={app.name}
-            onPointerDown={(e) => beginPointerCandidate(e, app.id, gridRef.current, sectionIds)}
+            onPointerDown={(e) =>
+              beginPointerCandidate(
+                e,
+                app.id,
+                gridRef.current,
+                app.pinned ? pinnedIds : unpinnedIds,
+              )
+            }
             onClick={(e) => handleCardClick(app, e)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -246,7 +284,7 @@ export function AppGrid({
             onContextMenu={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              setContextMenu({ app, x: e.clientX, y: e.clientY, anchorCorner: 'top-left' });
+              openContextMenuForApp(app, e.clientX, e.clientY, 'top-left');
             }}
             className={`app-tile card-enter group relative cursor-pointer overflow-hidden rounded-[22px] text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
               app.pinned ? 'is-featured h-[188px]' : 'h-[152px]'
@@ -271,9 +309,6 @@ export function AppGrid({
 
       <CardContextMenu
         contextMenu={contextMenu}
-        activeRunning={activeRunning}
-        widgets={menuWidgets}
-        activeMode={activeMenuMode}
         onClose={() => setContextMenu(null)}
         onOpenSettings={onOpenSettings}
         onTogglePin={onTogglePin}

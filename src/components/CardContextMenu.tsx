@@ -9,13 +9,13 @@ export interface ContextMenuState {
   x: number;
   y: number;
   anchorCorner?: 'top-left' | 'top-right';
+  running?: RunningInfo;
+  widgets: AppWidgetOption[];
+  activeMode: string;
 }
 
 export function CardContextMenu({
   contextMenu,
-  activeRunning,
-  widgets,
-  activeMode,
   onClose,
   onOpenSettings,
   onTogglePin,
@@ -26,9 +26,6 @@ export function CardContextMenu({
   onRemoveApp,
 }: {
   contextMenu: ContextMenuState | null;
-  activeRunning?: RunningInfo;
-  widgets: AppWidgetOption[];
-  activeMode: string;
   onClose: () => void;
   onOpenSettings: (app: AppMeta) => void;
   onTogglePin: (app: AppMeta) => void;
@@ -56,6 +53,8 @@ export function CardContextMenu({
   });
 
   if (!rendered) return null;
+
+  const { running: activeRunning, widgets, activeMode } = rendered;
 
   return createPortal(
     <div
