@@ -8,23 +8,23 @@
 
 ## 阶段 1：安全止血 + Rust 后端契约与持久化加固
 
-- [ ] **局域网隔离与白名单收敛**（`src-tauri/src/server.rs`）：默认仅绑定 `127.0.0.1`，仅当开启 `lan_shared` 时重启并绑定 `0.0.0.0`；移除 `get_shared_data_base_path`；剥离局域网 `list_plugins` 的 `_dir` 物理路径；阻断局域网读取/列举 `_` 系统保留文件；`write_shared_data` 成功后发射 `webbox://dashboard-updated`。
-- [ ] **共享存储沙箱加固**（`src-tauri/src/commands/shared_fs.rs`）：拒绝 `""`、`"."`、`.`/`..`/根路径分量与符号链接越狱；改为单文件 10MB 上限 + 唯一临时文件原子替换；非 `main` 窗口禁止写/删 `_` 系统保留文件；补充单元测试。
-- [ ] **窗口 Capability 与权限拆分**（`src-tauri/permissions/default.toml`、`src-tauri/capabilities/default.json`、`src-tauri/capabilities/app-window.json`）：移除死命令 `get_thumbnail`；`default.json` 收窄为 `windows: ["main"]`；新建 `app-window.json` 仅授予 `app_win_*` 最小安全业务命令集 `allow-app-window-commands`。
-- [ ] **统一应用 ID 校验与原子配置落盘**（`src-tauri/src/config.rs`、`src-tauri/src/thumbnail.rs`）：删除死文件 `thumbnail.rs`；新增 `validate_app_id(id)`；`save_config` 增加 `CONFIG_FILE_LOCK` 与唯一 `.tmp` 文件原子替换；启动加载失败时不静默覆写磁盘配置。
-- [ ] **应用管理与入口检测修复**（`src-tauri/src/commands/app_config.rs`）：全部按 `id` 拼路径入口调用 `validate_app_id`；`update_app` 先校验存在与防自删，再经临时目录原子替换；`add_app` 校验单文件 `.html/.htm` 且落盘失败回滚目录；`reorder_apps` 去重；`detect_entry` 异步化 + 大小写不敏感；`get_app_icon` 限制最多读 16KB。
-- [ ] **Web 服务、桥接与主窗口生命周期修复**（`src-tauri/src/commands/web_server.rs`、`src-tauri/src/lib.rs`、`src-tauri/src/server.rs`）：
+- [x] **局域网隔离与白名单收敛**（`src-tauri/src/server.rs`）：默认仅绑定 `127.0.0.1`，仅当开启 `lan_shared` 时重启并绑定 `0.0.0.0`；移除 `get_shared_data_base_path`；剥离局域网 `list_plugins` 的 `_dir` 物理路径；阻断局域网读取/列举 `_` 系统保留文件；`write_shared_data` 成功后发射 `webbox://dashboard-updated`。
+- [x] **共享存储沙箱加固**（`src-tauri/src/commands/shared_fs.rs`）：拒绝 `""`、`"."`、`.`/`..`/根路径分量与符号链接越狱；改为单文件 10MB 上限 + 唯一临时文件原子替换；非 `main` 窗口禁止写/删 `_` 系统保留文件；补充单元测试。
+- [x] **窗口 Capability 与权限拆分**（`src-tauri/permissions/default.toml`、`src-tauri/capabilities/default.json`、`src-tauri/capabilities/app-window.json`）：移除死命令 `get_thumbnail`；`default.json` 收窄为 `windows: ["main"]`；新建 `app-window.json` 仅授予 `app_win_*` 最小安全业务命令集 `allow-app-window-commands`。
+- [x] **统一应用 ID 校验与原子配置落盘**（`src-tauri/src/config.rs`、`src-tauri/src/thumbnail.rs`）：删除死文件 `thumbnail.rs`；新增 `validate_app_id(id)`；`save_config` 增加 `CONFIG_FILE_LOCK` 与唯一 `.tmp` 文件原子替换；启动加载失败时不静默覆写磁盘配置。
+- [x] **应用管理与入口检测修复**（`src-tauri/src/commands/app_config.rs`）：全部按 `id` 拼路径入口调用 `validate_app_id`；`update_app` 先校验存在与防自删，再经临时目录原子替换；`add_app` 校验单文件 `.html/.htm` 且落盘失败回滚目录；`reorder_apps` 去重；`detect_entry` 异步化 + 大小写不敏感；`get_app_icon` 限制最多读 16KB。
+- [x] **Web 服务、桥接与主窗口生命周期修复**（`src-tauri/src/commands/web_server.rs`、`src-tauri/src/lib.rs`、`src-tauri/src/server.rs`）：
   - 删除死命令 `get_thumbnail` 与死路由 `/_webbox_lan_bridge.js`；
   - `server.rs` 仅对真实 HTML 请求注入桥接脚本（大小写不敏感查找 `</head>`），异步路径走 `spawn_blocking`，日志接入 `logger`，`get_local_ip` 增加本机私有网段网卡兜底；
   - `launch_app_by_name` 对 Base64 `_webbox_params` 做 URL 百分号编码（防 `+` 变空格）；删除 `port == 0` 重复死分支；关窗发射 `webbox://running-changed`；`export_app` 改 `-LiteralPath`；`clear_app_cache` 校验 `id` 与关窗状态；
   - `lib.rs` 修复 `--open-app` 下主窗口按需创建与仅全应用窗关闭才退出；清理 `_install_tmp`/`_update_tmp`；Cron 读盘迁入 `spawn_blocking` 并并发触发通知。
-- [ ] **备份还原与 Cron 修复**（`src-tauri/src/commands/backup.rs`、`src-tauri/src/commands/cron.rs`）：
+- [x] **备份还原与 Cron 修复**（`src-tauri/src/commands/backup.rs`、`src-tauri/src/commands/cron.rs`）：
   - `backup.rs` 校验 `validate_app_id`；`calculate_path_size` 跳过符号链接防递归爆栈；毫秒级时间戳防同秒碰撞；不静默吞掉整块复制失败；`restore_backup` 消除 async 同步 IO、清除全扩展名缩略图、二阶段失败回滚；
   - `cron.rs` 修复非法范围静默退化为全匹配，支持 `start/step` 与周日 `7 -> 0` 归一化，补充单元测试。
-- [ ] **插件安装与宿主命令安全加固**（`src-tauri/src/commands/plugin.rs`、`src-tauri/src/commands/plugin_host.rs`）：
+- [x] **插件安装与宿主命令安全加固**（`src-tauri/src/commands/plugin.rs`、`src-tauri/src/commands/plugin_host.rs`）：
   - `plugin.rs` 改 `-LiteralPath`，以校验后的 `manifest.name` 为最终目录名，备份旧插件原子替换；`list_plugins`/`get_plugin_script` 异步化；`open_plugins_folder` 改用 `tauri_plugin_opener`；
   - `plugin_host.rs` 复用 `validate_plugin_name` 修复 `"."`；文件 IO 迁入 `spawn_blocking`；输出限 2MB；独立线程写 stdin 防死锁；Windows 超时 `taskkill /F /T /PID`；拒绝未知 schema type 与数值等价比较。
-- [ ] **系统能力与类型声明对齐**（`src-tauri/src/commands/system_utils.rs`、`src-tauri/src/lan_bridge.js`、`webbox.d.ts`）：
+- [x] **系统能力与类型声明对齐**（`src-tauri/src/commands/system_utils.rs`、`src-tauri/src/lan_bridge.js`、`webbox.d.ts`）：
   - `volume_up/down` 不强求活跃媒体会话；窗口控制边界校验；`thumbnail_base64` 4MB 上限；`run_powershell_script` 加 `-NonInteractive`；`get_initialization_script` 补 `canonicalize` 防穿越；
   - `lan_bridge.js` 修复 `<head>` 阶段 `document.body === null` 竞态与假 `app.launch`，对齐 URL Base64 解码；
   - `webbox.d.ts` 移除未实现的 `WebBox.bus`，修正 `repeatMode` 注释（`1=单曲/2=列表`）。
