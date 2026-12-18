@@ -439,12 +439,6 @@ pub async fn open_app_window(
 ) -> Result<(), String> {
     validate_app_id(&id)?;
     let window_label = format!("app_win_{}", id);
-    let win_seq = APP_WINDOW_SEQ.fetch_add(1, Ordering::Relaxed);
-    {
-        let servers = app_handle.state::<ServerManager>();
-        let mut epochs = servers.window_epochs.lock().await;
-        epochs.insert(id.clone(), win_seq);
-    }
 
     if let Some(win) = app_handle.get_webview_window(&window_label) {
         if url.contains("_webbox_params=") {
@@ -502,6 +496,13 @@ pub async fn open_app_window(
         .map_err(|e| format!("无法创建 Webview 窗口: {}", e))?;
     if win_max {
         let _ = app_win.maximize();
+    }
+
+    let win_seq = APP_WINDOW_SEQ.fetch_add(1, Ordering::Relaxed);
+    {
+        let servers = app_handle.state::<ServerManager>();
+        let mut epochs = servers.window_epochs.lock().await;
+        epochs.insert(id.clone(), win_seq);
     }
 
     let id_clone = id.clone();

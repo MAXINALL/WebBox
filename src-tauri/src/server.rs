@@ -323,15 +323,19 @@ async fn handle_http_invoke(
             }
             match serde_json::from_value::<Args>(payload.args) {
                 Ok(args) => {
-                    let disabled = tokio::task::spawn_blocking(crate::commands::read_disabled_plugins_sync)
-                        .await
-                        .unwrap_or_default();
-                    if disabled.iter().any(|d| d == &args.name) {
-                        Err("该插件已禁用".to_string())
+                    if let Err(err) = crate::commands::validate_plugin_name(&args.name) {
+                        Err(err)
                     } else {
-                        crate::commands::get_plugin_script(args.name)
+                        let disabled = tokio::task::spawn_blocking(crate::commands::read_disabled_plugins_sync)
                             .await
-                            .map(serde_json::Value::String)
+                            .unwrap_or_default();
+                        if disabled.iter().any(|d| d == &args.name) {
+                            Err("该插件已禁用".to_string())
+                        } else {
+                            crate::commands::get_plugin_script(args.name)
+                                .await
+                                .map(serde_json::Value::String)
+                        }
                     }
                 }
                 Err(e) => Err(format!("参数解析失败: {}", e)),

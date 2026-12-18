@@ -3,11 +3,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static PLUGIN_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
-/// 校验插件目录名：只允许纯目录名，拒绝空串、`.`、`..` 及路径分隔符
+/// 校验插件目录名：只允许纯目录名，拒绝空串、首尾空白、首尾英文句点、`..` 及路径分隔符
 pub fn validate_plugin_name(name: &str) -> Result<(), String> {
     if name.is_empty()
-        || name == "."
-        || name == ".."
+        || name != name.trim()
+        || name.starts_with('.')
+        || name.ends_with('.')
         || name.contains("..")
         || name.contains('/')
         || name.contains('\\')
@@ -282,7 +283,7 @@ mod tests {
 
     #[test]
     fn plugin_name_rejects_traversal() {
-        for bad in ["", ".", "..", "../evil", "a/b", r"a\b", "c:"] {
+        for bad in ["", ".", "..", "demo ", " demo", "demo.", "../evil", "a/b", r"a\b", "c:"] {
             assert!(validate_plugin_name(bad).is_err(), "应拒绝: {}", bad);
         }
         assert!(validate_plugin_name("clock-widgets").is_ok());

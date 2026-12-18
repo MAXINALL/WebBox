@@ -166,18 +166,31 @@ pub async fn remove_app(
         if let Some(idx) = pos {
             let app = cfg.apps.remove(idx);
             let owned_cfg = (*cfg).clone();
-            Some((app, owned_cfg))
+            Some((idx, app, owned_cfg))
         } else {
             None
         }
     };
 
-    if let Some((app, owned_cfg)) = removed_app {
-        let app_local_data = app_handle.path().app_local_data_dir()
-            .map_err(|e| format!("无法获取本地数据目录: {}", e))?;
+    if let Some((orig_idx, app, owned_cfg)) = removed_app {
+        let app_local_data = match app_handle
+            .path()
+            .app_local_data_dir()
+            .map_err(|e| format!("无法获取本地数据目录: {}", e))
+        {
+            Ok(dir) => dir,
+            Err(err) => {
+                let mut cfg = config.lock().await;
+                if !cfg.apps.iter().any(|a| a.id == app.id) {
+                    let insert_at = orig_idx.min(cfg.apps.len());
+                    cfg.apps.insert(insert_at, app);
+                }
+                return Err(err);
+            }
+        };
         let id_clone = id.clone();
 
-        tokio::task::spawn_blocking(move || -> Result<(), String> {
+        let op_res = tokio::task::spawn_blocking(move || -> Result<(), String> {
             crate::config::save_config(&owned_cfg)?;
 
             remove_custom_covers(&id_clone);
@@ -195,7 +208,17 @@ pub async fn remove_app(
             Ok(())
         })
         .await
-        .map_err(|e| format!("删除应用任务失败: {}", e))??;
+        .map_err(|e| format!("删除应用任务失败: {}", e))
+        .and_then(|r| r);
+
+        if let Err(err) = op_res {
+            let mut cfg = config.lock().await;
+            if !cfg.apps.iter().any(|a| a.id == app.id) {
+                let insert_at = orig_idx.min(cfg.apps.len());
+                cfg.apps.insert(insert_at, app);
+            }
+            return Err(err);
+        }
 
         crate::logger::log_message("info", "APP_CONFIG", &format!("已彻底删除应用: 名称={}, ID={}", app.name, id));
     }
