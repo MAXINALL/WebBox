@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "doctor": "node scripts/code_doctor.cjs",
-    "test": "node scripts/code_doctor.cjs"
+    "test": "node scripts/code_doctor.cjs && npx tsc --noEmit"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",

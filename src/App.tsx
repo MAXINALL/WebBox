@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { GlassButton, GlassStyles, setGlassTempo } from '@/components/liquid-glass';
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast';
 import { api, isTauriRuntime } from '@/ipc';
-import type { AppConfig, AppMeta, RunningInfo, SettingsTab } from '@/types';
-import { runViewTransition, type NavDirection } from '@/utils/motion';
+import type { AppMeta, SettingsTab } from '@/types';
+import type { NavDirection } from '@/utils/motion';
 import { AppGrid } from './components/AppGrid';
 import { AppSettingsDialog, ConflictDialog, ConfirmDialog, LanShareDialog } from './components/AppModals';
 import { FolderGlyph, PlusGlyph } from './components/Icons';
@@ -16,28 +15,14 @@ import { StorageSettingsTab } from './components/SettingsStorageTab';
 import { SETTINGS_NAV, SETTINGS_TITLES, Sidebar } from './components/Sidebar';
 import { WorkspaceHeader } from './components/WorkspaceHeader';
 import { useAppImporter } from './hooks/useAppImporter';
+import { useAppLibrary } from './hooks/useAppLibrary';
 import { useDashboardPlugins } from './hooks/useDashboardPlugins';
 
 export default function App() {
-  const [config, setConfig] = useState<AppConfig>({
-    version: 1,
-    apps: [],
-    custom_categories: [],
-    default_category: '全部',
-    global_backup_dir: null,
-    global_backup_enabled: false,
-    theme: 'light',
-  });
-  const [apps, setApps] = useState<AppMeta[]>([]);
-  const [runningList, setRunningList] = useState<RunningInfo[]>([]);
-  const [covers, setCovers] = useState<Record<string, string>>({});
-  const [icons, setIcons] = useState<Record<string, string>>({});
-
   const [viewMode, setViewMode] = useState<'apps' | 'settings'>('apps');
   const [activeGroup, setActiveGroup] = useState<string>('全部');
   const [activeSettingsTab, setActiveSettingsTab] = useState<SettingsTab>('general');
   const [navDir, setNavDir] = useState<NavDirection>('fade');
-  const [darkTheme, setDarkTheme] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
   const [pluginReloadNonce, setPluginReloadNonce] = useState(0);
   const [settingsHeaderActions, setSettingsHeaderActions] = useState<ReactNode>(null);
@@ -48,129 +33,23 @@ export default function App() {
 
   const viewModeRef = useRef(viewMode);
   const activeSettingsTabRef = useRef(activeSettingsTab);
-  const appsRef = useRef(apps);
-  const refreshSeqRef = useRef(0);
-  const assetsSeqRef = useRef(0);
-  const lastAssetIdsKeyRef = useRef('');
 
   useEffect(() => {
     viewModeRef.current = viewMode;
     activeSettingsTabRef.current = activeSettingsTab;
-    appsRef.current = apps;
-  }, [viewMode, activeSettingsTab, apps]);
+  }, [viewMode, activeSettingsTab]);
 
   useEffect(() => {
     setGlassTempo('quick');
   }, []);
 
-  useEffect(() => {
-    const root = document.documentElement;
-    if (darkTheme) {
-      root.setAttribute('data-theme', 'dark');
-    } else {
-      root.removeAttribute('data-theme');
-    }
-  }, [darkTheme]);
+  const library = useAppLibrary({
+    activeGroup,
+    setActiveGroup,
+    onOpenLanShareModal: setLanShareModal,
+  });
 
-  const loadAssets = useCallback(async (appList: AppMeta[]) => {
-    const seq = ++assetsSeqRef.current;
-    const entries = await Promise.all(
-      appList.map(async (a) => {
-        const [cover, icon] = await Promise.all([
-          api.getAppCover(a.id).catch(() => null),
-          api.getAppIcon(a.id).catch(() => null),
-        ]);
-        return { id: a.id, cover, icon };
-      }),
-    );
-    if (seq !== assetsSeqRef.current) return;
-    const nextCovers: Record<string, string> = {};
-    const nextIcons: Record<string, string> = {};
-    for (const item of entries) {
-      if (item.cover) nextCovers[item.id] = item.cover;
-      if (item.icon) nextIcons[item.id] = item.icon;
-    }
-    setCovers(nextCovers);
-    setIcons(nextIcons);
-    lastAssetIdsKeyRef.current = appList.map((a) => `${a.id}:${a.entry}`).join('|');
-  }, []);
-
-  const refreshRunning = useCallback(async () => {
-    try {
-      const list = await api.getRunning();
-      setRunningList(list);
-    } catch {
-      // ignore transient running query errors
-    }
-  }, []);
-
-  const refreshData = useCallback(
-    async (options?: { reloadAssets?: boolean; applyDefaultCategory?: boolean }) => {
-      const seq = ++refreshSeqRef.current;
-      const [cfgResult, appsResult, runningResult] = await Promise.allSettled([
-        api.getGlobalConfig(),
-        api.listApps(),
-        api.getRunning(),
-      ]);
-      if (seq !== refreshSeqRef.current) return;
-
-      if (cfgResult.status === 'fulfilled') {
-        const cfg = cfgResult.value;
-        setConfig(cfg);
-        if (options?.applyDefaultCategory) {
-          setActiveGroup(cfg.default_category || '全部');
-        }
-        if (cfg.theme === 'dark' || cfg.theme === 'light') {
-          setDarkTheme(cfg.theme === 'dark');
-        }
-      } else if (options?.applyDefaultCategory) {
-        setActiveGroup('全部');
-      }
-
-      if (runningResult.status === 'fulfilled') {
-        setRunningList(runningResult.value);
-      }
-
-      if (appsResult.status === 'fulfilled') {
-        const nextApps = appsResult.value;
-        setApps(nextApps);
-        const idsKey = nextApps.map((a) => `${a.id}:${a.entry}`).join('|');
-        const shouldReloadAssets =
-          options?.reloadAssets !== undefined
-            ? options.reloadAssets
-            : idsKey !== lastAssetIdsKeyRef.current;
-        if (shouldReloadAssets) {
-          await loadAssets(nextApps);
-        }
-      } else {
-        toast.error(`读取应用列表失败: ${appsResult.reason}`);
-      }
-    },
-    [loadAssets],
-  );
-
-  useEffect(() => {
-    void refreshData({ reloadAssets: true, applyDefaultCategory: true });
-  }, [refreshData]);
-
-  useEffect(() => {
-    const onFocus = () => {
-      void refreshRunning();
-    };
-    window.addEventListener('focus', onFocus);
-    const unlisteners: Array<Promise<() => void>> = [];
-    if (isTauriRuntime()) {
-      unlisteners.push(listen('webbox://running-changed', () => void refreshRunning()));
-    }
-    return () => {
-      window.removeEventListener('focus', onFocus);
-      unlisteners.forEach((p) => {
-        p.then((u) => u()).catch(() => {});
-      });
-    };
-  }, [refreshRunning]);
-
-  const pluginState = useDashboardPlugins(apps);
+  const pluginState = useDashboardPlugins(library.apps);
 
   const handlePluginInstalled = useCallback(() => {
     setPluginReloadNonce((n) => n + 1);
@@ -178,47 +57,13 @@ export default function App() {
   }, [pluginState]);
 
   const { dragHover, conflictState, addAppFromPath } = useAppImporter({
-    appsRef,
+    appsRef: library.appsRef,
     viewModeRef,
     activeSettingsTabRef,
-    refreshData: () => refreshData({ reloadAssets: true }),
-    setCovers,
+    refreshData: () => library.refreshData({ reloadAssets: true }),
+    setCovers: library.setCovers,
     onPluginInstalled: handlePluginInstalled,
   });
-
-  const runningMap = useMemo(() => {
-    const map = new Map<string, RunningInfo>();
-    runningList.forEach((r) => map.set(r.id, r));
-    return map;
-  }, [runningList]);
-
-  const groupsList = useMemo(() => {
-    const set = new Set<string>();
-    config.custom_categories?.forEach((c) => c && set.add(c));
-    apps.forEach((a) => {
-      a.tags?.forEach((t) => {
-        if (t) set.add(t);
-      });
-    });
-    const list = ['全部', ...Array.from(set).sort()];
-    if (apps.some((a) => !a.tags || a.tags.length === 0)) list.push('未分类');
-    return list;
-  }, [config.custom_categories, apps]);
-
-  const countInGroup = useCallback(
-    (group: string) => {
-      if (group === '全部') return apps.length;
-      if (group === '未分类') return apps.filter((a) => !a.tags || a.tags.length === 0).length;
-      return apps.filter((a) => a.tags?.includes(group)).length;
-    },
-    [apps],
-  );
-
-  const visibleApps = useMemo(() => {
-    if (!activeGroup || activeGroup === '全部') return apps;
-    if (activeGroup === '未分类') return apps.filter((a) => !a.tags || a.tags.length === 0);
-    return apps.filter((a) => a.tags?.includes(activeGroup));
-  }, [apps, activeGroup]);
 
   const handleImportPicker = useCallback(async () => {
     try {
@@ -229,114 +74,10 @@ export default function App() {
     }
   }, [addAppFromPath]);
 
-  const handleLaunchApp = async (app: AppMeta) => {
-    try {
-      const res = await api.startApp(app.id);
-      if (isTauriRuntime()) {
-        await api.openAppWindow(app.id, res.url, app.name);
-      } else {
-        toast.success(`已打开「${app.name}」`);
-      }
-      await refreshRunning();
-    } catch (err) {
-      toast.error(`打开失败: ${err}`);
-    }
-  };
-
-  const handleTogglePin = async (app: AppMeta) => {
-    try {
-      await api.updateApp(app.id, { pinned: !app.pinned });
-      await refreshData({ reloadAssets: false });
-      toast.success(!app.pinned ? `已将「${app.name}」设为焦点` : '已取消焦点置顶');
-    } catch (err) {
-      toast.error(`操作失败: ${err}`);
-    }
-  };
-
-  const handleToggleLanShare = async (app: AppMeta) => {
-    try {
-      const running = runningMap.get(app.id);
-      if (running?.lan_shared) {
-        if (running.lan_url) {
-          setLanShareModal({ app, url: running.lan_url });
-          return;
-        }
-        toast.error('未检测到可用的局域网 IP 地址');
-        return;
-      }
-      const res = await api.startApp(app.id);
-      await api.setAppLanShare(app.id, true);
-      const latestRunning = await api.getRunning().catch(() => []);
-      setRunningList(latestRunning);
-      const lanUrl = latestRunning.find((r) => r.id === app.id)?.lan_url || res.lan_url;
-      if (!lanUrl) {
-        await api.setAppLanShare(app.id, false).catch(() => {});
-        await refreshRunning();
-        toast.error('未检测到可用的局域网 IP 地址');
-        return;
-      }
-      setLanShareModal({ app, url: lanUrl });
-    } catch (err) {
-      toast.error(`开启局域网共享失败: ${err}`);
-    }
-  };
-
-  const handleOpenInBrowser = async (app: AppMeta) => {
-    try {
-      const res = await api.startApp(app.id);
-      await api.openInBrowser(res.url);
-      await refreshRunning();
-    } catch (err) {
-      toast.error(`打开浏览器失败: ${err}`);
-    }
-  };
-
-  const handleStopApp = async (app: AppMeta) => {
-    try {
-      await api.stopApp(app.id);
-      await refreshRunning();
-      toast.success(`已停止「${app.name}」后台服务`);
-    } catch (err) {
-      toast.error(`停止失败: ${err}`);
-    }
-  };
-
-  const handleReorderVisible = async (newFilteredIds: string[]) => {
-    const prevApps = apps;
-    const filteredSet = new Set(newFilteredIds);
-    const iter = newFilteredIds[Symbol.iterator]();
-    const reordered = apps.map((a) => {
-      if (!filteredSet.has(a.id)) return a;
-      const nextId = iter.next().value;
-      return apps.find((item) => item.id === nextId) || a;
-    });
-    setApps(reordered);
-    try {
-      await api.reorderApps(reordered.map((a) => a.id));
-    } catch (err) {
-      setApps(prevApps);
-      toast.error(`保存排序失败: ${err}`);
-    }
-  };
-
-  const handleToggleTheme = async (nextDark: boolean) => {
-    const prevDark = darkTheme;
-    runViewTransition(() => {
-      setDarkTheme(nextDark);
-    }, 'theme-switch');
-    try {
-      await api.updateGlobalConfig({ theme: nextDark ? 'dark' : 'light' });
-      setConfig((prev) => ({ ...prev, theme: nextDark ? 'dark' : 'light' }));
-    } catch (err) {
-      setDarkTheme(prevDark);
-      toast.error(`保存外观设置失败: ${err}`);
-    }
-  };
-
   const handleSelectGroup = (nextGroup: string) => {
     if (nextGroup === activeGroup) return;
-    const prevIdx = groupsList.indexOf(activeGroup);
-    const nextIdx = groupsList.indexOf(nextGroup);
+    const prevIdx = library.groupsList.indexOf(activeGroup);
+    const nextIdx = library.groupsList.indexOf(nextGroup);
     setNavDir(nextIdx > prevIdx ? 'down' : 'up');
     setActiveGroup(nextGroup);
   };
@@ -396,20 +137,20 @@ export default function App() {
 
       <Sidebar
         viewMode={viewMode}
-        groupsList={groupsList}
+        groupsList={library.groupsList}
         activeGroup={activeGroup}
         activeSettingsTab={activeSettingsTab}
-        darkTheme={darkTheme}
+        darkTheme={library.darkTheme}
         recommendations={pluginState.recommendations}
         sidebarItems={pluginState.sidebarItems}
-        countInGroup={countInGroup}
+        countInGroup={library.countInGroup}
         onSelectGroup={handleSelectGroup}
         onLaunchRecommendation={(name) => {
           void api.launchAppByName(name).catch((err) => {
             toast.error(`启动失败: ${err}`);
           });
         }}
-        onToggleTheme={() => void handleToggleTheme(!darkTheme)}
+        onToggleTheme={() => void library.handleToggleTheme(!library.darkTheme)}
         onOpenSettings={handleOpenSettings}
         onCloseSettings={handleCloseSettings}
         onSelectSettingsTab={handleSelectSettingsTab}
@@ -430,34 +171,34 @@ export default function App() {
             <div key={stageKey} data-dir={navDir} className="view-stage min-h-full">
               {viewMode === 'apps' ? (
                 <AppGrid
-                  apps={visibleApps}
-                  covers={covers}
-                  icons={icons}
+                  apps={library.visibleApps}
+                  covers={library.covers}
+                  icons={library.icons}
                   pluginIcons={pluginState.pluginIconsByAppId}
                   badgesByAppName={pluginState.badgesByAppName}
                   widgetsByAppId={pluginState.widgetsByAppId}
                   activeModeByAppId={pluginState.activeModeByAppId}
                   activePluginWidgetByAppId={pluginState.activePluginWidgetByAppId}
                   pluginRefreshKey={pluginState.refreshTick}
-                  runningMap={runningMap}
-                  onLaunch={(app) => void handleLaunchApp(app)}
+                  runningMap={library.runningMap}
+                  onLaunch={(app) => void library.handleLaunchApp(app)}
                   onImport={() => void handleImportPicker()}
                   onOpenSettings={(app) => setEditingApp(app)}
-                  onTogglePin={(app) => void handleTogglePin(app)}
-                  onToggleLanShare={(app) => void handleToggleLanShare(app)}
-                  onOpenInBrowser={(app) => void handleOpenInBrowser(app)}
-                  onStopApp={(app) => void handleStopApp(app)}
+                  onTogglePin={(app) => void library.handleTogglePin(app)}
+                  onToggleLanShare={(app) => void library.handleToggleLanShare(app)}
+                  onOpenInBrowser={(app) => void library.handleOpenInBrowser(app)}
+                  onStopApp={(app) => void library.handleStopApp(app)}
                   onRemoveApp={(app) => setRemoveTarget(app)}
                   onSetDisplayMode={(id, mode) => void pluginState.setAppDisplayMode(id, mode)}
-                  onReorder={(ids) => void handleReorderVisible(ids)}
+                  onReorder={(ids) => void library.handleReorderVisible(ids)}
                 />
               ) : activeSettingsTab === 'general' ? (
                 <GeneralSettingsTab
-                  config={config}
-                  apps={apps}
-                  darkTheme={darkTheme}
+                  config={library.config}
+                  apps={library.apps}
+                  darkTheme={library.darkTheme}
                   alwaysOnTop={alwaysOnTop}
-                  onToggleTheme={(next) => void handleToggleTheme(next)}
+                  onToggleTheme={(next) => void library.handleToggleTheme(next)}
                   onToggleAlwaysOnTop={async (next) => {
                     const prev = alwaysOnTop;
                     setAlwaysOnTop(next);
@@ -468,14 +209,14 @@ export default function App() {
                       toast.error(`设置窗口置顶失败: ${err}`);
                     }
                   }}
-                  onConfigUpdated={() => refreshData({ reloadAssets: false })}
+                  onConfigUpdated={() => library.refreshData({ reloadAssets: false })}
                 />
               ) : activeSettingsTab === 'storage' ? (
                 <StorageSettingsTab
-                  config={config}
-                  apps={apps}
-                  runningMap={runningMap}
-                  onConfigUpdated={() => refreshData({ reloadAssets: false })}
+                  config={library.config}
+                  apps={library.apps}
+                  runningMap={library.runningMap}
+                  onConfigUpdated={() => library.refreshData({ reloadAssets: false })}
                 />
               ) : activeSettingsTab === 'plugins' ? (
                 <PluginsSettingsTab
@@ -483,7 +224,7 @@ export default function App() {
                   onHeaderActionsChange={setSettingsHeaderActions}
                   onPluginsChanged={() => {
                     pluginState.refreshPlugins();
-                    void refreshData({ reloadAssets: false });
+                    void library.refreshData({ reloadAssets: false });
                   }}
                   onPluginSettingsChanged={() => {
                     pluginState.refreshPlugins();
@@ -510,11 +251,11 @@ export default function App() {
 
       <AppSettingsDialog
         app={editingApp}
-        coverUrl={editingApp ? covers[editingApp.id] : undefined}
+        coverUrl={editingApp ? library.covers[editingApp.id] : undefined}
         onClose={() => setEditingApp(null)}
-        onSaved={() => refreshData({ reloadAssets: true })}
+        onSaved={() => library.refreshData({ reloadAssets: true })}
         onCoverChanged={(id, nextUri) => {
-          setCovers((prev) => {
+          library.setCovers((prev) => {
             const next = { ...prev };
             if (nextUri) next[id] = nextUri;
             else delete next[id];
@@ -530,7 +271,7 @@ export default function App() {
         onStopShare={async (app) => {
           try {
             await api.setAppLanShare(app.id, false);
-            await refreshRunning();
+            await library.refreshRunning();
             setLanShareModal(null);
             toast.success('已停止局域网共享');
           } catch (err) {
@@ -557,7 +298,7 @@ export default function App() {
           setRemoveTarget(null);
           try {
             await api.removeApp(target.id);
-            await refreshData({ reloadAssets: true });
+            await library.refreshData({ reloadAssets: true });
             toast.success(`已移除「${target.name}」`);
           } catch (err) {
             toast.error(`移除失败: ${err}`);

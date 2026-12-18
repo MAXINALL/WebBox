@@ -3,17 +3,13 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 
-// 颜色输出辅助
 const colors = {
   reset: '\x1b[0m',
   bold: '\x1b[1m',
   red: '\x1b[31m',
   green: '\x1b[32m',
   yellow: '\x1b[33m',
-  blue: '\x1b[34m',
-  magenta: '\x1b[35m',
   cyan: '\x1b[36m',
-  gray: '\x1b[90m',
 };
 
 function logHeader(title) {
@@ -27,17 +23,75 @@ function logSection(title) {
 }
 
 const stats = {
-  filesScanned: 0,
-  totalLines: 0,
   hardcodedColors: [],
   inlineStylesInJS: [],
+  domDirectStyles: [],
   deadOrUnusedTokens: [],
   undefinedTokensUsed: [],
   commentSmells: [],
   largeFiles: [],
-  globalPollution: [],
   aclDiscrepancies: [],
+  ipcDiscrepancies: [],
 };
+
+function stripCssComments(css) {
+  return css.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+/**
+ * Extract top-level CSS rule blocks matching any header predicate, returning
+ * both the extracted token blocks and the remainder CSS outside those blocks.
+ */
+function partitionThemeBlocks(css) {
+  const tokenBlockSelectors = [':root', "[data-theme='dark']", '[data-theme="dark"]', '@theme'];
+  const tokenBlocks = [];
+  let outsideCss = '';
+  let i = 0;
+
+  while (i < css.length) {
+    const braceIdx = css.indexOf('{', i);
+    if (braceIdx === -1) {
+      outsideCss += css.slice(i);
+      break;
+    }
+
+    const header = css.slice(i, braceIdx).trim();
+    let depth = 1;
+    let j = braceIdx + 1;
+    while (j < css.length && depth > 0) {
+      if (css[j] === '{') depth++;
+      else if (css[j] === '}') depth--;
+      j++;
+    }
+
+    const fullBlock = css.slice(i, j);
+    const body = css.slice(braceIdx + 1, j - 1);
+    const isTokenBlock = tokenBlockSelectors.some((sel) => header.includes(sel));
+    if (isTokenBlock) {
+      tokenBlocks.push(body);
+    } else {
+      outsideCss += fullBlock;
+    }
+    i = j;
+  }
+
+  return { tokenBlocks, outsideCss };
+}
+
+function collectSourceFiles(dir, exts) {
+  const out = [];
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (fullPath.endsWith(path.join('components', 'liquid-glass'))) continue;
+      out.push(...collectSourceFiles(fullPath, exts));
+    } else if (entry.isFile() && exts.some((ext) => entry.name.endsWith(ext))) {
+      out.push(fullPath);
+    }
+  }
+  return out;
+}
 
 // 1. 扫描 CSS 变量与 Token
 function analyzeCSS() {
@@ -45,133 +99,113 @@ function analyzeCSS() {
   const cssPath = path.join(ROOT, 'src', 'styles.css');
   if (!fs.existsSync(cssPath)) {
     console.log(`${colors.red}未找到 src/styles.css${colors.reset}`);
+    stats.undefinedTokensUsed.push({ token: 'MISSING_STYLES_CSS', count: 1 });
     return;
   }
 
-  const cssContent = fs.readFileSync(cssPath, 'utf8');
-  const lines = cssContent.split('\n');
+  const rawCss = fs.readFileSync(cssPath, 'utf8');
+  const cssContent = stripCssComments(rawCss);
+  const { tokenBlocks, outsideCss } = partitionThemeBlocks(cssContent);
 
-  // 提取 :root 定义的所有变量
   const definedTokens = new Set();
   const tokenDefRegex = /--([a-zA-Z0-9_-]+)\s*:/g;
-  let match;
-  while ((match = tokenDefRegex.exec(cssContent)) !== null) {
-    definedTokens.add(match[1]);
+  for (const block of tokenBlocks) {
+    let match;
+    while ((match = tokenDefRegex.exec(block)) !== null) {
+      definedTokens.add(match[1]);
+    }
   }
 
-  // 提取所有使用的 var(--xxx)
+  // 允许通过 JS .style.setProperty('--...', ...) 动态写入的运行时坐标变量
+  const runtimeDynamicVars = new Set(['drag-x', 'drag-y', 'drag-w', 'drag-h', 'ctx-x', 'ctx-y']);
+
   const usedTokens = new Map();
-  const tokenUseRegex = /var\(\s*--([a-zA-Z0-9_-]+)\s*\)/g;
+  const tokenUseRegex = /var\(\s*--([a-zA-Z0-9_-]+)(?:\s*,[^)]*)?\)/g;
+  let match;
   while ((match = tokenUseRegex.exec(cssContent)) !== null) {
     const t = match[1];
     usedTokens.set(t, (usedTokens.get(t) || 0) + 1);
   }
 
-  // 检查在业务前端源文件和 HTML 中使用的 var(--xxx)
-  function collectSourceFiles(dir, exts) {
-    const out = [];
-    if (!fs.existsSync(dir)) return out;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (fullPath.endsWith(path.join('components', 'liquid-glass'))) continue;
-        out.push(...collectSourceFiles(fullPath, exts));
-      } else if (entry.isFile() && exts.some((ext) => entry.name.endsWith(ext))) {
-        out.push(fullPath);
-      }
-    }
-    return out;
-  }
-
-  const jsFiles = [
+  const sourceFiles = [
     ...collectSourceFiles(path.join(ROOT, 'src'), ['.ts', '.tsx', '.js']),
     path.join(ROOT, 'src', 'index.html'),
   ];
 
   // Tailwind v4 @theme / liquid-glass 运行时自动读取的系统级 Token
-  const runtimeTokens = new Set(['font-sans', 'font-mono', 'background', 'foreground', 'muted', 'muted-foreground', 'stage', 'glass-surface']);
+  const runtimeTokens = new Set([
+    'font-sans',
+    'font-mono',
+    'background',
+    'foreground',
+    'muted',
+    'muted-foreground',
+    'stage',
+    'glass-surface',
+    ...runtimeDynamicVars,
+  ]);
 
-  for (const f of jsFiles) {
-    if (fs.existsSync(f)) {
-      const c = fs.readFileSync(f, 'utf8');
-      while ((match = tokenUseRegex.exec(c)) !== null) {
-        const t = match[1];
-        usedTokens.set(t, (usedTokens.get(t) || 0) + 1);
-      }
+  for (const f of sourceFiles) {
+    if (!fs.existsSync(f)) continue;
+    const c = fs.readFileSync(f, 'utf8');
+    while ((match = tokenUseRegex.exec(c)) !== null) {
+      const t = match[1];
+      usedTokens.set(t, (usedTokens.get(t) || 0) + 1);
     }
   }
 
-  // 找出定义了但未使用的 token
   for (const token of definedTokens) {
     if (!usedTokens.has(token) && !runtimeTokens.has(token)) {
       stats.deadOrUnusedTokens.push(token);
     }
   }
 
-  // 找出使用了但未在 :root 中定义的 token
   for (const [token, count] of usedTokens.entries()) {
-    if (!definedTokens.has(token)) {
+    if (!definedTokens.has(token) && !runtimeDynamicVars.has(token)) {
       stats.undefinedTokensUsed.push({ token, count });
     }
   }
 
-  // 扫描 CSS 中硬编码的 Hex 和 RGB 颜色（排除 :root 内部定义）
-  const rootEndIndex = cssContent.indexOf('/* ===== 全局重置与基础样式 ===== */');
-  const bodyCSS = rootEndIndex !== -1 ? cssContent.slice(rootEndIndex) : cssContent;
   const hexColorRegex = /#([0-9a-fA-F]{3,8})\b/g;
   const rgbaRegex = /rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+/g;
 
-  let hexCount = 0;
-  while ((match = hexColorRegex.exec(bodyCSS)) !== null) {
-    hexCount++;
+  while ((match = hexColorRegex.exec(outsideCss)) !== null) {
+    stats.hardcodedColors.push(`styles.css:${match[0]}`);
   }
-  let rgbCount = 0;
-  while ((match = rgbaRegex.exec(bodyCSS)) !== null) {
-    rgbCount++;
+  while ((match = rgbaRegex.exec(outsideCss)) !== null) {
+    stats.hardcodedColors.push(`styles.css:${match[0]}`);
   }
 
-  console.log(`- :root 中定义的 Token 数量: ${definedTokens.size}`);
-  console.log(`- 实际被引用的 Token 数量: ${usedTokens.size}`);
-  console.log(`- 未被任何地方使用的死 Token (${stats.deadOrUnusedTokens.length} 个): ${stats.deadOrUnusedTokens.join(', ') || '无'}`);
-  console.log(`- 使用但未定义的 Token (${stats.undefinedTokensUsed.length} 个): ${stats.undefinedTokensUsed.map(t => t.token).join(', ') || '无'}`);
-  console.log(`- CSS 中跳过 Token 直接硬编码的颜色次数: Hex 出现 ${hexCount} 次, RGB/A 出现 ${rgbCount} 次`);
-  console.log(`- styles.css 总体积: ${lines.length} 行 (${(cssContent.length / 1024).toFixed(1)} KB)`);
+  console.log(`- 主题块定义 Token 数量: ${definedTokens.size}`);
+  console.log(`- 实际引用 Token 数量: ${usedTokens.size}`);
+  console.log(`- 死 Token (${stats.deadOrUnusedTokens.length} 个): ${stats.deadOrUnusedTokens.join(', ') || '无'}`);
+  console.log(`- 未定义 Token (${stats.undefinedTokensUsed.length} 个): ${stats.undefinedTokensUsed.map((t) => t.token).join(', ') || '无'}`);
+  console.log(`- CSS 主题块外裸写颜色次数: ${stats.hardcodedColors.length}`);
+  console.log(`- styles.css 总体积: ${rawCss.split('\n').length} 行 (${(rawCss.length / 1024).toFixed(1)} KB)`);
 }
 
-// 2. 扫描前端业务模块架构与异味 (Code Smells)
+// 2. 扫描前端业务模块架构与异味
 function analyzeJS() {
-  logSection('2. TypeScript / React 架构、单文件体量与内联样式硬编码检查');
-  
-  function getSourceFiles(dir) {
-    const list = [];
-    const entries = fs.readdirSync(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (fullPath.endsWith(path.join('components', 'liquid-glass'))) continue;
-        list.push(...getSourceFiles(fullPath));
-      } else if (entry.isFile() && /\.(ts|tsx|js)$/.test(entry.name)) {
-        list.push({
-          name: path.relative(ROOT, fullPath).replace(/\\/g, '/'),
-          path: fullPath
-        });
-      }
-    }
-    return list;
+  logSection('2. TypeScript / React 架构、单文件体量与内联样式检查');
+
+  const jsFiles = collectSourceFiles(path.join(ROOT, 'src'), ['.ts', '.tsx', '.js']).map((fullPath) => ({
+    name: path.relative(ROOT, fullPath).replace(/\\/g, '/'),
+    path: fullPath,
+  }));
+
+  const htmlPath = path.join(ROOT, 'src', 'index.html');
+  if (fs.existsSync(htmlPath)) {
+    jsFiles.push({ name: 'src/index.html', path: htmlPath });
   }
 
-  const jsFiles = getSourceFiles(path.join(ROOT, 'src'));
-
   for (const { name, path: filePath } of jsFiles) {
-    if (!fs.existsSync(filePath)) continue;
     const content = fs.readFileSync(filePath, 'utf8');
     const lines = content.split('\n');
 
-    if (lines.length > 500) {
+    if (lines.length > 500 && !name.endsWith('.css')) {
       stats.largeFiles.push({ file: name, lines: lines.length });
     }
 
-    // 扫描模板与 JSX 里的内联 style="..." 或 style={{...}}
     const inlineStyleRegex = /style\s*=\s*(?:["']([^"']+)["']|\{\{([^}]+)\}\})/g;
     let match;
     let fileInlineStyles = 0;
@@ -180,73 +214,72 @@ function analyzeJS() {
       stats.inlineStylesInJS.push({ file: name, snippet: (match[1] || match[2] || '').slice(0, 50) });
     }
 
-    // 扫描 DOM 直设 element.style.xxx
-    const domStyleRegex = /\.style\.([a-zA-Z]+)\s*=/g;
+    const domStylePropRegex = /\.style\.([a-zA-Z]+)\s*=/g;
     let domStyleCount = 0;
-    while ((match = domStyleRegex.exec(content)) !== null) {
+    while ((match = domStylePropRegex.exec(content)) !== null) {
       domStyleCount++;
+      stats.domDirectStyles.push({ file: name, prop: match[1] });
     }
 
-    // 扫描 window.xxx 全局污染挂载
+    const setPropRegex = /\.style\.setProperty\(\s*['"]([^'"]+)['"]/g;
+    while ((match = setPropRegex.exec(content)) !== null) {
+      if (!match[1].startsWith('--')) {
+        domStyleCount++;
+        stats.domDirectStyles.push({ file: name, prop: match[1] });
+      }
+    }
+
     const windowAssignRegex = /window\.([a-zA-Z0-9_$]+)\s*=/g;
     const globals = [];
     while ((match = windowAssignRegex.exec(content)) !== null) {
       globals.push(match[1]);
     }
 
-    console.log(`- [${name}] 行数: ${lines.length} 行`);
-    console.log(`  * 模板字符串中内联 style="..." 次数: ${fileInlineStyles}`);
-    console.log(`  * DOM 直接操作 element.style.* 次数: ${domStyleCount}`);
-    console.log(`  * window.* 全局属性挂载: ${globals.join(', ') || '无'}`);
+    if (fileInlineStyles > 0 || domStyleCount > 0 || globals.length > 0 || lines.length > 500) {
+      console.log(`- [${name}] 行数: ${lines.length}, style="...": ${fileInlineStyles}, .style.*: ${domStyleCount}, window.*: ${globals.join(', ') || '无'}`);
+    }
   }
 }
 
-// 3. 扫描注释质量与“口水话/打谜语/历史事故痕迹”
+// 3. 扫描注释质量
 function analyzeComments() {
-  logSection('3. 代码注释质量、口水话与历史痕迹扫描');
+  logSection('3. 代码注释质量与历史痕迹扫描');
   const targetExts = ['.ts', '.tsx', '.js', '.rs', '.css', '.html'];
-  
+
   function scanDir(dir) {
-    const entries = fs.readdirSync(dir, { withFileTypes: true });
-    for (const entry of entries) {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         if (['node_modules', 'dist', 'target', '.git'].includes(entry.name)) continue;
         if (fullPath.endsWith(path.join('components', 'liquid-glass'))) continue;
         scanDir(fullPath);
-      } else if (entry.isFile()) {
-        const ext = path.extname(entry.name);
-        if (targetExts.includes(ext)) {
-          scanFileComments(fullPath);
-        }
+      } else if (entry.isFile() && targetExts.includes(path.extname(entry.name))) {
+        scanFileComments(fullPath);
       }
     }
   }
 
   const sentimentKeywords = [
-    '曾因', '彻底根治', '彻底杜绝', '彻底消除', '最纯正', '找补', 
-    '修复之前', '血的教训', '此前', '踩坑', '事故', '极其'
+    '曾因', '彻底根治', '彻底杜绝', '彻底消除', '最纯正', '找补',
+    '修复之前', '血的教训', '此前', '踩坑', '事故', '极其',
   ];
 
   function scanFileComments(filePath) {
-    const relPath = path.relative(ROOT, filePath);
-    const content = fs.readFileSync(filePath, 'utf8');
-    const lines = content.split('\n');
-
+    const relPath = path.relative(ROOT, filePath).replace(/\\/g, '/');
+    const lines = fs.readFileSync(filePath, 'utf8').split('\n');
     lines.forEach((line, idx) => {
       const trimmed = line.trim();
-      const isComment = trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*') || trimmed.startsWith('<!--');
-      if (isComment) {
-        for (const kw of sentimentKeywords) {
-          if (trimmed.includes(kw)) {
-            stats.commentSmells.push({
-              file: relPath,
-              line: idx + 1,
-              keyword: kw,
-              text: trimmed.slice(0, 80)
-            });
-            break;
-          }
+      const isComment =
+        trimmed.startsWith('//') ||
+        trimmed.startsWith('/*') ||
+        trimmed.startsWith('*') ||
+        trimmed.startsWith('<!--');
+      if (!isComment) return;
+      for (const kw of sentimentKeywords) {
+        if (trimmed.includes(kw)) {
+          stats.commentSmells.push({ file: relPath, line: idx + 1, keyword: kw, text: trimmed.slice(0, 80) });
+          break;
         }
       }
     });
@@ -254,92 +287,128 @@ function analyzeComments() {
 
   scanDir(path.join(ROOT, 'src'));
   scanDir(path.join(ROOT, 'src-tauri', 'src'));
-
-  console.log(`- 发现带有历史事故叙述/情绪化口水词的注释: ${stats.commentSmells.length} 处`);
-  if (stats.commentSmells.length > 0) {
-    console.log(`  典型示例前 6 处:`);
-    stats.commentSmells.slice(0, 6).forEach(s => {
-      console.log(`  [${s.file}:${s.line}] (${s.keyword}) -> ${s.text}`);
-    });
-  }
+  console.log(`- 情绪化/历史叙事注释: ${stats.commentSmells.length} 处`);
 }
 
-// 4. 扫描 Rust 后端命令与 ACL / 局域网白名单一致性
-function analyzeBackend() {
-  logSection('4. Rust 后端命令、ACL 与局域网白名单健康度');
+function parseQuotedList(body, commentPrefix) {
+  const cleaned = body
+    .split('\n')
+    .map((line) => line.replace(new RegExp(`${commentPrefix}.*$`), '').trim())
+    .join(' ');
+  const items = [];
+  const strRegex = /"([^"]+)"/g;
+  let m;
+  while ((m = strRegex.exec(cleaned)) !== null) {
+    items.push(m[1]);
+  }
+  return items;
+}
+
+// 4. 扫描 Rust 后端命令、ACL、局域网白名单与前端 ipc.ts 一致性
+function analyzeBackendAndIpc() {
+  logSection('4. Rust 后端命令、ACL、局域网白名单与前端 IPC 一致性');
   const libRsPath = path.join(ROOT, 'src-tauri', 'src', 'lib.rs');
   const serverRsPath = path.join(ROOT, 'src-tauri', 'src', 'server.rs');
   const permissionsTomlPath = path.join(ROOT, 'src-tauri', 'permissions', 'default.toml');
+  const ipcTsPath = path.join(ROOT, 'src', 'ipc.ts');
 
-  if (!fs.existsSync(libRsPath) || !fs.existsSync(serverRsPath)) {
-    console.log(`${colors.red}Rust 核心文件缺失${colors.reset}`);
+  if (!fs.existsSync(libRsPath) || !fs.existsSync(serverRsPath) || !fs.existsSync(permissionsTomlPath)) {
+    stats.aclDiscrepancies.push('Rust 核心文件或 permissions/default.toml 缺失');
     return;
   }
 
   const libContent = fs.readFileSync(libRsPath, 'utf8');
   const serverContent = fs.readFileSync(serverRsPath, 'utf8');
+  const tomlContent = fs.readFileSync(permissionsTomlPath, 'utf8');
 
-  // 提取 generate_handler 中注册的所有命令
   const handlerMatch = libContent.match(/invoke_handler\s*\(\s*tauri::generate_handler!\[([\s\S]*?)\]\s*\)/);
-  const registeredCommands = handlerMatch 
+  const registeredCommands = handlerMatch
     ? handlerMatch[1]
         .split('\n')
-        .map(line => line.replace(/\/\/.*$/, '').trim())
+        .map((line) => line.replace(/\/\/.*$/, '').trim())
         .join(' ')
         .split(',')
-        .map(s => s.trim().replace(/^[a-zA-Z0-9_]+::/, ''))
+        .map((s) => s.trim().replace(/^[a-zA-Z0-9_]+::/, ''))
         .filter(Boolean)
     : [];
 
-  // 提取 server.rs 中的局域网允许命令
   const lanMatch = serverContent.match(/const LAN_ALLOWED_COMMANDS:\s*&\[&str\]\s*=\s*&\[([\s\S]*?)\];/);
-  const lanCommands = lanMatch
-    ? lanMatch[1].split(',').map(s => s.trim().replace(/"/g, '')).filter(Boolean)
-    : [];
+  const lanCommands = lanMatch ? parseQuotedList(lanMatch[1], '\\/\\/') : [];
 
-  // 提取 default.toml 中的 permissions
-  let tomlCommands = [];
-  if (fs.existsSync(permissionsTomlPath)) {
-    const tomlContent = fs.readFileSync(permissionsTomlPath, 'utf8');
-    const tomlMatch = tomlContent.match(/allow\s*=\s*\[([\s\S]*?)\]/);
-    if (tomlMatch) {
-      tomlCommands = tomlMatch[1].split(',').map(s => s.trim().replace(/"/g, '')).filter(Boolean);
-    }
-  }
+  const allPermMatch = tomlContent.match(
+    /identifier\s*=\s*"allow-all-commands"[\s\S]*?commands\.allow\s*=\s*\[([\s\S]*?)\]/,
+  );
+  const tomlAllCommands = allPermMatch ? parseQuotedList(allPermMatch[1], '#') : [];
+
+  const appWinPermMatch = tomlContent.match(
+    /identifier\s*=\s*"allow-app-window-commands"[\s\S]*?commands\.allow\s*=\s*\[([\s\S]*?)\]/,
+  );
+  const tomlAppWinCommands = appWinPermMatch ? parseQuotedList(appWinPermMatch[1], '#') : [];
 
   console.log(`- generate_handler 注册命令总数: ${registeredCommands.length}`);
-  console.log(`- permissions/default.toml 允许命令总数: ${tomlCommands.length}`);
-  console.log(`- 局域网 LAN_ALLOWED_COMMANDS 暴露命令总数: ${lanCommands.length}`);
+  console.log(`- allow-all-commands 数量: ${tomlAllCommands.length}`);
+  console.log(`- allow-app-window-commands 数量: ${tomlAppWinCommands.length}`);
+  console.log(`- LAN_ALLOWED_COMMANDS 数量: ${lanCommands.length}`);
 
-  // 检查在 generate_handler 注册但未在 default.toml 中的命令
-  const missingInAcl = registeredCommands.filter(c => !tomlCommands.includes(c));
-  if (missingInAcl.length > 0) {
-    console.log(`  ${colors.red}* 警告：在 generate_handler 注册但未在 default.toml 放行的命令: ${missingInAcl.join(', ')}${colors.reset}`);
-  } else {
-    console.log(`  ${colors.green}* IPC generate_handler 与 default.toml 权限配置 100% 同步${colors.reset}`);
-  }
+  const missingInAcl = registeredCommands.filter((c) => !tomlAllCommands.includes(c));
+  const extraInAcl = tomlAllCommands.filter((c) => !registeredCommands.includes(c));
+  const invalidAppWin = tomlAppWinCommands.filter((c) => !registeredCommands.includes(c));
+  const invalidLan = lanCommands.filter((c) => !registeredCommands.includes(c));
 
-  // 检查局域网白名单命令是否都在后端存在
-  const invalidLan = lanCommands.filter(c => !registeredCommands.includes(c));
-  if (invalidLan.length > 0) {
-    console.log(`  ${colors.yellow}* 局域网白名单中存在但在桌面 IPC 未注册的命令: ${invalidLan.join(', ')}${colors.reset}`);
+  if (missingInAcl.length) stats.aclDiscrepancies.push(`generate_handler 未同步到 allow-all-commands: ${missingInAcl.join(', ')}`);
+  if (extraInAcl.length) stats.aclDiscrepancies.push(`allow-all-commands 存在冗余无效命令: ${extraInAcl.join(', ')}`);
+  if (invalidAppWin.length) stats.aclDiscrepancies.push(`allow-app-window-commands 存在无效命令: ${invalidAppWin.join(', ')}`);
+  if (invalidLan.length) stats.aclDiscrepancies.push(`LAN_ALLOWED_COMMANDS 存在未注册命令: ${invalidLan.join(', ')}`);
+
+  if (fs.existsSync(ipcTsPath)) {
+    const ipcContent = fs.readFileSync(ipcTsPath, 'utf8');
+    const ipcCmdRegex = /\bcall(?:<[^>]+>)?\(\s*'([^']+)'/g;
+    const ipcCmds = [];
+    let m;
+    while ((m = ipcCmdRegex.exec(ipcContent)) !== null) {
+      ipcCmds.push(m[1]);
+    }
+    const missingFromRust = ipcCmds.filter((c) => !registeredCommands.includes(c));
+    if (missingFromRust.length) {
+      stats.ipcDiscrepancies.push(`src/ipc.ts 调用了后端未注册命令: ${missingFromRust.join(', ')}`);
+    }
+    console.log(`- src/ipc.ts 声明 IPC 命令总数: ${ipcCmds.length}`);
   }
 }
 
-// 5. 综合总结与体检结论
 function runDoctor() {
   logHeader('WebBox 自动化全栈代码体检报告 (Code Doctor)');
   analyzeCSS();
   analyzeJS();
   analyzeComments();
-  analyzeBackend();
+  analyzeBackendAndIpc();
 
-  logSection('5. Doctor 综合体检结果概要');
-  console.log(`- 超大单文件数量 (>500行): ${stats.largeFiles.length} 个 (${stats.largeFiles.map(f => `${f.file}:${f.lines}行`).join(', ')})`);
-  console.log(`- JS 内联 HTML style 违规数: ${stats.inlineStylesInJS.length} 处`);
-  console.log(`- 未使用的 CSS Token: ${stats.deadOrUnusedTokens.length} 个`);
-  console.log(`- 情绪化/事故复盘口水注释: ${stats.commentSmells.length} 处`);
-  console.log(`\n${colors.bold}${colors.green}自动化检查完成。即将进入人工深度白盒审计阶段...${colors.reset}\n`);
+  logSection('5. Doctor 门禁汇总');
+  const checks = [
+    ['超大单文件 (>500行)', stats.largeFiles.map((f) => `${f.file}:${f.lines}`)],
+    ['JSX/HTML 内联 style', stats.inlineStylesInJS.map((s) => `${s.file}: ${s.snippet}`)],
+    ['DOM 直接写 .style.*', stats.domDirectStyles.map((s) => `${s.file}.${s.prop}`)],
+    ['主题块外裸写颜色', stats.hardcodedColors],
+    ['死 Token', stats.deadOrUnusedTokens],
+    ['未定义 Token', stats.undefinedTokensUsed.map((t) => `${t.token}(${t.count})`)],
+    ['情绪化/事故叙事注释', stats.commentSmells.map((s) => `${s.file}:${s.line}(${s.keyword})`)],
+    ['ACL / LAN 权限失配', stats.aclDiscrepancies],
+    ['前后端 IPC 契约失配', stats.ipcDiscrepancies],
+  ];
+
+  let totalViolations = 0;
+  for (const [label, items] of checks) {
+    totalViolations += items.length;
+    const statusColor = items.length === 0 ? colors.green : colors.red;
+    console.log(`- ${label}: ${statusColor}${items.length}${colors.reset}${items.length ? ` -> ${items.join('; ')}` : ''}`);
+  }
+
+  if (totalViolations > 0) {
+    console.log(`\n${colors.bold}${colors.red}体检失败：共发现 ${totalViolations} 项违规，门禁拦截通过。${colors.reset}\n`);
+    process.exitCode = 1;
+  } else {
+    console.log(`\n${colors.bold}${colors.green}体检通过：0 项违规。${colors.reset}\n`);
+  }
 }
 
 runDoctor();
