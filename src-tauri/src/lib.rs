@@ -3,15 +3,10 @@ use crate::server::ServerManager;
 
 mod config;
 mod server;
-mod thumbnail;
 mod commands;
 pub mod logger;
 
 /// GPU 护栏：主窗口隐藏/显示时，同步暂停/恢复页面内所有 CSS 动画。
-/// 背景：WebView2 不会因窗口 hide() 自动挂起渲染（需宿主显式设 IsVisible=false），
-/// 隐藏到托盘后无限循环动画仍会以 60fps 驱动全窗口重绘 + Mica/模糊合成，
-/// 曾导致核显被空烧到 50% 占用。这里用 eval 切换 body class（配合 styles.css
-/// 的 webbox-anims-paused 规则）主动停帧；页面侧另有 visibilitychange 双保险。
 fn set_main_anims_paused(app: &tauri::AppHandle, paused: bool) {
     if let Some(win) = app.get_webview_window("main") {
         let js = if paused {
@@ -23,6 +18,39 @@ fn set_main_anims_paused(app: &tauri::AppHandle, paused: bool) {
     }
 }
 
+fn create_and_show_main_window(app: &tauri::AppHandle) -> Result<(), String> {
+    if let Some(main_win) = app.get_webview_window("main") {
+        main_win.show().ok();
+        main_win.set_focus().ok();
+        set_main_anims_paused(app, false);
+        return Ok(());
+    }
+
+    let init_script = commands::get_initialization_script();
+    let main_win = tauri::WebviewWindowBuilder::new(
+        app,
+        "main",
+        tauri::WebviewUrl::default(),
+    )
+    .title("网页盒子")
+    .inner_size(860.0, 580.0)
+    .min_inner_size(680.0, 460.0)
+    .decorations(false)
+    .transparent(true)
+    .resizable(true)
+    .center()
+    .initialization_script(&init_script)
+    .build()
+    .map_err(|e| format!("创建主窗口失败: {}", e))?;
+
+    #[cfg(target_os = "windows")]
+    {
+        let _ = window_vibrancy::apply_mica(&main_win, None);
+    }
+
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(debug_assertions)]
@@ -30,6 +58,14 @@ pub fn run() {
         .plugin(tauri_plugin_mcp_bridge::Builder::new().bind_address("127.0.0.1").build());
     #[cfg(not(debug_assertions))]
     let builder = tauri::Builder::default();
+
+    let initial_config = match config::load_config() {
+        Ok(cfg) => cfg,
+        Err(e) => {
+            logger::log_message("error", "CONFIG", &format!("启动加载配置失败: {}", e));
+            config::AppConfig::default()
+        }
+    };
 
     builder
         // ── 插件 ──
@@ -54,28 +90,22 @@ pub fn run() {
                                     cfg.apps.iter().find(|a| a.id == id).map(|a| a.name.clone()).unwrap_or_else(|| "网页盒子".to_string())
                                 };
                                 if let Err(e) = commands::open_app_window(id, res.url, name, app_handle).await {
-                                    eprintln!("无法打开应用窗口: {}", e);
+                                    logger::log_message("error", "SHORTCUT", &format!("无法打开应用窗口: {}", e));
                                 }
                             }
                             Err(e) => {
-                                eprintln!("无法启动服务器: {}", e);
+                                logger::log_message("error", "SHORTCUT", &format!("无法启动服务器: {}", e));
                             }
                         }
                     });
                 }
             } else {
-                if let Some(main_win) = app.get_webview_window("main") {
-                    let _ = main_win.show();
-                    let _ = main_win.set_focus();
-                    set_main_anims_paused(app, false);
-                }
+                let _ = create_and_show_main_window(app);
             }
         }))
 
         // ── 全局状态 ──
-        .manage(tokio::sync::Mutex::new(
-            config::load_config().unwrap_or_default()
-        ))
+        .manage(tokio::sync::Mutex::new(initial_config))
         .manage(server::ServerManager::new())
 
         // ── IPC 命令注册 ──
@@ -92,7 +122,6 @@ pub fn run() {
             commands::open_in_browser,
             commands::pick_folder,
             commands::detect_entry,
-            commands::get_thumbnail,
             commands::get_app_cover,
             commands::get_app_icon,
             commands::pick_app_cover,
@@ -108,8 +137,6 @@ pub fn run() {
             commands::restore_backup,
             commands::create_desktop_shortcut,
             commands::list_app_backups,
-            
-            // 新增 WebBox 平台 API
             commands::write_shared_data,
             commands::read_shared_data,
             commands::list_shared_data,
@@ -180,15 +207,19 @@ pub fn run() {
                 std::fs::create_dir_all(&shared_data_dir).ok();
             }
 
-            // 清理历史残留的临时恢复文件夹
-            let imported_apps_dir = config_dir.join("imported_apps");
-            if imported_apps_dir.exists() {
-                if let Ok(entries) = std::fs::read_dir(&imported_apps_dir) {
-                    for entry in entries.flatten() {
-                        if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-                            let name = entry.file_name().to_string_lossy().to_string();
-                            if name.ends_with("_restore_tmp") || name.ends_with("_old_tmp") {
-                                let _ = std::fs::remove_dir_all(entry.path());
+            // 清理历史残留的临时目录
+            for (dir, suffixes) in [
+                (config_dir.join("imported_apps"), ["_restore_tmp", "_old_tmp", "_update_tmp"].as_slice()),
+                (plugins_dir.clone(), ["_install_tmp", "_old_tmp"].as_slice()),
+            ] {
+                if dir.exists() {
+                    if let Ok(entries) = std::fs::read_dir(&dir) {
+                        for entry in entries.flatten() {
+                            if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                                let name = entry.file_name().to_string_lossy().to_string();
+                                if suffixes.iter().any(|s| name.ends_with(s)) {
+                                    let _ = std::fs::remove_dir_all(entry.path());
+                                }
                             }
                         }
                     }
@@ -214,26 +245,7 @@ pub fn run() {
             let is_silent = args.iter().any(|x| x == "--open-app");
 
             if !is_silent {
-                let init_script = commands::get_initialization_script();
-                let _main_win = tauri::WebviewWindowBuilder::new(
-                    app,
-                    "main",
-                    tauri::WebviewUrl::default(),
-                )
-                .title("网页盒子")
-                .inner_size(860.0, 580.0)
-                .min_inner_size(680.0, 460.0)
-                .decorations(false)
-                .transparent(true)
-                .resizable(true)
-                .center()
-                .initialization_script(&init_script)
-                .build()?;
-
-                #[cfg(target_os = "windows")]
-                {
-                    let _ = window_vibrancy::apply_mica(&_main_win, None);
-                }
+                create_and_show_main_window(app.handle())?;
             }
 
             // ── 系统托盘配置 ──
@@ -261,11 +273,7 @@ pub fn run() {
                                 app.exit(0);
                             }
                             "show" => {
-                                if let Some(main_win) = app.get_webview_window("main") {
-                                    main_win.show().ok();
-                                    main_win.set_focus().ok();
-                                    set_main_anims_paused(app, false);
-                                }
+                                let _ = create_and_show_main_window(app);
                             }
                             _ => {}
                         }
@@ -286,6 +294,8 @@ pub fn run() {
                                     main_win.set_focus().ok();
                                     set_main_anims_paused(app, false);
                                 }
+                            } else {
+                                let _ = create_and_show_main_window(app);
                             }
                         }
                     })
@@ -297,30 +307,35 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 let mut interval = tokio::time::interval(std::time::Duration::from_secs(10));
                 let mut last_executed_epoch_min: i64 = -1;
-                
+
                 loop {
                     interval.tick().await;
-                    
+
                     let now = chrono::Local::now();
                     let current_epoch_min = now.timestamp() / 60;
                     if current_epoch_min == last_executed_epoch_min {
                         continue;
                     }
                     last_executed_epoch_min = current_epoch_min;
-                    
-                    let schedules_file = crate::config::config_dir().join("shared_data").join("_schedules.json");
-                    if !schedules_file.exists() {
-                        continue;
-                    }
-                    
-                    let content = {
-                        let _lock = crate::commands::SHARED_DATA_LOCK.lock().ok();
-                        match std::fs::read_to_string(&schedules_file) {
-                            Ok(c) => c,
-                            Err(_) => continue,
+
+                    let content_opt = tokio::task::spawn_blocking(|| -> Option<String> {
+                        let schedules_file = crate::config::config_dir()
+                            .join("shared_data")
+                            .join("_schedules.json");
+                        if !schedules_file.exists() {
+                            return None;
                         }
+                        let _lock = crate::commands::SHARED_DATA_LOCK.lock().ok();
+                        std::fs::read_to_string(&schedules_file).ok()
+                    })
+                    .await
+                    .ok()
+                    .flatten();
+
+                    let Some(content) = content_opt else {
+                        continue;
                     };
-                    
+
                     #[derive(serde::Deserialize, Debug, Clone)]
                     struct ScheduleTask {
                         cron: String,
@@ -331,27 +346,37 @@ pub fn run() {
                         app_name: Option<String>,
                         params: Option<serde_json::Value>,
                     }
-                    
+
                     let tasks: Vec<ScheduleTask> = match serde_json::from_str(&content) {
                         Ok(t) => t,
-                        Err(_) => continue,
+                        Err(e) => {
+                            logger::log_message("warn", "CRON", &format!("解析 _schedules.json 失败: {}", e));
+                            continue;
+                        }
                     };
-                    
+
                     for task in tasks {
                         if commands::matches_cron(&task.cron, now) {
                             match task.action.as_str() {
                                 "notify" => {
                                     let title = task.title.unwrap_or_else(|| "提醒".to_string());
                                     let body = task.body.unwrap_or_default();
-                                    let _ = commands::send_notification(title, body).await;
+                                    tauri::async_runtime::spawn(async move {
+                                        let _ = commands::send_notification(title, body).await;
+                                    });
                                 }
                                 "popup" => {
-                                    if let Some(ref app_name) = task.app_name {
-                                        let _ = commands::launch_app_by_name_internal(
-                                            app_name,
-                                            task.params.clone(),
-                                            &app_handle_clone
-                                        ).await;
+                                    if let Some(app_name) = task.app_name {
+                                        let ah = app_handle_clone.clone();
+                                        let params = task.params.clone();
+                                        tauri::async_runtime::spawn(async move {
+                                            let _ = commands::launch_app_by_name_internal(
+                                                &app_name,
+                                                params,
+                                                &ah,
+                                            )
+                                            .await;
+                                        });
                                     }
                                 }
                                 _ => {}
@@ -361,21 +386,11 @@ pub fn run() {
                 }
             });
 
-            let args: Vec<String> = std::env::args().collect();
             if let Some(pos) = args.iter().position(|x| x == "--open-app") {
                 if let Some(id) = args.get(pos + 1) {
                     let id = id.clone();
-                    
-                    // 隐藏主窗体
-                    if let Some(main_win) = app.get_webview_window("main") {
-                        main_win.hide().ok();
-                    }
-                    
                     let app_handle = app.handle().clone();
                     tauri::async_runtime::spawn(async move {
-                        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
-                        
-                        // 启动服务与端口
                         match commands::start_app(
                             id.clone(),
                             app_handle.state(),
@@ -383,22 +398,19 @@ pub fn run() {
                             app_handle.clone()
                         ).await {
                             Ok(res) => {
-                                // 获取网页程序名称作为标题
                                 let name = {
                                     let config_mutex = app_handle.state::<tokio::sync::Mutex<crate::config::AppConfig>>();
                                     let cfg = config_mutex.lock().await;
                                     cfg.apps.iter().find(|a| a.id == id).map(|a| a.name.clone()).unwrap_or_else(|| "网页盒子".to_string())
                                 };
-                                
-                                // 打开应用内嵌窗口
-                                if let Err(e) = commands::open_app_window(id, res.url, name, app_handle).await {
-                                    eprintln!("无法打开应用窗口: {}", e);
-                                    std::process::exit(1);
+                                if let Err(e) = commands::open_app_window(id, res.url, name, app_handle.clone()).await {
+                                    logger::log_message("error", "SHORTCUT", &format!("无法打开应用窗口: {}", e));
+                                    app_handle.exit(1);
                                 }
                             }
                             Err(e) => {
-                                eprintln!("无法启动服务器: {}", e);
-                                std::process::exit(1);
+                                logger::log_message("error", "SHORTCUT", &format!("无法启动服务器: {}", e));
+                                app_handle.exit(1);
                             }
                         }
                     });

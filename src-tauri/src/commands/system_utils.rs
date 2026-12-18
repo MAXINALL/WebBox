@@ -32,7 +32,7 @@ pub fn escape_ps_single_quoted(s: &str) -> String {
 
 pub fn run_powershell_script(script: &str) -> std::io::Result<std::process::Output> {
     let mut cmd = std::process::Command::new("powershell");
-    cmd.args(&["-NoProfile", "-Command", script]);
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
     #[cfg(target_os = "windows")]
     cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
     cmd.output()
@@ -68,6 +68,7 @@ pub async fn create_desktop_shortcut(
     id: String,
     config: State<'_, Mutex<AppConfig>>,
 ) -> Result<(), String> {
+    crate::config::validate_app_id(&id)?;
     let app_name = {
         let cfg = config.lock().await;
         let app = cfg.apps.iter().find(|a| a.id == id)
@@ -118,12 +119,30 @@ pub fn set_always_on_top(window: tauri::Window, value: bool) -> Result<(), Strin
 
 #[tauri::command]
 pub fn set_window_size(window: tauri::Window, width: f64, height: f64) -> Result<(), String> {
-    window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(width, height))).map_err(|e| e.to_string())
+    if !width.is_finite()
+        || !height.is_finite()
+        || !(100.0..=10000.0).contains(&width)
+        || !(100.0..=10000.0).contains(&height)
+    {
+        return Err("窗口尺寸超出有效范围".to_string());
+    }
+    window
+        .set_size(tauri::Size::Logical(tauri::LogicalSize::new(width, height)))
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn set_window_position(window: tauri::Window, x: f64, y: f64) -> Result<(), String> {
-    window.set_position(tauri::Position::Logical(tauri::LogicalPosition::new(x, y))).map_err(|e| e.to_string())
+    if !x.is_finite()
+        || !y.is_finite()
+        || !(-16000.0..=16000.0).contains(&x)
+        || !(-16000.0..=16000.0).contains(&y)
+    {
+        return Err("窗口坐标超出有效范围".to_string());
+    }
+    window
+        .set_position(tauri::Position::Logical(tauri::LogicalPosition::new(x, y)))
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -288,24 +307,14 @@ pub fn get_initialization_script() -> String {
                         if let Ok(manifest_content) = std::fs::read_to_string(&manifest_path) {
                             #[derive(serde::Deserialize)]
                             struct Manifest {
-                                main: Option<String>,
                                 name: String,
                             }
                             if let Ok(manifest) = serde_json::from_str::<Manifest>(&manifest_content) {
                                 if disabled_plugins.contains(&manifest.name) {
                                     continue;
                                 }
-                                let main_filename = manifest.main.unwrap_or_else(|| "index.js".to_string());
-                                if main_filename.contains("..")
-                                    || main_filename.contains(':')
-                                    || main_filename.starts_with('/')
-                                    || main_filename.starts_with('\\')
-                                {
-                                    continue;
-                                }
-                                let main_path = path.join(main_filename);
-                                if main_path.exists() {
-                                    if let Ok(js_content) = std::fs::read_to_string(&main_path) {
+                                if let Ok(js_path) = super::plugin::resolve_plugin_entry_in(&plugins_dir, &manifest.name) {
+                                    if let Ok(js_content) = std::fs::read_to_string(&js_path) {
                                         let name_json = serde_json::to_string(&manifest.name)
                                             .unwrap_or_else(|_| "\"unknown\"".to_string());
                                         script.push_str(&format!(
@@ -382,14 +391,14 @@ mod media_impl {
         let reference = props.Thumbnail().ok()?;
         let stream = reference.OpenReadAsync().ok()?.get().ok()?;
         let size = stream.Size().ok()?;
-        if size == 0 {
+        if size == 0 || size > 4 * 1024 * 1024 {
             return None;
         }
         let input = stream.GetInputStreamAt(0).ok()?;
         let reader = DataReader::CreateDataReader(&input).ok()?;
         reader.LoadAsync(size as u32).ok()?.get().ok()?;
         let mut bytes: Vec<u8> = vec![0u8; size as usize];
-        let _ = reader.ReadBytes(&mut bytes);
+        reader.ReadBytes(&mut bytes).ok()?;
         Some(base64::engine::general_purpose::STANDARD.encode(&bytes))
     }
 
@@ -552,13 +561,36 @@ mod media_impl {
     // 运行一个“返回 bool 表示成功”的 GSMTC 异步操作，归一化为 Result<(), String>。
     // 入参是 `Try*Async()` 的原始返回值 `Result<IAsyncOperation<bool>, Error>`。
     fn run_op(op: windows::core::Result<IAsyncOperation<bool>>) -> Result<(), String> {
-        op.map_err(|e| e.to_string())?
+        let ok = op
+            .map_err(|e| e.to_string())?
             .get()
-            .map(|_| ())
-            .map_err(|e| format!("媒体操作失败: {}", e))
+            .map_err(|e| format!("媒体操作失败: {}", e))?;
+        if ok {
+            Ok(())
+        } else {
+            Err("播放器拒绝或暂不支持该媒体操作".to_string())
+        }
     }
 
     pub fn control_media_sync(action: &str, value: Option<f64>) -> Result<(), String> {
+        match action {
+            "volume_up" => {
+                unsafe {
+                    keybd_event(VK_VOLUME_UP, 0, KEYBD_EVENT_FLAGS(0), 0);
+                    keybd_event(VK_VOLUME_UP, 0, KEYBD_EVENT_FLAGS(2), 0);
+                }
+                return Ok(());
+            }
+            "volume_down" => {
+                unsafe {
+                    keybd_event(VK_VOLUME_DOWN, 0, KEYBD_EVENT_FLAGS(0), 0);
+                    keybd_event(VK_VOLUME_DOWN, 0, KEYBD_EVENT_FLAGS(2), 0);
+                }
+                return Ok(());
+            }
+            _ => {}
+        }
+
         let session = current_session().map_err(|e| format!("无媒体会话: {}", e))?;
         match action {
             "play" => run_op(session.TryPlayAsync()),
@@ -578,20 +610,6 @@ mod media_impl {
             "repeat" => {
                 let mode = decode_repeat_mode(value.unwrap_or(0.0) as i32);
                 run_op(session.TryChangeAutoRepeatModeAsync(mode))
-            }
-            "volume_up" => {
-                unsafe {
-                    keybd_event(VK_VOLUME_UP, 0, KEYBD_EVENT_FLAGS(0), 0);
-                    keybd_event(VK_VOLUME_UP, 0, KEYBD_EVENT_FLAGS(2), 0);
-                }
-                Ok(())
-            }
-            "volume_down" => {
-                unsafe {
-                    keybd_event(VK_VOLUME_DOWN, 0, KEYBD_EVENT_FLAGS(0), 0);
-                    keybd_event(VK_VOLUME_DOWN, 0, KEYBD_EVENT_FLAGS(2), 0);
-                }
-                Ok(())
             }
             _ => Err("未知媒体操作".into()),
         }
@@ -689,7 +707,7 @@ pub async fn get_media_info() -> Result<media_impl::MediaInfo, String> {
 
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
-pub async fn get_media_info() -> Result<(), String> {
+pub async fn get_media_info() -> Result<serde_json::Value, String> {
     Err("媒体控制仅支持 Windows".into())
 }
 

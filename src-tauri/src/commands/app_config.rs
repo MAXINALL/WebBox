@@ -1,6 +1,8 @@
+use std::collections::HashSet;
+use std::io::Read;
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::Mutex;
-use crate::config::{AppConfig, AppMeta};
+use crate::config::{validate_app_id, AppConfig, AppMeta};
 use crate::server::ServerManager;
 use super::backup::copy_dir_all;
 
@@ -11,19 +13,27 @@ pub fn detect_entry_file(path: &std::path::Path) -> Result<String, String> {
     }
     let entries = std::fs::read_dir(path)
         .map_err(|e| format!("无法读取目录: {}", e))?;
+    let mut html_files: Vec<String> = Vec::new();
     for entry in entries.flatten() {
         let p = entry.path();
         if p.is_file() {
-            if let Some(ext) = p.extension() {
-                if ext == "html" {
-                    if let Some(file_name) = p.file_name() {
-                        return Ok(file_name.to_string_lossy().to_string());
-                    }
+            let ext_ok = p
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"))
+                .unwrap_or(false);
+            if ext_ok {
+                if let Some(file_name) = p.file_name() {
+                    html_files.push(file_name.to_string_lossy().to_string());
                 }
             }
         }
     }
-    Err("未找到任何 .html 文件".to_string())
+    html_files.sort();
+    html_files
+        .into_iter()
+        .next()
+        .ok_or_else(|| "未找到任何 .html 文件".to_string())
 }
 
 #[tauri::command]
@@ -51,6 +61,17 @@ pub async fn add_app(
             return Err(format!("路径不存在: {}", path_for_copy));
         }
 
+        if fs_path.is_file() {
+            let ext_ok = fs_path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"))
+                .unwrap_or(false);
+            if !ext_ok {
+                return Err("导入单文件仅支持 .html 或 .htm 文件".to_string());
+            }
+        }
+
         let target_dir = crate::config::config_dir().join("imported_apps").join(&id_for_copy);
         std::fs::create_dir_all(&target_dir)
             .map_err(|e| format!("无法创建导入应用存储目录: {}", e))?;
@@ -61,9 +82,10 @@ pub async fn add_app(
                 .map(|_| (target_dir.to_string_lossy().to_string(), "index.html".to_string()))
                 .map_err(|e| format!("复制 HTML 单文件失败: {}", e))
         } else if fs_path.is_dir() {
-            let entry_file = entry.unwrap_or_else(|| {
-                detect_entry_file(fs_path).unwrap_or_else(|_| "index.html".to_string())
-            });
+            let entry_file = match entry {
+                Some(e) if !e.trim().is_empty() => e,
+                _ => detect_entry_file(fs_path)?,
+            };
             copy_dir_all(fs_path, &target_dir)
                 .map(|_| (target_dir.to_string_lossy().to_string(), entry_file))
                 .map_err(|e| format!("复制目录失败: {}", e))
@@ -105,9 +127,20 @@ pub async fn add_app(
         (*cfg).clone()
     };
 
-    tokio::task::spawn_blocking(move || crate::config::save_config(&owned_cfg))
+    let save_res = tokio::task::spawn_blocking(move || crate::config::save_config(&owned_cfg))
         .await
-        .map_err(|e| format!("保存应用配置任务失败: {}", e))??;
+        .map_err(|e| format!("保存应用配置任务失败: {}", e))
+        .and_then(|r| r);
+
+    if let Err(err) = save_res {
+        let mut cfg = config.lock().await;
+        cfg.apps.retain(|a| a.id != id);
+        drop(cfg);
+        let target_dir = crate::config::config_dir().join("imported_apps").join(&id);
+        let _ = std::fs::remove_dir_all(&target_dir);
+        return Err(err);
+    }
+
     crate::logger::log_message("info", "APP_CONFIG", &format!("成功导入应用: 名称={}, ID={}, 入口={}", app_meta.name, app_meta.id, app_meta.entry));
 
     Ok(app_meta)
@@ -120,6 +153,7 @@ pub async fn remove_app(
     servers: State<'_, ServerManager>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
+    validate_app_id(&id)?;
     let _ = super::web_server::stop_app(id.clone(), servers, app_handle.clone()).await;
 
     let removed_app = {
@@ -142,12 +176,7 @@ pub async fn remove_app(
         tokio::task::spawn_blocking(move || -> Result<(), String> {
             crate::config::save_config(&owned_cfg)?;
 
-            for ext in ["svg", "png", "jpg", "jpeg", "webp"] {
-                let thumb_path = crate::config::thumbnails_dir().join(format!("{}.{}", id_clone, ext));
-                if thumb_path.exists() {
-                    let _ = std::fs::remove_file(thumb_path);
-                }
-            }
+            remove_custom_covers(&id_clone);
 
             let app_dir = crate::config::config_dir().join("imported_apps").join(&id_clone);
             if app_dir.exists() {
@@ -158,6 +187,7 @@ pub async fn remove_app(
             if webview_data_dir.exists() {
                 let _ = std::fs::remove_dir_all(webview_data_dir);
             }
+
             Ok(())
         })
         .await
@@ -181,11 +211,14 @@ pub async fn update_app(
     pinned: Option<bool>,
     config: State<'_, Mutex<AppConfig>>,
     servers: State<'_, ServerManager>,
+    app_handle: AppHandle,
 ) -> Result<AppMeta, String> {
-    if path.is_some() {
-        let mut running = servers.running.lock().await;
-        if let Some(app) = running.remove(&id) {
-            app.handle.abort();
+    validate_app_id(&id)?;
+
+    {
+        let cfg = config.lock().await;
+        if !cfg.apps.iter().any(|a| a.id == id) {
+            return Err(format!("找不到应用: {}", id));
         }
     }
 
@@ -193,104 +226,179 @@ pub async fn update_app(
     let mut registered_entry = None;
 
     if let Some(p) = path {
-        let fs_path = std::path::Path::new(&p);
-        if !fs_path.exists() {
-            return Err(format!("要覆盖更新的源路径不存在: {}", p));
-        }
+        let _ = super::web_server::stop_app(id.clone(), servers, app_handle.clone()).await;
 
-        let target_dir = crate::config::config_dir().join("imported_apps").join(&id);
-        let fs_path_buf = fs_path.to_path_buf();
-        let is_file = fs_path.is_file();
+        let id_clone = id.clone();
         let entry_clone = entry.clone();
 
         let (r_path, r_entry) = tokio::task::spawn_blocking(move || -> Result<(String, String), String> {
-            if target_dir.exists() {
-                std::fs::remove_dir_all(&target_dir)
-                    .map_err(|e| format!("删除旧本体目录失败: {}", e))?;
+            let fs_path = std::path::Path::new(&p);
+            if !fs_path.exists() {
+                return Err(format!("要覆盖更新的源路径不存在: {}", p));
             }
-            std::fs::create_dir_all(&target_dir)
-                .map_err(|e| format!("创建本体目录失败: {}", e))?;
-
+            let is_file = fs_path.is_file();
             if is_file {
-                let dest_file = target_dir.join("index.html");
-                std::fs::copy(&fs_path_buf, &dest_file)
-                    .map_err(|e| format!("复制 HTML 单文件失败: {}", e))?;
-                Ok((target_dir.to_string_lossy().to_string(), "index.html".to_string()))
-            } else {
-                let entry_file = entry_clone.unwrap_or_else(|| {
-                    detect_entry_file(&fs_path_buf).unwrap_or_else(|_| "index.html".to_string())
-                });
-                copy_dir_all(&fs_path_buf, &target_dir).map_err(|e| format!("复制目录失败: {}", e))?;
-                Ok((target_dir.to_string_lossy().to_string(), entry_file))
+                let ext_ok = fs_path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"))
+                    .unwrap_or(false);
+                if !ext_ok {
+                    return Err("覆盖更新单文件仅支持 .html 或 .htm 文件".to_string());
+                }
             }
+
+            let apps_root = crate::config::config_dir().join("imported_apps");
+            std::fs::create_dir_all(&apps_root)
+                .map_err(|e| format!("无法创建应用存储根目录: {}", e))?;
+            let target_dir = apps_root.join(&id_clone);
+
+            if let (Ok(src_canon), Ok(dst_canon)) = (fs_path.canonicalize(), target_dir.canonicalize()) {
+                if src_canon == dst_canon {
+                    return Err("源目录与当前托管目录相同，无需覆盖自身".to_string());
+                }
+            }
+
+            let temp_dir = apps_root.join(format!("{}_update_tmp", id_clone));
+            let old_dir = apps_root.join(format!("{}_old_tmp", id_clone));
+            if temp_dir.exists() {
+                std::fs::remove_dir_all(&temp_dir).ok();
+            }
+            if old_dir.exists() {
+                std::fs::remove_dir_all(&old_dir).ok();
+            }
+            std::fs::create_dir_all(&temp_dir)
+                .map_err(|e| format!("创建更新临时目录失败: {}", e))?;
+
+            let entry_result = if is_file {
+                let dest_file = temp_dir.join("index.html");
+                std::fs::copy(fs_path, &dest_file)
+                    .map(|_| "index.html".to_string())
+                    .map_err(|e| format!("复制 HTML 单文件失败: {}", e))
+            } else {
+                let entry_file = match entry_clone {
+                    Some(e) if !e.trim().is_empty() => e,
+                    _ => detect_entry_file(fs_path)?,
+                };
+                copy_dir_all(fs_path, &temp_dir)
+                    .map(|_| entry_file)
+                    .map_err(|e| format!("复制目录失败: {}", e))
+            };
+
+            let entry_file = match entry_result {
+                Ok(f) => f,
+                Err(e) => {
+                    let _ = std::fs::remove_dir_all(&temp_dir);
+                    return Err(e);
+                }
+            };
+
+            if target_dir.exists() {
+                if let Err(e) = std::fs::rename(&target_dir, &old_dir) {
+                    let _ = std::fs::remove_dir_all(&temp_dir);
+                    return Err(format!("备份旧应用目录失败: {}", e));
+                }
+            }
+
+            if let Err(e) = std::fs::rename(&temp_dir, &target_dir) {
+                if old_dir.exists() {
+                    let _ = std::fs::rename(&old_dir, &target_dir);
+                }
+                let _ = std::fs::remove_dir_all(&temp_dir);
+                return Err(format!("替换应用目录失败: {}", e));
+            }
+
+            if old_dir.exists() {
+                let _ = std::fs::remove_dir_all(&old_dir);
+            }
+
+            Ok((target_dir.to_string_lossy().to_string(), entry_file))
         }).await.map_err(|e| format!("更新目录任务执行失败: {}", e))??;
 
         registered_path = Some(r_path);
         registered_entry = Some(r_entry);
     }
 
-    let mut cfg = config.lock().await;
-    let pos = cfg.apps.iter().position(|a| a.id == id)
-        .ok_or_else(|| format!("找不到应用: {}", id))?;
+    let (app_result, owned_cfg_opt) = {
+        let mut cfg = config.lock().await;
+        let pos = cfg.apps.iter().position(|a| a.id == id)
+            .ok_or_else(|| format!("找不到应用: {}", id))?;
 
-    let mut app = cfg.apps[pos].clone();
-    let mut changed = false;
-    if let Some(n) = name {
-        if app.name != n {
-            app.name = n;
+        let mut app = cfg.apps[pos].clone();
+        let mut changed = false;
+        if let Some(n) = name {
+            if app.name != n {
+                app.name = n;
+                changed = true;
+            }
+        }
+
+        if let (Some(ref r_path), Some(ref r_entry)) = (&registered_path, &registered_entry) {
+            app.path = r_path.clone();
+            app.entry = r_entry.clone();
+            changed = true;
+        } else if let Some(e) = entry {
+            if app.entry != e {
+                app.entry = e;
+                changed = true;
+            }
+        }
+
+        if let Some(t) = tags {
+            if app.tags != t {
+                app.tags = t;
+                changed = true;
+            }
+        }
+        if let Some(be) = backup_enabled {
+            app.backup_enabled = Some(be);
             changed = true;
         }
-    }
-    
-    if let (Some(ref r_path), Some(ref r_entry)) = (&registered_path, &registered_entry) {
-        app.path = r_path.clone();
-        app.entry = r_entry.clone();
-        changed = true;
-    } else if let Some(e) = entry {
-        if app.entry != e {
-            app.entry = e;
+        if let Some(bd) = backup_dir {
+            app.backup_dir = Some(bd);
             changed = true;
         }
-    }
-    
-    if let Some(t) = tags {
-        if app.tags != t {
-            app.tags = t;
+        if let Some(bf) = backup_freq {
+            app.backup_freq = Some(bf);
             changed = true;
         }
-    }
-    if let Some(be) = backup_enabled {
-        app.backup_enabled = Some(be);
-        changed = true;
-    }
-    if let Some(bd) = backup_dir {
-        app.backup_dir = Some(bd);
-        changed = true;
-    }
-    if let Some(bf) = backup_freq {
-        app.backup_freq = Some(bf);
-        changed = true;
-    }
-    if let Some(pin) = pinned {
-        app.pinned = Some(pin);
-        changed = true;
+        if let Some(pin) = pinned {
+            app.pinned = Some(pin);
+            changed = true;
+        }
+
+        let owned = if changed {
+            cfg.apps[pos] = app.clone();
+            Some((*cfg).clone())
+        } else {
+            None
+        };
+        (app, owned)
+    };
+
+    if let Some(owned_cfg) = owned_cfg_opt {
+        tokio::task::spawn_blocking(move || crate::config::save_config(&owned_cfg))
+            .await
+            .map_err(|e| format!("保存应用配置任务失败: {}", e))??;
     }
 
-    if changed {
-        cfg.apps[pos] = app.clone();
-        crate::config::save_config(&cfg)?;
-    }
-
-    Ok(app)
+    Ok(app_result)
 }
 
 #[tauri::command]
 pub async fn detect_entry(path: String) -> Result<String, String> {
-    let p = std::path::Path::new(&path);
-    if !p.exists() {
-        return Err(format!("路径不存在: {}", path));
-    }
-    detect_entry_file(p)
+    tokio::task::spawn_blocking(move || {
+        let p = std::path::Path::new(&path);
+        if !p.exists() {
+            return Err(format!("路径不存在: {}", path));
+        }
+        if p.is_file() {
+            return Ok("index.html".to_string());
+        }
+        detect_entry_file(p)
+    })
+    .await
+    .map_err(|e| format!("检测入口文件任务失败: {}", e))?
 }
 
 #[tauri::command]
@@ -349,29 +457,28 @@ pub async fn reorder_apps(
 ) -> Result<(), String> {
     let mut cfg = config.lock().await;
 
-    // 建立 id -> AppMeta 映射，按给定顺序重排
     let map: std::collections::HashMap<String, AppMeta> =
         cfg.apps.iter().map(|a| (a.id.clone(), a.clone())).collect();
 
+    let mut seen = HashSet::with_capacity(cfg.apps.len());
     let mut new_apps: Vec<AppMeta> = Vec::with_capacity(cfg.apps.len());
     for id in ordered_ids.iter() {
-        if let Some(app) = map.get(id) {
-            new_apps.push(app.clone());
+        if seen.insert(id.clone()) {
+            if let Some(app) = map.get(id) {
+                new_apps.push(app.clone());
+            }
         }
     }
-    // 兜底：ordered_ids 未覆盖到的 app（理论上不应出现）按原顺序追加，避免丢失
     for app in cfg.apps.iter() {
-        if !ordered_ids.contains(&app.id) {
+        if seen.insert(app.id.clone()) {
             new_apps.push(app.clone());
         }
     }
 
-    // 写回新顺序，再克隆出拥有所有权的配置，供阻塞任务使用（MutexGuard 不能逃逸到 'static 闭包）
     cfg.apps = new_apps;
     let owned_cfg = (*cfg).clone();
     drop(cfg);
 
-    // 阻塞 IO 放入 spawn_blocking（异步命令铁律）
     tokio::task::spawn_blocking(move || crate::config::save_config(&owned_cfg))
         .await
         .map_err(|e| format!("保存排序任务失败: {}", e))??;
@@ -411,7 +518,7 @@ fn read_cover_data_uri(path: &std::path::Path) -> Result<Option<String>, String>
     Ok(Some(format!("data:{};base64,{}", mime, b64)))
 }
 
-fn remove_custom_covers(id: &str) {
+pub fn remove_custom_covers(id: &str) {
     let dir = crate::config::thumbnails_dir();
     for ext in COVER_EXTS {
         let p = dir.join(format!("{}.{}", id, ext));
@@ -426,6 +533,7 @@ pub async fn get_app_cover(
     id: String,
     config: State<'_, Mutex<AppConfig>>,
 ) -> Result<Option<String>, String> {
+    validate_app_id(&id)?;
     let app_path = {
         let cfg = config.lock().await;
         cfg.apps.iter().find(|a| a.id == id).map(|a| a.path.clone())
@@ -461,6 +569,7 @@ pub async fn pick_app_cover(
     id: String,
     app_handle: AppHandle,
 ) -> Result<Option<String>, String> {
+    validate_app_id(&id)?;
     use tauri_plugin_dialog::DialogExt;
 
     tokio::task::spawn_blocking(move || -> Result<Option<String>, String> {
@@ -503,6 +612,7 @@ pub async fn pick_app_cover(
 
 #[tauri::command]
 pub async fn clear_app_cover(id: String) -> Result<(), String> {
+    validate_app_id(&id)?;
     tokio::task::spawn_blocking(move || {
         remove_custom_covers(&id);
         Ok(())
@@ -616,6 +726,7 @@ pub async fn get_app_icon(
     id: String,
     config: State<'_, Mutex<AppConfig>>,
 ) -> Result<Option<String>, String> {
+    validate_app_id(&id)?;
     let (app_path, app_entry) = {
         let cfg = config.lock().await;
         match cfg.apps.iter().find(|a| a.id == id) {
@@ -637,20 +748,23 @@ pub async fn get_app_icon(
         }
 
         let entry_path = dir.join(app_entry);
-        if let Ok(bytes) = std::fs::read(&entry_path) {
-            let html = String::from_utf8_lossy(&bytes);
-            if let Some(href) = extract_html_icon_href(&html) {
-                let lower = href.to_ascii_lowercase();
-                if lower.starts_with("data:image/") && href.len() <= MAX_DATA_ICON_LEN {
-                    return Ok(Some(href));
-                }
-                if !lower.starts_with("http://") && !lower.starts_with("https://") && !href.starts_with("//") {
-                    let clean_rel = href.split(&['?', '#'][..]).next().unwrap_or("").trim_start_matches("./").trim_start_matches('/');
-                    if !clean_rel.is_empty() && !clean_rel.contains("..") && !clean_rel.contains(':') {
-                        if let (Ok(dir_canon), Ok(target_canon)) = (dir.canonicalize(), dir.join(clean_rel).canonicalize()) {
-                            if target_canon.starts_with(&dir_canon) {
-                                if let Some(uri) = read_icon_data_uri(&target_canon) {
-                                    return Ok(Some(uri));
+        if let Ok(file) = std::fs::File::open(&entry_path) {
+            let mut bytes = Vec::with_capacity(16384);
+            if file.take(16384).read_to_end(&mut bytes).is_ok() {
+                let html = String::from_utf8_lossy(&bytes);
+                if let Some(href) = extract_html_icon_href(&html) {
+                    let lower = href.to_ascii_lowercase();
+                    if lower.starts_with("data:image/") && href.len() <= MAX_DATA_ICON_LEN {
+                        return Ok(Some(href));
+                    }
+                    if !lower.starts_with("http://") && !lower.starts_with("https://") && !href.starts_with("//") {
+                        let clean_rel = href.split(&['?', '#'][..]).next().unwrap_or("").trim_start_matches("./").trim_start_matches('/');
+                        if !clean_rel.is_empty() && !clean_rel.contains("..") && !clean_rel.contains(':') {
+                            if let (Ok(dir_canon), Ok(target_canon)) = (dir.canonicalize(), dir.join(clean_rel).canonicalize()) {
+                                if target_canon.starts_with(&dir_canon) {
+                                    if let Some(uri) = read_icon_data_uri(&target_canon) {
+                                        return Ok(Some(uri));
+                                    }
                                 }
                             }
                         }

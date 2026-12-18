@@ -1,6 +1,6 @@
 [[permission]]
 identifier = "allow-all-commands"
-description = "Allow all WebBox custom commands"
+description = "Allow all WebBox host commands for the main shell window"
 commands.allow = [
     "list_apps",
     "add_app",
@@ -13,7 +13,6 @@ commands.allow = [
     "open_in_browser",
     "pick_folder",
     "detect_entry",
-    "get_thumbnail",
     "get_app_cover",
     "get_app_icon",
     "pick_app_cover",
@@ -61,4 +60,32 @@ commands.allow = [
     "open_logs_folder",
     "open_config_folder",
     "log_client_message"
+]
+
+[[permission]]
+identifier = "allow-app-window-commands"
+description = "Allow sandboxed WebApp runtime commands for child app windows"
+commands.allow = [
+    "write_shared_data",
+    "read_shared_data",
+    "list_shared_data",
+    "remove_shared_data",
+    "shared_data_exists",
+    "get_shared_data_base_path",
+    "send_notification",
+    "launch_app_by_name",
+    "set_always_on_top",
+    "set_window_size",
+    "set_window_position",
+    "set_window_decorations",
+    "minimize_window",
+    "close_window",
+    "list_plugins",
+    "get_plugin_script",
+    "control_media",
+    "get_media_info",
+    "get_media_sessions",
+    "set_active_media_session",
+    "invoke_plugin_command",
+    "notify_dashboard_updated"
 ]

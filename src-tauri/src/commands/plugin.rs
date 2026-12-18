@@ -1,5 +1,7 @@
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
-use std::path::Path;
+static PLUGIN_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// 校验插件目录名：只允许纯目录名，拒绝空串、`.`、`..` 及路径分隔符
 pub fn validate_plugin_name(name: &str) -> Result<(), String> {
@@ -55,15 +57,8 @@ pub async fn install_plugin_from_zip(zip_path: String) -> Result<(), String> {
                 .map_err(|e| format!("无法创建插件目录: {}", e))?;
         }
 
-        let path = Path::new(&zip_path);
-        let stem = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .ok_or_else(|| "非法的压缩包文件名".to_string())?;
-        validate_plugin_name(stem)?;
-
-        let dest_dir = plugins_dir.join(stem);
-        let temp_dir = plugins_dir.join(format!("{}_install_tmp", stem));
+        let seq = PLUGIN_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let temp_dir = plugins_dir.join(format!("_{}_{}_install_tmp", std::process::id(), seq));
         if temp_dir.exists() {
             std::fs::remove_dir_all(&temp_dir).ok();
         }
@@ -74,12 +69,15 @@ pub async fn install_plugin_from_zip(zip_path: String) -> Result<(), String> {
         let temp_escaped =
             super::system_utils::escape_ps_single_quoted(&temp_dir.to_string_lossy());
         let script = format!(
-            "Expand-Archive -Path '{}' -DestinationPath '{}' -Force",
+            "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
             zip_escaped, temp_escaped
         );
 
         let output = super::system_utils::run_powershell_script(&script)
-            .map_err(|e| format!("启动 powershell 解压失败: {}", e))?;
+            .map_err(|e| {
+                let _ = std::fs::remove_dir_all(&temp_dir);
+                format!("启动 powershell 解压失败: {}", e)
+            })?;
 
         if !output.status.success() {
             let _ = std::fs::remove_dir_all(&temp_dir);
@@ -92,13 +90,46 @@ pub async fn install_plugin_from_zip(zip_path: String) -> Result<(), String> {
             return Err(e);
         }
 
+        #[derive(serde::Deserialize)]
+        struct InstallManifest {
+            name: String,
+        }
+        let manifest_raw = std::fs::read_to_string(temp_dir.join("manifest.json"))
+            .map_err(|e| {
+                let _ = std::fs::remove_dir_all(&temp_dir);
+                format!("读取插件 manifest.json 失败: {}", e)
+            })?;
+        let manifest: InstallManifest = serde_json::from_str(&manifest_raw).map_err(|e| {
+            let _ = std::fs::remove_dir_all(&temp_dir);
+            format!("插件 manifest.json 格式非法: {}", e)
+        })?;
+        let plugin_name = manifest.name.trim().to_string();
+        if let Err(e) = validate_plugin_name(&plugin_name) {
+            let _ = std::fs::remove_dir_all(&temp_dir);
+            return Err(e);
+        }
+
+        let dest_dir = plugins_dir.join(&plugin_name);
+        let old_dir = plugins_dir.join(format!("{}_old_tmp", plugin_name));
+        if old_dir.exists() {
+            std::fs::remove_dir_all(&old_dir).ok();
+        }
+
         if dest_dir.exists() {
-            std::fs::remove_dir_all(&dest_dir)
-                .map_err(|e| format!("清理旧版本插件失败: {}", e))?;
+            if let Err(e) = std::fs::rename(&dest_dir, &old_dir) {
+                let _ = std::fs::remove_dir_all(&temp_dir);
+                return Err(format!("备份旧版本插件失败: {}", e));
+            }
         }
         if let Err(e) = std::fs::rename(&temp_dir, &dest_dir) {
+            if old_dir.exists() {
+                let _ = std::fs::rename(&old_dir, &dest_dir);
+            }
             let _ = std::fs::remove_dir_all(&temp_dir);
             return Err(format!("写入插件目录失败: {}", e));
+        }
+        if old_dir.exists() {
+            let _ = std::fs::remove_dir_all(&old_dir);
         }
 
         Ok(())
@@ -108,53 +139,61 @@ pub async fn install_plugin_from_zip(zip_path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn list_plugins() -> Result<Vec<serde_json::Value>, String> {
-    let plugins_dir = crate::config::config_dir().join("plugins");
-    if !plugins_dir.exists() {
-        return Ok(Vec::new());
-    }
+pub async fn list_plugins() -> Result<Vec<serde_json::Value>, String> {
+    tokio::task::spawn_blocking(|| -> Result<Vec<serde_json::Value>, String> {
+        let plugins_dir = crate::config::config_dir().join("plugins");
+        if !plugins_dir.exists() {
+            return Ok(Vec::new());
+        }
 
-    let mut list = Vec::new();
-    let entries = std::fs::read_dir(&plugins_dir)
-        .map_err(|e| format!("读取插件目录失败: {}", e))?;
+        let mut list = Vec::new();
+        let entries = std::fs::read_dir(&plugins_dir)
+            .map_err(|e| format!("读取插件目录失败: {}", e))?;
 
-    for entry in entries.flatten() {
-        if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-            let manifest_path = entry.path().join("manifest.json");
-            if manifest_path.exists() {
-                if let Ok(content) = std::fs::read_to_string(&manifest_path) {
-                    if let Ok(mut json) = serde_json::from_str::<serde_json::Value>(&content) {
-                        if let Some(obj) = json.as_object_mut() {
-                            obj.insert(
-                                "_dir".to_string(),
-                                serde_json::Value::String(
-                                    entry.path().to_string_lossy().to_string(),
-                                ),
-                            );
+        for entry in entries.flatten() {
+            if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                let dir_name = entry.file_name().to_string_lossy().to_string();
+                if dir_name.ends_with("_install_tmp") || dir_name.ends_with("_old_tmp") {
+                    continue;
+                }
+                let manifest_path = entry.path().join("manifest.json");
+                if manifest_path.exists() {
+                    if let Ok(content) = std::fs::read_to_string(&manifest_path) {
+                        if let Ok(mut json) = serde_json::from_str::<serde_json::Value>(&content) {
+                            if let Some(obj) = json.as_object_mut() {
+                                obj.insert(
+                                    "_dir".to_string(),
+                                    serde_json::Value::String(
+                                        entry.path().to_string_lossy().to_string(),
+                                    ),
+                                );
+                            }
+                            list.push(json);
                         }
-                        list.push(json);
                     }
                 }
             }
         }
-    }
 
-    Ok(list)
+        Ok(list)
+    })
+    .await
+    .map_err(|e| format!("列举插件任务失败: {}", e))?
 }
 
 #[tauri::command]
-pub fn open_plugins_folder() -> Result<(), String> {
+pub async fn open_plugins_folder(app_handle: tauri::AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
     let plugins_dir = crate::config::config_dir().join("plugins");
     if !plugins_dir.exists() {
         std::fs::create_dir_all(&plugins_dir)
             .map_err(|e| format!("无法创建插件目录: {}", e))?;
     }
 
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("explorer")
-            .arg(plugins_dir)
-            .spawn()
+    if let Some(path_str) = plugins_dir.to_str() {
+        app_handle
+            .opener()
+            .open_path(path_str, None::<&str>)
             .map_err(|e| format!("打开插件文件夹失败: {}", e))?;
     }
 
@@ -162,7 +201,7 @@ pub fn open_plugins_folder() -> Result<(), String> {
 }
 
 /// 在给定插件根目录内解析并校验插件入口脚本路径（防路径穿越）
-fn resolve_plugin_entry_in(plugins_dir: &Path, name: &str) -> Result<std::path::PathBuf, String> {
+pub fn resolve_plugin_entry_in(plugins_dir: &Path, name: &str) -> Result<PathBuf, String> {
     validate_plugin_name(name)?;
     let plugins_canon = plugins_dir
         .canonicalize()
@@ -212,10 +251,14 @@ fn resolve_plugin_entry_in(plugins_dir: &Path, name: &str) -> Result<std::path::
 }
 
 #[tauri::command]
-pub fn get_plugin_script(name: String) -> Result<String, String> {
-    let plugins_dir = crate::config::config_dir().join("plugins");
-    let js_path = resolve_plugin_entry_in(&plugins_dir, &name)?;
-    std::fs::read_to_string(&js_path).map_err(|e| format!("读取插件 JS 文件失败: {}", e))
+pub async fn get_plugin_script(name: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        let plugins_dir = crate::config::config_dir().join("plugins");
+        let js_path = resolve_plugin_entry_in(&plugins_dir, &name)?;
+        std::fs::read_to_string(&js_path).map_err(|e| format!("读取插件 JS 文件失败: {}", e))
+    })
+    .await
+    .map_err(|e| format!("读取插件脚本任务失败: {}", e))?
 }
 
 #[cfg(test)]

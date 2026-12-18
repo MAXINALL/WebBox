@@ -1,7 +1,7 @@
-use tauri::{State, AppHandle, Manager};
-use tokio::sync::Mutex;
-use crate::config::AppConfig;
+use crate::config::{validate_app_id, AppConfig};
 use crate::server::ServerManager;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tokio::sync::Mutex;
 
 #[derive(serde::Serialize, Clone)]
 pub struct StartResult {
@@ -19,28 +19,48 @@ pub struct RunningInfo {
     pub lan_shared: bool,
 }
 
+fn emit_running_changed(app_handle: &AppHandle) {
+    let _ = app_handle.emit("webbox://running-changed", ());
+}
+
+fn encode_base64_url_param(raw_b64: &str) -> String {
+    raw_b64
+        .replace('+', "%2B")
+        .replace('/', "%2F")
+        .replace('=', "%3D")
+}
+
 #[tauri::command]
 pub async fn start_app(
     id: String,
     servers: State<'_, ServerManager>,
     config: State<'_, Mutex<AppConfig>>,
-    _app_handle: AppHandle,
+    app_handle: AppHandle,
 ) -> Result<StartResult, String> {
-    let running = servers.running.lock().await;
-    if let Some(app) = running.get(&id) {
-        let local_ip = crate::server::get_local_ip();
-        let lan_url = local_ip.map(|ip| format!("http://{}:{}", ip, app.port));
-        return Ok(StartResult {
-            port: app.port,
-            url: app.url.clone(),
-            lan_url,
-        });
+    validate_app_id(&id)?;
+
+    {
+        let running = servers.running.lock().await;
+        if let Some(app) = running.get(&id) {
+            let lan_url = if app.lan_shared {
+                crate::server::get_local_ip().map(|ip| format!("http://{}:{}", ip, app.port))
+            } else {
+                None
+            };
+            return Ok(StartResult {
+                port: app.port,
+                url: app.url.clone(),
+                lan_url,
+            });
+        }
     }
-    drop(running);
 
     let (path, entry, requested_port) = {
         let cfg = config.lock().await;
-        let app = cfg.apps.iter().find(|a| a.id == id)
+        let app = cfg
+            .apps
+            .iter()
+            .find(|a| a.id == id)
             .ok_or_else(|| format!("找不到应用: {}", id))?;
         (app.path.clone(), app.entry.clone(), app.port.unwrap_or(0))
     };
@@ -53,58 +73,89 @@ pub async fn start_app(
         return Err(format!("应用入口文件不存在: {}", entry));
     }
 
-    let (port, handle) = match crate::server::spawn_server(&path, &entry, requested_port).await {
-        Ok(res) => res,
-        Err(e) => {
-            if requested_port != 0 {
-                return Err(format!("绑定应用的固定端口 {} 失败: {}。为了保证应用本地存储数据的完整性，系统已阻止此次启动，请检查该端口是否被其他程序占用，或稍后再试。", requested_port, e));
-            } else {
-                crate::server::spawn_server(&path, &entry, 0).await?
-            }
+    let (port, handle) = crate::server::spawn_server(
+        &path,
+        &entry,
+        requested_port,
+        false,
+        app_handle.clone(),
+    )
+    .await
+    .map_err(|e| {
+        if requested_port != 0 {
+            format!(
+                "绑定应用的固定端口 {} 失败: {}。为了保证应用本地存储数据的完整性，系统已阻止此次启动，请检查该端口是否被其他程序占用，或稍后再试。",
+                requested_port, e
+            )
+        } else {
+            format!("启动应用服务失败: {}", e)
         }
-    };
+    })?;
+
     let url = format!("http://127.0.0.1:{}", port);
 
-    let mut running = servers.running.lock().await;
-    if let Some(app) = running.get(&id) {
-        handle.abort();
-        let local_ip = crate::server::get_local_ip();
-        let lan_url = local_ip.map(|ip| format!("http://{}:{}", ip, app.port));
-        return Ok(StartResult {
-            port: app.port,
-            url: app.url.clone(),
-            lan_url,
-        });
+    {
+        let mut running = servers.running.lock().await;
+        if let Some(app) = running.get(&id) {
+            handle.abort();
+            let lan_url = if app.lan_shared {
+                crate::server::get_local_ip().map(|ip| format!("http://{}:{}", ip, app.port))
+            } else {
+                None
+            };
+            return Ok(StartResult {
+                port: app.port,
+                url: app.url.clone(),
+                lan_url,
+            });
+        }
+
+        running.insert(
+            id.clone(),
+            crate::server::RunningApp {
+                id: id.clone(),
+                port,
+                url: url.clone(),
+                handle,
+                lan_shared: false,
+            },
+        );
     }
 
-    let mut port_changed = false;
-    {
+    let owned_cfg_to_save = {
         let mut cfg = config.lock().await;
+        let mut to_save = None;
         if let Some(app) = cfg.apps.iter_mut().find(|a| a.id == id) {
             if app.port != Some(port) {
                 app.port = Some(port);
-                port_changed = true;
+                to_save = Some((*cfg).clone());
             }
         }
-        if port_changed {
-            let _ = crate::config::save_config(&cfg);
+        to_save
+    };
+
+    if let Some(owned_cfg) = owned_cfg_to_save {
+        if let Err(e) =
+            tokio::task::spawn_blocking(move || crate::config::save_config(&owned_cfg))
+                .await
+                .map_err(|e| e.to_string())
+                .and_then(|r| r)
+        {
+            crate::logger::log_message("warn", "APP_SERVER", &format!("保存分配端口失败: {}", e));
         }
     }
 
-    let running_app = crate::server::RunningApp {
-        id: id.clone(),
+    emit_running_changed(&app_handle);
+    crate::logger::log_message(
+        "info",
+        "APP_SERVER",
+        &format!("应用启动成功: ID={}, 端口={}, URL={}", id, port, url),
+    );
+    Ok(StartResult {
         port,
-        url: url.clone(),
-        handle,
-        lan_shared: false,
-    };
-
-    running.insert(id.clone(), running_app);
-
-    let local_ip = crate::server::get_local_ip();
-    let lan_url = local_ip.map(|ip| format!("http://{}:{}", ip, port));
-    crate::logger::log_message("info", "APP_SERVER", &format!("应用启动成功: ID={}, 端口={}, URL={}", id, port, url));
-    Ok(StartResult { port, url, lan_url })
+        url,
+        lan_url: None,
+    })
 }
 
 #[tauri::command]
@@ -113,10 +164,22 @@ pub async fn stop_app(
     servers: State<'_, ServerManager>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
-    let mut running = servers.running.lock().await;
-    if let Some(app) = running.remove(&id) {
-        app.handle.abort();
-        crate::logger::log_message("info", "APP_SERVER", &format!("应用服务已停止: ID={}, 原端口={}", id, app.port));
+    validate_app_id(&id)?;
+    let stopped_port = {
+        let mut running = servers.running.lock().await;
+        running.remove(&id).map(|app| {
+            app.handle.abort();
+            app.port
+        })
+    };
+
+    if let Some(port) = stopped_port {
+        crate::logger::log_message(
+            "info",
+            "APP_SERVER",
+            &format!("应用服务已停止: ID={}, 原端口={}", id, port),
+        );
+        emit_running_changed(&app_handle);
     }
 
     let window_label = format!("app_win_{}", id);
@@ -130,18 +193,30 @@ pub async fn stop_app(
 pub async fn get_running_apps(
     servers: State<'_, ServerManager>,
 ) -> Result<Vec<RunningInfo>, String> {
-    let local_ip = crate::server::get_local_ip();
     let running = servers.running.lock().await;
-    let list = running.values().map(|app| {
-        let lan_url = local_ip.as_ref().map(|ip| format!("http://{}:{}", ip, app.port));
-        RunningInfo {
-            id: app.id.clone(),
-            port: app.port,
-            url: app.url.clone(),
-            lan_url,
-            lan_shared: app.lan_shared,
-        }
-    }).collect();
+    let has_lan = running.values().any(|a| a.lan_shared);
+    let local_ip = if has_lan {
+        crate::server::get_local_ip()
+    } else {
+        None
+    };
+    let list = running
+        .values()
+        .map(|app| {
+            let lan_url = if app.lan_shared {
+                local_ip.as_ref().map(|ip| format!("http://{}:{}", ip, app.port))
+            } else {
+                None
+            };
+            RunningInfo {
+                id: app.id.clone(),
+                port: app.port,
+                url: app.url.clone(),
+                lan_url,
+                lan_shared: app.lan_shared,
+            }
+        })
+        .collect();
     Ok(list)
 }
 
@@ -150,40 +225,111 @@ pub async fn set_app_lan_share(
     id: String,
     shared: bool,
     servers: State<'_, ServerManager>,
+    config: State<'_, Mutex<AppConfig>>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
+    validate_app_id(&id)?;
     let window_label = format!("app_win_{}", id);
     let has_window = app_handle.get_webview_window(&window_label).is_some();
 
-    let mut running = servers.running.lock().await;
-    if shared || has_window {
-        if let Some(app) = running.get_mut(&id) {
-            app.lan_shared = shared;
+    if !shared && !has_window {
+        let removed = {
+            let mut running = servers.running.lock().await;
+            running.remove(&id)
+        };
+        if let Some(app) = removed {
+            app.handle.abort();
+            crate::logger::log_message(
+                "info",
+                "APP_SERVER",
+                &format!("局域网共享已关闭，回收应用服务: ID={}, 端口={}", id, app.port),
+            );
+            emit_running_changed(&app_handle);
         }
-    } else if let Some(app) = running.remove(&id) {
-        app.handle.abort();
-        crate::logger::log_message(
-            "info",
-            "APP_SERVER",
-            &format!("局域网共享已关闭，回收应用服务: ID={}, 端口={}", id, app.port),
-        );
+        return Ok(());
     }
-    Ok(())
+
+    let current = {
+        let running = servers.running.lock().await;
+        running.get(&id).map(|a| (a.port, a.lan_shared))
+    };
+
+    let Some((port, prev_shared)) = current else {
+        return Ok(());
+    };
+    if prev_shared == shared {
+        return Ok(());
+    }
+
+    let (path, entry) = {
+        let cfg = config.lock().await;
+        let app = cfg
+            .apps
+            .iter()
+            .find(|a| a.id == id)
+            .ok_or_else(|| format!("找不到应用: {}", id))?;
+        (app.path.clone(), app.entry.clone())
+    };
+
+    // 先停止旧监听再以同端口按新绑定地址（127.0.0.1 / 0.0.0.0）重建，保证网络隔离开关真实生效
+    {
+        let running = servers.running.lock().await;
+        if let Some(app) = running.get(&id) {
+            app.handle.abort();
+        }
+    }
+
+    match crate::server::spawn_server(&path, &entry, port, shared, app_handle.clone()).await {
+        Ok((bound_port, new_handle)) => {
+            let mut running = servers.running.lock().await;
+            if let Some(app) = running.get_mut(&id) {
+                app.handle = new_handle;
+                app.port = bound_port;
+                app.url = format!("http://127.0.0.1:{}", bound_port);
+                app.lan_shared = shared;
+            } else {
+                new_handle.abort();
+            }
+            emit_running_changed(&app_handle);
+            crate::logger::log_message(
+                "info",
+                "APP_SERVER",
+                &format!("切换局域网共享状态: ID={}, lan_shared={}, 端口={}", id, shared, bound_port),
+            );
+            Ok(())
+        }
+        Err(e) => {
+            // 绑定失败时尝试恢复原模式监听，避免服务意外掉线
+            if let Ok((fallback_port, fallback_handle)) =
+                crate::server::spawn_server(&path, &entry, port, prev_shared, app_handle.clone()).await
+            {
+                let mut running = servers.running.lock().await;
+                if let Some(app) = running.get_mut(&id) {
+                    app.handle = fallback_handle;
+                    app.port = fallback_port;
+                }
+            }
+            Err(format!("切换局域网监听地址失败: {}", e))
+        }
+    }
 }
 
 #[tauri::command]
 pub async fn open_in_browser(url: String, app_handle: AppHandle) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    app_handle.opener().open_url(url, None::<String>)
+    app_handle
+        .opener()
+        .open_url(url, None::<String>)
         .map_err(|e| format!("无法打开浏览器: {}", e))
 }
 
 #[tauri::command]
 pub async fn pick_folder(app_handle: AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let folder = tokio::task::spawn_blocking(move || app_handle.dialog().file().blocking_pick_folder())
-        .await
-        .map_err(|e| format!("文件夹选择对话框失败: {}", e))?;
+    let folder =
+        tokio::task::spawn_blocking(move || app_handle.dialog().file().blocking_pick_folder())
+            .await
+            .map_err(|e| format!("文件夹选择对话框失败: {}", e))?;
 
     match folder {
         Some(file_path) => match file_path {
@@ -202,33 +348,22 @@ pub async fn pick_folder(app_handle: AppHandle) -> Result<Option<String>, String
     }
 }
 
-#[tauri::command]
-pub async fn get_thumbnail(id: String) -> Result<Option<String>, String> {
-    tokio::task::spawn_blocking(move || {
-        let thumb_path = crate::thumbnail::thumbnail_path(&id);
-        if !thumb_path.exists() {
-            return Ok(None);
-        }
-        let data = std::fs::read(&thumb_path)
-            .map_err(|e| format!("读取缩略图文件失败: {}", e))?;
-        use base64::prelude::*;
-        let b64 = BASE64_STANDARD.encode(data);
-        Ok(Some(format!("data:image/png;base64,{}", b64)))
-    })
-    .await
-    .map_err(|e| format!("读取缩略图任务失败: {}", e))?
-}
-
 fn valid_window_size(w: Option<f64>, h: Option<f64>) -> (f64, f64) {
     match (w, h) {
-        (Some(ww), Some(hh)) if (480.0..=7680.0).contains(&ww) && (360.0..=4320.0).contains(&hh) => (ww, hh),
+        (Some(ww), Some(hh))
+            if (480.0..=7680.0).contains(&ww) && (360.0..=4320.0).contains(&hh) =>
+        {
+            (ww, hh)
+        }
         _ => (1024.0, 768.0),
     }
 }
 
 fn valid_window_pos(x: Option<i32>, y: Option<i32>) -> Option<(f64, f64)> {
     match (x, y) {
-        (Some(xx), Some(yy)) if (-3200..=7680).contains(&xx) && (-2160..=4320).contains(&yy) => {
+        (Some(xx), Some(yy))
+            if (-3200..=7680).contains(&xx) && (-2160..=4320).contains(&yy) =>
+        {
             Some((xx as f64, yy as f64))
         }
         _ => None,
@@ -242,6 +377,7 @@ pub async fn open_app_window(
     title: String,
     app_handle: AppHandle,
 ) -> Result<(), String> {
+    validate_app_id(&id)?;
     let window_label = format!("app_win_{}", id);
 
     if let Some(win) = app_handle.get_webview_window(&window_label) {
@@ -268,11 +404,15 @@ pub async fn open_app_window(
         }
     };
 
-    let app_local_data = app_handle.path().app_local_data_dir()
+    let app_local_data = app_handle
+        .path()
+        .app_local_data_dir()
         .map_err(|e| format!("获取应用本地数据目录失败: {}", e))?;
     let data_directory = app_local_data.join("webview_data").join(&id);
 
-    let init_script = super::system_utils::get_initialization_script();
+    let init_script = tokio::task::spawn_blocking(super::system_utils::get_initialization_script)
+        .await
+        .map_err(|e| format!("构建初始化脚本失败: {}", e))?;
 
     let mut builder = tauri::WebviewWindowBuilder::new(
         &app_handle,
@@ -291,7 +431,9 @@ pub async fn open_app_window(
         builder = builder.center();
     }
 
-    let app_win = builder.build().map_err(|e| format!("无法创建 Webview 窗口: {}", e))?;
+    let app_win = builder
+        .build()
+        .map_err(|e| format!("无法创建 Webview 窗口: {}", e))?;
     if win_max {
         let _ = app_win.maximize();
     }
@@ -304,17 +446,22 @@ pub async fn open_app_window(
             let sampled_geom = app_handle_clone.get_webview_window(&label_clone).map(|win| {
                 let is_max = win.is_maximized().unwrap_or(false);
                 let scale = win.scale_factor().unwrap_or(1.0).max(0.5);
-                let size = win.inner_size().ok().map(|s| {
-                    (s.width as f64 / scale, s.height as f64 / scale)
-                });
+                let size = win
+                    .inner_size()
+                    .ok()
+                    .map(|s| (s.width as f64 / scale, s.height as f64 / scale));
                 let pos = win.outer_position().ok().map(|p| {
-                    ((p.x as f64 / scale).round() as i32, (p.y as f64 / scale).round() as i32)
+                    (
+                        (p.x as f64 / scale).round() as i32,
+                        (p.y as f64 / scale).round() as i32,
+                    )
                 });
                 (is_max, size, pos)
             });
 
             let app_handle = app_handle_clone.clone();
             let id = id_clone.clone();
+            let closed_label = label_clone.clone();
 
             tauri::async_runtime::spawn(async move {
                 let (global_backup_enabled, global_backup_dir, owned_cfg_to_save) = {
@@ -327,7 +474,9 @@ pub async fn open_app_window(
                             app.window_maximized = Some(is_max);
                             if !is_max {
                                 if let Some((w, h)) = size_opt {
-                                    if (480.0..=7680.0).contains(&w) && (360.0..=4320.0).contains(&h) {
+                                    if (480.0..=7680.0).contains(&w)
+                                        && (360.0..=4320.0).contains(&h)
+                                    {
                                         app.window_width = Some(w);
                                         app.window_height = Some(h);
                                     }
@@ -343,47 +492,70 @@ pub async fn open_app_window(
                         }
                     }
 
-                    (cfg.global_backup_enabled.unwrap_or(false), cfg.global_backup_dir.clone(), to_save)
+                    (
+                        cfg.global_backup_enabled.unwrap_or(false),
+                        cfg.global_backup_dir.clone(),
+                        to_save,
+                    )
                 };
 
                 if let Some(owned_cfg) = owned_cfg_to_save {
-                    let _ = tokio::task::spawn_blocking(move || crate::config::save_config(&owned_cfg)).await;
+                    let _ = tokio::task::spawn_blocking(move || {
+                        crate::config::save_config(&owned_cfg)
+                    })
+                    .await;
                 }
 
                 if global_backup_enabled {
                     if let Some(ref b_dir) = global_backup_dir {
                         if !b_dir.is_empty() {
-                            let _ = super::backup::backup_app_data_if_needed(&id, b_dir, &app_handle).await;
+                            if let Err(e) =
+                                super::backup::backup_app_data_if_needed(&id, b_dir, &app_handle)
+                                    .await
+                            {
+                                crate::logger::log_message(
+                                    "warn",
+                                    "BACKUP",
+                                    &format!("关窗自动备份失败 (ID={}): {}", id, e),
+                                );
+                            }
                         }
                     }
                 }
 
-                let args: Vec<String> = std::env::args().collect();
-                let is_shortcut = args.iter().any(|x| x == "--open-app");
+                let is_shortcut = std::env::args().any(|x| x == "--open-app");
+                let has_other_windows = app_handle.webview_windows().iter().any(|(lbl, _)| {
+                    lbl != &closed_label && (lbl == "main" || lbl.starts_with("app_win_"))
+                });
 
-                if is_shortcut {
-                    // 快捷方式模式：关闭子窗口即退出整个程序，服务器随进程结束自然停止
+                let should_stop = {
                     let servers = app_handle.state::<ServerManager>();
                     let mut running = servers.running.lock().await;
-                    if let Some(app) = running.remove(&id) {
-                        app.handle.abort();
-                    }
-                    std::process::exit(0);
-                } else {
-                    // 仅当未开启局域网共享时，关窗自动回收后台服务
-                    let servers = app_handle.state::<ServerManager>();
-                    let mut running = servers.running.lock().await;
-                    let should_stop = running.get(&id).map(|a| !a.lan_shared).unwrap_or(false);
-                    if should_stop {
+                    let stop_it = is_shortcut
+                        || running.get(&id).map(|a| !a.lan_shared).unwrap_or(false);
+                    if stop_it {
                         if let Some(app) = running.remove(&id) {
                             app.handle.abort();
-                            crate::logger::log_message(
-                                "info",
-                                "APP_SERVER",
-                                &format!("窗口关闭，自动回收应用服务: ID={}, 端口={}", id, app.port),
-                            );
+                            Some(app.port)
+                        } else {
+                            None
                         }
+                    } else {
+                        None
                     }
+                };
+
+                if let Some(port) = should_stop {
+                    crate::logger::log_message(
+                        "info",
+                        "APP_SERVER",
+                        &format!("窗口关闭，自动回收应用服务: ID={}, 端口={}", id, port),
+                    );
+                    emit_running_changed(&app_handle);
+                }
+
+                if is_shortcut && !has_other_windows {
+                    app_handle.exit(0);
                 }
             });
         }
@@ -398,9 +570,13 @@ pub async fn export_app(
     dest_dir: String,
     config: State<'_, Mutex<AppConfig>>,
 ) -> Result<String, String> {
+    validate_app_id(&id)?;
     let (path, app_name) = {
         let cfg = config.lock().await;
-        let app = cfg.apps.iter().find(|a| a.id == id)
+        let app = cfg
+            .apps
+            .iter()
+            .find(|a| a.id == id)
             .ok_or_else(|| format!("找不到应用: {}", id))?;
         (app.path.clone(), app.name.clone())
     };
@@ -427,9 +603,10 @@ pub async fn export_app(
         }
 
         let src_escaped = super::system_utils::escape_ps_single_quoted(&fs_path.to_string_lossy());
-        let dst_escaped = super::system_utils::escape_ps_single_quoted(&dest_file.to_string_lossy());
+        let dst_escaped =
+            super::system_utils::escape_ps_single_quoted(&dest_file.to_string_lossy());
         let script = format!(
-            "Compress-Archive -Path '{}/*' -DestinationPath '{}' -Force",
+            "Get-ChildItem -LiteralPath '{}' -Force | Compress-Archive -DestinationPath '{}' -Force",
             src_escaped, dst_escaped
         );
 
@@ -460,6 +637,7 @@ pub async fn get_app_storage_sizes(
     app_handle: AppHandle,
     config: State<'_, Mutex<AppConfig>>,
 ) -> Result<AppStorageSizes, String> {
+    validate_app_id(&id)?;
     let (global_backup_dir, app_path) = {
         let cfg = config.lock().await;
         let path = cfg
@@ -477,7 +655,9 @@ pub async fn get_app_storage_sizes(
         (cfg.global_backup_dir.clone(), path)
     };
 
-    let app_local_data = app_handle.path().app_local_data_dir()
+    let app_local_data = app_handle
+        .path()
+        .app_local_data_dir()
         .map_err(|e| format!("获取应用本地数据目录失败: {}", e))?;
     let webview_data_dir = app_local_data.join("webview_data").join(&id);
 
@@ -522,7 +702,9 @@ pub async fn get_app_storage_sizes(
             cache_size,
             backup_size,
         })
-    }).await.map_err(|e| format!("计算存储空间任务失败: {}", e))?
+    })
+    .await
+    .map_err(|e| format!("计算存储空间任务失败: {}", e))?
 }
 
 #[tauri::command]
@@ -531,6 +713,11 @@ pub async fn clear_app_cache(
     app_handle: AppHandle,
     servers: State<'_, ServerManager>,
 ) -> Result<(), String> {
+    validate_app_id(&id)?;
+    let window_label = format!("app_win_{}", id);
+    if app_handle.get_webview_window(&window_label).is_some() {
+        return Err("应用窗口仍处于打开状态，请先关闭窗口后再清除缓存。".to_string());
+    }
     {
         let running = servers.running.lock().await;
         if running.contains_key(&id) {
@@ -538,7 +725,9 @@ pub async fn clear_app_cache(
         }
     }
 
-    let app_local_data = app_handle.path().app_local_data_dir()
+    let app_local_data = app_handle
+        .path()
+        .app_local_data_dir()
         .map_err(|e| format!("获取应用本地数据目录失败: {}", e))?;
     let webview_data_dir = app_local_data.join("webview_data").join(&id);
 
@@ -570,7 +759,10 @@ pub async fn launch_app_by_name_internal(
     let (target_id, target_name) = {
         let config_mutex = app_handle.state::<tokio::sync::Mutex<AppConfig>>();
         let cfg = config_mutex.lock().await;
-        let app = cfg.apps.iter().find(|a| a.name == app_name)
+        let app = cfg
+            .apps
+            .iter()
+            .find(|a| a.name == app_name)
             .ok_or_else(|| format!("未找到名称为 '{}' 的应用", app_name))?;
         (app.id.clone(), app.name.clone())
     };
@@ -584,7 +776,7 @@ pub async fn launch_app_by_name_internal(
     if let Some(params_obj) = params {
         if let Ok(json_str) = serde_json::to_string(&params_obj) {
             use base64::prelude::*;
-            let b64_params = BASE64_STANDARD.encode(json_str.as_bytes());
+            let b64_params = encode_base64_url_param(&BASE64_STANDARD.encode(json_str.as_bytes()));
             if target_url.contains('?') {
                 target_url.push_str(&format!("&_webbox_params={}", b64_params));
             } else {
@@ -607,5 +799,10 @@ mod tests {
         assert_eq!(valid_window_size(None, None), (1024.0, 768.0));
         assert_eq!(valid_window_pos(Some(120), Some(80)), Some((120.0, 80.0)));
         assert_eq!(valid_window_pos(Some(-32000), Some(-32000)), None);
+    }
+
+    #[test]
+    fn base64_url_param_escapes_plus_slash_eq() {
+        assert_eq!(encode_base64_url_param("a+b/c=="), "a%2Bb%2Fc%3D%3D");
     }
 }

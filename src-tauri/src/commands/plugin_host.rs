@@ -1,19 +1,7 @@
 //! 插件宿主命令（Plugin Host-Command）执行器。
 //!
-//! 设计目标：把「运行系统命令」的能力从网页可达面移除，改为由插件在
-//! `manifest.json` 的 `hostCommands` 段**声明式注册**受控命令。网页（桌面 WebView
-//! 与局域网浏览器）只能按 `(插件名, 命令名, 参数)` 触发这些已声明、已校验的命令，
-//! 底层脚本/程序永不由网页直接指定。
-//!
-//! 关键安全约束：
-//! - 命令必须在某个「已启用」插件的 manifest 中显式声明，否则拒绝。
-//! - 参数按声明的 schema 逐项校验；拒绝未声明的多余参数。
-//! - PowerShell 脚本路径必须落在插件自身目录内（canonicalize + 前缀校验，防穿越）。
-//! - 参数**结构化传递**（经 stdin 与环境变量 WEBBOX_PARAMS 的 JSON），
-//!   绝不拼接进脚本文本 —— 因此不存在脚本注入。
-//!
-//! 实现风格：与本项目其余代码一致，采用「按需读磁盘」而非缓存注册表，
-//! 从而无需任何全局状态/State 引线，且启用/禁用/安装插件后即时生效。
+//! 将运行外部命令的能力收束到插件 `manifest.json` 的 `hostCommands` 声明中，
+//! 执行前校验插件启用状态、路径沙箱与参数 schema，并通过 stdin/环境变量传参。
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -26,42 +14,36 @@ use serde::Deserialize;
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
-/// manifest.json 中与宿主命令相关的部分（其余字段忽略）。
+use super::plugin::validate_plugin_name;
+
+const MAX_CMD_OUTPUT_BYTES: u64 = 2 * 1024 * 1024;
+
 #[derive(Deserialize)]
 struct HostManifest {
     #[serde(default, rename = "hostCommands")]
     host_commands: Vec<HostCommandDef>,
 }
 
-/// 单条宿主命令声明。
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct HostCommandDef {
     name: String,
-    /// "powershell" | "process"
     runtime: String,
-    /// runtime=powershell 时：插件目录内的 .ps1 相对路径。
     #[serde(default)]
     script: Option<String>,
-    /// runtime=process 时：可执行文件名/路径（不经 shell 调用）。
     #[serde(default)]
     program: Option<String>,
-    /// runtime=process 时：静态前置参数。
     #[serde(default)]
     args_template: Vec<String>,
-    /// 参数白名单 schema：键为参数名。
     #[serde(default)]
     params: HashMap<String, ParamRule>,
-    /// 执行超时秒数（默认 30 秒，上限 300 秒）。
     #[serde(default)]
     timeout_secs: Option<u64>,
 }
 
-/// 单个参数的校验规则（轻量 schema）。
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ParamRule {
-    /// "string" | "number" | "bool"
     #[serde(default, rename = "type")]
     ty: Option<String>,
     #[serde(default)]
@@ -72,12 +54,10 @@ struct ParamRule {
     min: Option<f64>,
     #[serde(default)]
     max: Option<f64>,
-    /// 枚举：取值必须落在此集合内。
     #[serde(default)]
     allowed: Option<Vec<serde_json::Value>>,
 }
 
-/// 判断插件是否被禁用（读取 shared_data/_disabled_plugins.json）。
 fn is_plugin_disabled(name: &str) -> bool {
     let _lock = crate::commands::shared_fs::SHARED_DATA_LOCK.lock().ok();
     let f = crate::config::config_dir()
@@ -91,7 +71,6 @@ fn is_plugin_disabled(name: &str) -> bool {
     false
 }
 
-/// 校验入参对象是否符合 schema：拒绝未声明键、检查必填/类型/长度/范围/枚举。
 fn validate_params(
     schema: &HashMap<String, ParamRule>,
     params: &serde_json::Value,
@@ -103,14 +82,12 @@ fn validate_params(
         _ => return Err("params 必须是对象".into()),
     };
 
-    // 1) 拒绝任何未在 schema 中声明的参数键。
     for k in obj.keys() {
         if !schema.contains_key(k) {
             return Err(format!("未声明的参数: {}", k));
         }
     }
 
-    // 2) 逐条规则校验。
     for (key, rule) in schema {
         match obj.get(key) {
             None => {
@@ -130,7 +107,7 @@ fn validate_one(key: &str, rule: &ParamRule, v: &serde_json::Value) -> Result<()
             "string" => v.is_string(),
             "number" => v.is_number(),
             "bool" | "boolean" => v.is_boolean(),
-            _ => true, // 未知类型不强制
+            other => return Err(format!("参数 {} 声明了不支持的类型 {}", key, other)),
         };
         if !ok {
             return Err(format!("参数 {} 类型应为 {}", key, ty));
@@ -156,27 +133,17 @@ fn validate_one(key: &str, rule: &ParamRule, v: &serde_json::Value) -> Result<()
         }
     }
     if let Some(allowed) = &rule.allowed {
-        if !allowed.iter().any(|a| a == v) {
+        let matched = allowed.iter().any(|a| match (a.as_f64(), v.as_f64()) {
+            (Some(x), Some(y)) => (x - y).abs() < f64::EPSILON,
+            _ => a == v,
+        });
+        if !matched {
             return Err(format!("参数 {} 不在允许取值范围内", key));
         }
     }
     Ok(())
 }
 
-/// 插件名防穿越校验：只允许纯目录名（非空且不含 `..` `/` `\` `:`）。
-fn check_plugin_name(plugin: &str) -> Result<(), String> {
-    if plugin.is_empty()
-        || plugin.contains("..")
-        || plugin.contains('/')
-        || plugin.contains('\\')
-        || plugin.contains(':')
-    {
-        return Err("非法插件名".into());
-    }
-    Ok(())
-}
-
-/// 解析并校验 PowerShell 脚本路径：拒绝穿越字符，canonicalize 后必须仍落在插件目录内。
 fn resolve_script_path(
     plugin_dir: &Path,
     plugin_dir_canon: &Path,
@@ -199,7 +166,6 @@ fn resolve_script_path(
     Ok(resolved)
 }
 
-/// 命令 stdout 优先按 JSON 解析，失败则原样返回字符串。
 fn parse_command_output(output: String) -> serde_json::Value {
     let trimmed = output.trim();
     if !trimmed.is_empty() {
@@ -210,75 +176,67 @@ fn parse_command_output(output: String) -> serde_json::Value {
     serde_json::Value::String(output)
 }
 
-/// 宿主命令执行核心（自由函数）：桌面 IPC 命令与局域网 `/api/invoke` 分支共用。
 pub async fn run_plugin_host_command(
     plugin: String,
     command: String,
     params: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
-    // 插件名防穿越：只允许纯目录名。
-    check_plugin_name(&plugin)?;
-    if is_plugin_disabled(&plugin) {
-        return Err(format!("插件已禁用: {}", plugin));
-    }
+    validate_plugin_name(&plugin)?;
 
-    let plugin_dir = crate::config::config_dir().join("plugins").join(&plugin);
-    let manifest_path = plugin_dir.join("manifest.json");
-    if !manifest_path.exists() {
-        return Err(format!("找不到插件: {}", plugin));
-    }
-    let content = std::fs::read_to_string(&manifest_path)
-        .map_err(|e| format!("读取 manifest 失败: {}", e))?;
-    let manifest: HostManifest =
-        serde_json::from_str(&content).map_err(|e| format!("解析 manifest 失败: {}", e))?;
-
-    let def = manifest
-        .host_commands
-        .into_iter()
-        .find(|c| c.name == command)
-        .ok_or_else(|| format!("未注册的插件命令: {}.{}", plugin, command))?;
-
-    // 参数白名单校验。
-    validate_params(&def.params, &params)?;
-    let params_json = serde_json::to_string(&params).unwrap_or_else(|_| "{}".to_string());
-
-    // 插件目录规范化，用于脚本路径前缀校验。
-    let plugin_dir_canon = plugin_dir
-        .canonicalize()
-        .map_err(|e| format!("解析插件目录失败: {}", e))?;
-
-    let timeout = Duration::from_secs(def.timeout_secs.unwrap_or(30).clamp(1, 300));
-    let runtime = def.runtime.to_lowercase();
-    let output = match runtime.as_str() {
-        "powershell" => {
-            let script_rel = def
-                .script
-                .ok_or_else(|| "powershell 命令缺少 script 字段".to_string())?;
-            let resolved = resolve_script_path(&plugin_dir, &plugin_dir_canon, &script_rel)?;
-            let script_str = resolved.to_string_lossy().to_string();
-            let pj = params_json.clone();
-            tokio::task::spawn_blocking(move || exec_powershell(&script_str, &pj, timeout))
-                .await
-                .map_err(|e| format!("任务执行失败: {}", e))??
+    tokio::task::spawn_blocking(move || -> Result<serde_json::Value, String> {
+        if is_plugin_disabled(&plugin) {
+            return Err(format!("插件已禁用: {}", plugin));
         }
-        "process" => {
-            let program = def
-                .program
-                .ok_or_else(|| "process 命令缺少 program 字段".to_string())?;
-            let args = def.args_template.clone();
-            let pj = params_json.clone();
-            tokio::task::spawn_blocking(move || exec_process(&program, &args, &pj, timeout))
-                .await
-                .map_err(|e| format!("任务执行失败: {}", e))??
-        }
-        other => return Err(format!("不支持的 runtime: {}", other)),
-    };
 
-    // 输出优先按 JSON 解析，失败则原样返回字符串。
-    Ok(parse_command_output(output))
+        let plugin_dir = crate::config::config_dir().join("plugins").join(&plugin);
+        let manifest_path = plugin_dir.join("manifest.json");
+        if !manifest_path.exists() {
+            return Err(format!("找不到插件: {}", plugin));
+        }
+        let content = std::fs::read_to_string(&manifest_path)
+            .map_err(|e| format!("读取 manifest 失败: {}", e))?;
+        let manifest: HostManifest =
+            serde_json::from_str(&content).map_err(|e| format!("解析 manifest 失败: {}", e))?;
+
+        let def = manifest
+            .host_commands
+            .into_iter()
+            .find(|c| c.name == command)
+            .ok_or_else(|| format!("未注册的插件命令: {}.{}", plugin, command))?;
+
+        validate_params(&def.params, &params)?;
+        let params_json = serde_json::to_string(&params).unwrap_or_else(|_| "{}".to_string());
+
+        let plugin_dir_canon = plugin_dir
+            .canonicalize()
+            .map_err(|e| format!("解析插件目录失败: {}", e))?;
+
+        let timeout = Duration::from_secs(def.timeout_secs.unwrap_or(30).clamp(1, 300));
+        let runtime = def.runtime.to_lowercase();
+        let output = match runtime.as_str() {
+            "powershell" => {
+                let script_rel = def
+                    .script
+                    .ok_or_else(|| "powershell 命令缺少 script 字段".to_string())?;
+                let resolved = resolve_script_path(&plugin_dir, &plugin_dir_canon, &script_rel)?;
+                let script_str = resolved.to_string_lossy().to_string();
+                exec_powershell(&script_str, &params_json, timeout)?
+            }
+            "process" => {
+                let program = def
+                    .program
+                    .ok_or_else(|| "process 命令缺少 program 字段".to_string())?;
+                exec_process(&program, &def.args_template, &params_json, timeout)?
+            }
+            other => return Err(format!("不支持的 runtime: {}", other)),
+        };
+
+        Ok(parse_command_output(output))
+    })
+    .await
+    .map_err(|e| format!("任务执行失败: {}", e))?
 }
 
-/// 桌面 IPC 命令入口。
 #[tauri::command]
 pub async fn invoke_plugin_command(
     plugin: String,
@@ -291,7 +249,19 @@ pub async fn invoke_plugin_command(
     run_plugin_host_command(plugin, command, params).await
 }
 
-/// 等待子进程退出并在超时时强制终止，避免管道阻塞或僵尸进程
+fn kill_process_tree(child: &mut std::process::Child) {
+    #[cfg(target_os = "windows")]
+    {
+        let pid = child.id().to_string();
+        let mut kill_cmd = std::process::Command::new("taskkill");
+        kill_cmd.args(["/F", "/T", "/PID", &pid]);
+        kill_cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        let _ = kill_cmd.output();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 fn wait_child_with_timeout(
     mut child: std::process::Child,
     timeout: Duration,
@@ -301,15 +271,15 @@ fn wait_child_with_timeout(
 
     let out_handle = std::thread::spawn(move || {
         let mut buf = Vec::new();
-        if let Some(mut pipe) = stdout_pipe {
-            let _ = pipe.read_to_end(&mut buf);
+        if let Some(pipe) = stdout_pipe {
+            let _ = pipe.take(MAX_CMD_OUTPUT_BYTES).read_to_end(&mut buf);
         }
         buf
     });
     let err_handle = std::thread::spawn(move || {
         let mut buf = Vec::new();
-        if let Some(mut pipe) = stderr_pipe {
-            let _ = pipe.read_to_end(&mut buf);
+        if let Some(pipe) = stderr_pipe {
+            let _ = pipe.take(MAX_CMD_OUTPUT_BYTES).read_to_end(&mut buf);
         }
         buf
     });
@@ -320,8 +290,7 @@ fn wait_child_with_timeout(
             Ok(Some(st)) => break st,
             Ok(None) => {
                 if start.elapsed() >= timeout {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    kill_process_tree(&mut child);
                     let _ = out_handle.join();
                     let _ = err_handle.join();
                     return Err(format!("命令执行超时（超过 {} 秒）", timeout.as_secs()));
@@ -329,7 +298,7 @@ fn wait_child_with_timeout(
                 std::thread::sleep(Duration::from_millis(20));
             }
             Err(e) => {
-                let _ = child.kill();
+                kill_process_tree(&mut child);
                 let _ = out_handle.join();
                 let _ = err_handle.join();
                 return Err(format!("等待进程状态失败: {}", e));
@@ -339,7 +308,11 @@ fn wait_child_with_timeout(
 
     let stdout = out_handle.join().unwrap_or_default();
     let stderr = err_handle.join().unwrap_or_default();
-    Ok(std::process::Output { status, stdout, stderr })
+    Ok(std::process::Output {
+        status,
+        stdout,
+        stderr,
+    })
 }
 
 fn spawn_and_wait(
@@ -353,22 +326,29 @@ fn spawn_and_wait(
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
     #[cfg(target_os = "windows")]
-    cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    cmd.creation_flags(0x08000000);
 
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("启动{}失败: {}", label, e))?;
-    if let Some(mut si) = child.stdin.take() {
-        let _ = si.write_all(params_json.as_bytes());
+
+    let stdin_handle = child.stdin.take().map(|mut si| {
+        let payload = params_json.as_bytes().to_vec();
+        std::thread::spawn(move || {
+            let _ = si.write_all(&payload);
+        })
+    });
+
+    let out = wait_child_with_timeout(child, timeout);
+    if let Some(h) = stdin_handle {
+        let _ = h.join();
     }
-    let out = wait_child_with_timeout(child, timeout)?;
-    finalize_output(out)
+    finalize_output(out?)
 }
 
-/// 执行 PowerShell 脚本文件；参数经 stdin 与环境变量 WEBBOX_PARAMS（JSON）传入。
 fn exec_powershell(script_path: &str, params_json: &str, timeout: Duration) -> Result<String, String> {
     let mut cmd = std::process::Command::new("powershell");
-    cmd.args(&[
+    cmd.args([
         "-NoProfile",
         "-NonInteractive",
         "-ExecutionPolicy",
@@ -379,8 +359,12 @@ fn exec_powershell(script_path: &str, params_json: &str, timeout: Duration) -> R
     spawn_and_wait(cmd, params_json, timeout, " PowerShell ")
 }
 
-/// 执行任意可执行程序（不经 shell）；参数经 stdin 与环境变量 WEBBOX_PARAMS 传入。
-fn exec_process(program: &str, args: &[String], params_json: &str, timeout: Duration) -> Result<String, String> {
+fn exec_process(
+    program: &str,
+    args: &[String],
+    params_json: &str,
+    timeout: Duration,
+) -> Result<String, String> {
     let mut cmd = std::process::Command::new(program);
     cmd.args(args);
     spawn_and_wait(cmd, params_json, timeout, &format!("进程 '{}'", program))
@@ -417,22 +401,19 @@ mod tests {
         }
     }
 
-    // U1：插件名拒绝穿越字符
     #[test]
     fn plugin_name_rejects_traversal() {
-        for bad in ["", "..", "a/b", r"a\b", "c:", "../evil", r"..\evil"] {
-            assert!(check_plugin_name(bad).is_err(), "应拒绝插件名: {:?}", bad);
+        for bad in ["", ".", "..", "a/b", r"a\b", "c:", "../evil", r"..\evil"] {
+            assert!(validate_plugin_name(bad).is_err(), "应拒绝插件名: {:?}", bad);
         }
     }
 
-    // U2：合法插件名通过
     #[test]
     fn plugin_name_accepts_plain() {
-        assert!(check_plugin_name("music-widgets").is_ok());
-        assert!(check_plugin_name("plugin_123").is_ok());
+        assert!(validate_plugin_name("music-widgets").is_ok());
+        assert!(validate_plugin_name("plugin_123").is_ok());
     }
 
-    // U3：拒绝未声明参数键
     #[test]
     fn params_reject_undeclared_key() {
         let schema = HashMap::new();
@@ -440,7 +421,6 @@ mod tests {
         assert!(err.contains("未声明的参数"), "{}", err);
     }
 
-    // U4：缺失必填参数
     #[test]
     fn params_missing_required() {
         let mut schema = HashMap::new();
@@ -449,7 +429,6 @@ mod tests {
         assert!(err.contains("缺少必填"), "{}", err);
     }
 
-    // U5：类型不符
     #[test]
     fn params_type_mismatch() {
         let mut schema = HashMap::new();
@@ -458,7 +437,14 @@ mod tests {
         assert!(err.contains("类型"), "{}", err);
     }
 
-    // U6：超过最大长度
+    #[test]
+    fn params_unknown_type_rejected() {
+        let mut schema = HashMap::new();
+        schema.insert("n".to_string(), rule(Some("object"), false));
+        let err = validate_params(&schema, &json!({ "n": {} })).unwrap_err();
+        assert!(err.contains("不支持的类型"), "{}", err);
+    }
+
     #[test]
     fn params_maxlen_exceeded() {
         let mut r = rule(Some("string"), false);
@@ -469,7 +455,6 @@ mod tests {
         assert!(err.contains("最大长度"), "{}", err);
     }
 
-    // U7：数值越界（min/max）
     #[test]
     fn params_min_max_range() {
         let mut r = rule(Some("number"), false);
@@ -483,7 +468,6 @@ mod tests {
         assert!(e_lo.contains("小于最小值"), "{}", e_lo);
     }
 
-    // U8：枚举 allowed
     #[test]
     fn params_allowed_enum() {
         let mut r = rule(Some("string"), false);
@@ -493,9 +477,14 @@ mod tests {
         let err = validate_params(&schema, &json!({ "mode": "c" })).unwrap_err();
         assert!(err.contains("允许取值"), "{}", err);
         assert!(validate_params(&schema, &json!({ "mode": "a" })).is_ok());
+
+        let mut rn = rule(Some("number"), false);
+        rn.allowed = Some(vec![json!(1.0)]);
+        let mut n_schema = HashMap::new();
+        n_schema.insert("num".to_string(), rn);
+        assert!(validate_params(&n_schema, &json!({ "num": 1 })).is_ok());
     }
 
-    // U9：无必填时 params=null 放行
     #[test]
     fn params_null_ok_when_no_required() {
         let mut schema = HashMap::new();
@@ -503,7 +492,6 @@ mod tests {
         assert!(validate_params(&schema, &serde_json::Value::Null).is_ok());
     }
 
-    // U10：合法组合通过
     #[test]
     fn params_valid_passes() {
         let mut r_s = rule(Some("string"), true);
@@ -517,7 +505,6 @@ mod tests {
         assert!(validate_params(&schema, &json!({ "text": "hi", "vol": 50 })).is_ok());
     }
 
-    // U11：脚本路径拒绝越界/穿越（字符级，无需真实文件）
     #[test]
     fn script_path_rejects_escape() {
         let dir = std::env::temp_dir();
@@ -531,7 +518,6 @@ mod tests {
         }
     }
 
-    // U12：插件目录内的合法脚本通过，且解析结果以插件目录为前缀
     #[test]
     fn script_path_accepts_inside() {
         let base = std::env::temp_dir().join(format!("webbox_test_{}", std::process::id()));
@@ -544,7 +530,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    // U13：输出 JSON 优先解析、文本回退
     #[test]
     fn parse_output_json_and_text() {
         let json_str = serde_json::to_string(&json!({ "a": 1 })).unwrap();
@@ -553,7 +538,6 @@ mod tests {
         assert_eq!(parse_command_output(String::new()), json!(""));
     }
 
-    // 附加：bool 类型校验
     #[test]
     fn params_bool_type() {
         let mut schema = HashMap::new();
@@ -562,7 +546,6 @@ mod tests {
         assert!(validate_params(&schema, &json!({ "flag": "yes" })).is_err());
     }
 
-    // 超时护栏：长时间休眠的子进程会被及时终止
     #[cfg(target_os = "windows")]
     #[test]
     fn process_execution_respects_timeout() {

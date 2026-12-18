@@ -1,7 +1,7 @@
 use std::path::Path;
-use tauri::{AppHandle, Manager, State, Emitter};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Mutex;
-use crate::config::AppConfig;
+use crate::config::{validate_app_id, AppConfig};
 use crate::server::ServerManager;
 
 #[derive(serde::Serialize, Clone)]
@@ -12,18 +12,19 @@ pub struct BackupInfo {
 }
 
 pub fn calculate_path_size(path: &Path) -> u64 {
-    let mut total = 0;
-    if path.is_file() {
-        return path.metadata().map(|m| m.len()).unwrap_or(0);
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if meta.file_type().is_symlink() {
+        return 0;
     }
+    if meta.is_file() {
+        return meta.len();
+    }
+    let mut total = 0u64;
     if let Ok(entries) = std::fs::read_dir(path) {
         for entry in entries.flatten() {
-            let p = entry.path();
-            if p.is_file() {
-                total += p.metadata().map(|m| m.len()).unwrap_or(0);
-            } else if p.is_dir() {
-                total += calculate_path_size(&p);
-            }
+            total += calculate_path_size(&entry.path());
         }
     }
     total
@@ -55,6 +56,9 @@ pub fn copy_dir_filtered(src: &Path, dst: &Path, skip_cache: bool) -> std::io::R
     for entry in std::fs::read_dir(src)? {
         let entry = entry?;
         let ty = entry.file_type()?;
+        if ty.is_symlink() {
+            continue;
+        }
         let name_lossy = entry.file_name().to_string_lossy().to_string();
         if ty.is_dir() {
             if skip_cache && is_skipped_webview_cache_dir(&name_lossy) {
@@ -69,6 +73,14 @@ pub fn copy_dir_filtered(src: &Path, dst: &Path, skip_cache: bool) -> std::io::R
                 if !skip_cache {
                     return Err(e);
                 }
+                // 仅在 WebView2 文件正被占用（sharing violation / permission denied）时跳过，磁盘满或目录缺失仍上报失败
+                let is_busy_err = matches!(
+                    e.kind(),
+                    std::io::ErrorKind::PermissionDenied
+                ) || matches!(e.raw_os_error(), Some(32) | Some(33));
+                if !is_busy_err {
+                    return Err(e);
+                }
             }
         }
     }
@@ -79,11 +91,22 @@ pub fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
     copy_dir_filtered(src, dst, false)
 }
 
+fn format_backup_time(time_str: &str) -> String {
+    if let Ok(dt) = chrono::NaiveDateTime::parse_from_str(time_str, "%Y%m%d_%H%M%S_%3f") {
+        return dt.format("%Y-%m-%d %H:%M:%S").to_string();
+    }
+    if let Ok(dt) = chrono::NaiveDateTime::parse_from_str(time_str, "%Y%m%d_%H%M%S") {
+        return dt.format("%Y-%m-%d %H:%M:%S").to_string();
+    }
+    time_str.to_string()
+}
+
 #[tauri::command]
 pub async fn list_app_backups(
     id: String,
     config: State<'_, Mutex<AppConfig>>,
 ) -> Result<Vec<BackupInfo>, String> {
+    validate_app_id(&id)?;
     let resolved_backup_dir = {
         let cfg = config.lock().await;
         cfg.global_backup_dir.clone()
@@ -94,7 +117,7 @@ pub async fn list_app_backups(
         if !b_dir.is_empty() {
             let backup_parent = Path::new(b_dir).to_path_buf();
             let prefix = format!("{}_backup_", id);
-            
+
             backups = tokio::task::spawn_blocking(move || -> Result<Vec<BackupInfo>, String> {
                 let mut list = Vec::new();
                 if let Ok(entries) = std::fs::read_dir(&backup_parent) {
@@ -104,11 +127,7 @@ pub async fn list_app_backups(
                             if let Some(file_name) = path.file_name().and_then(|n| n.to_str()) {
                                 if file_name.starts_with(&prefix) {
                                     let time_str = &file_name[prefix.len()..];
-                                    let formatted_time = if let Ok(naive_dt) = chrono::NaiveDateTime::parse_from_str(time_str, "%Y%m%d_%H%M%S") {
-                                        naive_dt.format("%Y-%m-%d %H:%M:%S").to_string()
-                                    } else {
-                                        time_str.to_string()
-                                    };
+                                    let formatted_time = format_backup_time(time_str);
                                     let size = calculate_path_size(&path);
                                     list.push(BackupInfo {
                                         folder_name: file_name.to_string(),
@@ -121,7 +140,9 @@ pub async fn list_app_backups(
                     }
                 }
                 Ok(list)
-            }).await.map_err(|e| format!("获取备份列表任务执行失败: {}", e))??;
+            })
+            .await
+            .map_err(|e| format!("获取备份列表任务执行失败: {}", e))??;
         }
     }
 
@@ -135,6 +156,7 @@ pub async fn backup_app(
     config: State<'_, Mutex<AppConfig>>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
+    validate_app_id(&id)?;
     let global_backup_dir = {
         let cfg = config.lock().await;
         cfg.global_backup_dir.clone()
@@ -148,17 +170,31 @@ pub async fn backup_app(
     backup_app_data_if_needed(&id, &b_dir, &app_handle).await
 }
 
-pub async fn backup_app_data_if_needed(id: &str, global_backup_dir: &str, app_handle: &AppHandle) -> Result<(), String> {
+pub async fn backup_app_data_if_needed(
+    id: &str,
+    global_backup_dir: &str,
+    app_handle: &AppHandle,
+) -> Result<(), String> {
+    validate_app_id(id)?;
     let backup_parent = Path::new(global_backup_dir).to_path_buf();
-    let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
+    let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S_%3f").to_string();
     let backup_dir_name = format!("{}_backup_{}", id, timestamp);
     let backup_dir = backup_parent.join(&backup_dir_name);
 
-    let app_local_data = app_handle.path().app_local_data_dir()
+    let app_local_data = app_handle
+        .path()
+        .app_local_data_dir()
         .map_err(|e| format!("获取应用本地数据目录失败: {}", e))?;
     let dest_dir = app_local_data.join("webview_data").join(id);
 
-    let imported_app_dir = crate::config::config_dir().join("imported_apps").join(id);
+    let configured_app_dir = {
+        let cfg_mutex = app_handle.state::<Mutex<AppConfig>>();
+        let cfg = cfg_mutex.lock().await;
+        cfg.apps.iter().find(|a| a.id == id).map(|a| a.path.clone())
+    };
+    let app_source_dir = configured_app_dir
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| crate::config::config_dir().join("imported_apps").join(id));
 
     let id_clone = id.to_string();
     tokio::task::spawn_blocking(move || -> Result<(), String> {
@@ -171,16 +207,20 @@ pub async fn backup_app_data_if_needed(id: &str, global_backup_dir: &str, app_ha
 
         if dest_dir.exists() {
             let storage_backup = backup_dir.join("storage");
-            if copy_dir_filtered(&dest_dir, &storage_backup, true).is_ok() {
-                created_backup = true;
+            if let Err(e) = copy_dir_filtered(&dest_dir, &storage_backup, true) {
+                let _ = std::fs::remove_dir_all(&backup_dir);
+                return Err(format!("备份应用数据失败: {}", e));
             }
+            created_backup = true;
         }
 
-        if imported_app_dir.exists() {
+        if app_source_dir.exists() {
             let app_body_backup = backup_dir.join("app_body");
-            if copy_dir_filtered(&imported_app_dir, &app_body_backup, false).is_ok() {
-                created_backup = true;
+            if let Err(e) = copy_dir_filtered(&app_source_dir, &app_body_backup, false) {
+                let _ = std::fs::remove_dir_all(&backup_dir);
+                return Err(format!("备份应用本体失败: {}", e));
             }
+            created_backup = true;
         }
 
         if !created_backup {
@@ -215,7 +255,9 @@ pub async fn backup_app_data_if_needed(id: &str, global_backup_dir: &str, app_ha
         }
 
         Ok(())
-    }).await.map_err(|e| format!("备份阻塞任务失败: {}", e))??;
+    })
+    .await
+    .map_err(|e| format!("备份阻塞任务失败: {}", e))??;
 
     Ok(())
 }
@@ -242,15 +284,24 @@ pub async fn restore_backup(
     servers: State<'_, ServerManager>,
     config: State<'_, Mutex<AppConfig>>,
 ) -> Result<(), String> {
-    let running = servers.running.lock().await;
-    if running.contains_key(&id) {
-        return Err("应用正在运行中，无法从备份恢复，请先停止应用。".to_string());
+    validate_app_id(&id)?;
+    let window_label = format!("app_win_{}", id);
+    if app_handle.get_webview_window(&window_label).is_some() {
+        return Err("应用窗口仍处于打开状态，请先关闭窗口后再从备份恢复。".to_string());
     }
-    drop(running);
+    {
+        let running = servers.running.lock().await;
+        if running.contains_key(&id) {
+            return Err("应用正在运行中，无法从备份恢复，请先停止应用。".to_string());
+        }
+    }
 
     let global_backup_dir = {
         let cfg = config.lock().await;
-        let _app = cfg.apps.iter().find(|a| a.id == id)
+        let _app = cfg
+            .apps
+            .iter()
+            .find(|a| a.id == id)
             .ok_or_else(|| format!("找不到应用: {}", id))?;
         cfg.global_backup_dir.clone()
     };
@@ -262,49 +313,55 @@ pub async fn restore_backup(
 
     validate_backup_folder_name(&id, &backup_folder_name)?;
 
-    let backup_parent_canon = Path::new(&b_dir)
-        .canonicalize()
-        .map_err(|_| "全局备份根目录不存在".to_string())?;
-    let backup_path = Path::new(&b_dir).join(&backup_folder_name);
-    if !backup_path.exists() {
-        return Err("选中的备份目录不存在，请刷新重试。".to_string());
-    }
-    let backup_canon = backup_path
-        .canonicalize()
-        .map_err(|_| "无法解析选中的备份目录".to_string())?;
-    if !backup_canon.starts_with(&backup_parent_canon) {
-        return Err("备份目录路径越界。".to_string());
-    }
-
-    let app_local_data = app_handle.path().app_local_data_dir()
+    let app_local_data = app_handle
+        .path()
+        .app_local_data_dir()
         .map_err(|e| format!("获取应用本地数据目录失败: {}", e))?;
-    let dest_dir = app_local_data.join("webview_data").join(&id);
-
-    let backup_path_buf = backup_path.clone();
-    let dest_dir_buf = dest_dir.clone();
+    let dest_dir_buf = app_local_data.join("webview_data").join(&id);
     let id_clone = id.clone();
 
     let body_restored = tokio::task::spawn_blocking(move || -> Result<bool, String> {
+        let backup_parent_canon = Path::new(&b_dir)
+            .canonicalize()
+            .map_err(|_| "全局备份根目录不存在".to_string())?;
+        let backup_path_buf = Path::new(&b_dir).join(&backup_folder_name);
+        if !backup_path_buf.exists() {
+            return Err("选中的备份目录不存在，请刷新重试。".to_string());
+        }
+        let backup_canon = backup_path_buf
+            .canonicalize()
+            .map_err(|_| "无法解析选中的备份目录".to_string())?;
+        if !backup_canon.starts_with(&backup_parent_canon) {
+            return Err("备份目录路径越界。".to_string());
+        }
+
         let storage_backup = backup_path_buf.join("storage");
         let has_new_structure = storage_backup.exists();
-        
         let looks_like_storage = backup_path_buf.join("Local Storage").exists()
             || backup_path_buf.join("IndexedDB").exists()
             || backup_path_buf.join("Session Storage").exists()
             || backup_path_buf.join("Cookies").exists()
-            || backup_path_buf.join("Service Worker").exists();
+            || backup_path_buf.join("Service Worker").exists()
+            || backup_path_buf.join("EBWebView").exists();
+
+        let mut storage_rollback_dir: Option<std::path::PathBuf> = None;
 
         if has_new_structure || looks_like_storage {
-            let src = if has_new_structure { &storage_backup } else { &backup_path_buf };
-            let dest_parent_dir = dest_dir_buf.parent().ok_or_else(|| "无法获取缓存 parent 目录".to_string())?;
+            let src = if has_new_structure {
+                &storage_backup
+            } else {
+                &backup_path_buf
+            };
+            let dest_parent_dir = dest_dir_buf
+                .parent()
+                .ok_or_else(|| "无法获取缓存 parent 目录".to_string())?;
             let temp_dest = dest_parent_dir.join(format!("{}_restore_tmp", id_clone));
             if temp_dest.exists() {
                 std::fs::remove_dir_all(&temp_dest).ok();
             }
-            
-            copy_dir_all(src, &temp_dest)
-                .map_err(|e| format!("还原数据复制失败: {}", e))?;
-                
+
+            copy_dir_all(src, &temp_dest).map_err(|e| format!("还原数据复制失败: {}", e))?;
+
             let old_backup = dest_parent_dir.join(format!("{}_old_tmp", id_clone));
             if old_backup.exists() {
                 std::fs::remove_dir_all(&old_backup).ok();
@@ -325,46 +382,72 @@ pub async fn restore_backup(
                     }
                 }
                 if !success {
-                    let err_msg = last_err.map(|e| e.to_string()).unwrap_or_else(|| "未知错误".to_string());
-                    return Err(format!("备份原缓存目录失败（由于浏览器进程尚未释放文件锁，请稍后重试）: {}", err_msg));
+                    let _ = std::fs::remove_dir_all(&temp_dest);
+                    let err_msg = last_err
+                        .map(|e| e.to_string())
+                        .unwrap_or_else(|| "未知错误".to_string());
+                    return Err(format!(
+                        "备份原缓存目录失败（由于浏览器进程尚未释放文件锁，请稍后重试）: {}",
+                        err_msg
+                    ));
                 }
+                storage_rollback_dir = Some(old_backup.clone());
             }
             if let Err(e) = std::fs::rename(&temp_dest, &dest_dir_buf) {
-                if old_backup.exists() {
-                    let _ = std::fs::rename(&old_backup, &dest_dir_buf);
+                if let Some(ref rb) = storage_rollback_dir {
+                    let _ = std::fs::rename(rb, &dest_dir_buf);
                 }
+                let _ = std::fs::remove_dir_all(&temp_dest);
                 return Err(format!("替换缓存目录失败: {}", e));
-            }
-            if old_backup.exists() {
-                let _ = std::fs::remove_dir_all(&old_backup);
             }
         }
 
         let app_body_backup = backup_path_buf.join("app_body");
         let mut body_restored = false;
         if app_body_backup.exists() {
-            let target_dir = crate::config::config_dir().join("imported_apps").join(&id_clone);
-            let target_parent_dir = target_dir.parent().ok_or_else(|| "无法获取本地应用 parent 目录".to_string())?;
+            let target_dir = crate::config::config_dir()
+                .join("imported_apps")
+                .join(&id_clone);
+            let target_parent_dir = target_dir
+                .parent()
+                .ok_or_else(|| "无法获取本地应用 parent 目录".to_string())?;
             let temp_target = target_parent_dir.join(format!("{}_restore_tmp", id_clone));
             if temp_target.exists() {
                 std::fs::remove_dir_all(&temp_target).ok();
             }
-            std::fs::create_dir_all(&temp_target)
-                .map_err(|e| format!("创建临时目录失败: {}", e))?;
-            copy_dir_all(&app_body_backup, &temp_target)
-                .map_err(|e| format!("还原本体复制失败: {}", e))?;
-                
+            if let Err(e) = std::fs::create_dir_all(&temp_target)
+                .and_then(|_| copy_dir_all(&app_body_backup, &temp_target))
+            {
+                let _ = std::fs::remove_dir_all(&temp_target);
+                if let Some(ref rb) = storage_rollback_dir {
+                    let _ = std::fs::remove_dir_all(&dest_dir_buf);
+                    let _ = std::fs::rename(rb, &dest_dir_buf);
+                }
+                return Err(format!("还原本体复制失败: {}", e));
+            }
+
             let old_target_backup = target_parent_dir.join(format!("{}_old_tmp", id_clone));
             if old_target_backup.exists() {
                 std::fs::remove_dir_all(&old_target_backup).ok();
             }
             if target_dir.exists() {
-                std::fs::rename(&target_dir, &old_target_backup)
-                    .map_err(|e| format!("备份原本体目录失败: {}", e))?;
+                if let Err(e) = std::fs::rename(&target_dir, &old_target_backup) {
+                    let _ = std::fs::remove_dir_all(&temp_target);
+                    if let Some(ref rb) = storage_rollback_dir {
+                        let _ = std::fs::remove_dir_all(&dest_dir_buf);
+                        let _ = std::fs::rename(rb, &dest_dir_buf);
+                    }
+                    return Err(format!("备份原本体目录失败: {}", e));
+                }
             }
             if let Err(e) = std::fs::rename(&temp_target, &target_dir) {
                 if old_target_backup.exists() {
                     let _ = std::fs::rename(&old_target_backup, &target_dir);
+                }
+                let _ = std::fs::remove_dir_all(&temp_target);
+                if let Some(ref rb) = storage_rollback_dir {
+                    let _ = std::fs::remove_dir_all(&dest_dir_buf);
+                    let _ = std::fs::rename(rb, &dest_dir_buf);
                 }
                 return Err(format!("替换本体目录失败: {}", e));
             }
@@ -373,26 +456,46 @@ pub async fn restore_backup(
             }
             body_restored = true;
         }
+
+        if let Some(ref rb) = storage_rollback_dir {
+            if rb.exists() {
+                let _ = std::fs::remove_dir_all(rb);
+            }
+        }
         Ok(body_restored)
-    }).await.map_err(|e| format!("还原阻塞任务执行失败: {}", e))??;
+    })
+    .await
+    .map_err(|e| format!("还原阻塞任务执行失败: {}", e))??;
 
     if body_restored {
         let target_dir = crate::config::config_dir().join("imported_apps").join(&id);
         let new_path = target_dir.to_string_lossy().to_string();
-        let mut cfg = config.lock().await;
-        if let Some(app) = cfg.apps.iter_mut().find(|a| a.id == id) {
-            if app.path != new_path {
-                app.path = new_path;
-                app.thumbnail = None;
-                let thumb_path = crate::thumbnail::thumbnail_path(&id);
-                if thumb_path.exists() {
-                    std::fs::remove_file(&thumb_path).ok();
+        let owned_cfg_to_save = {
+            let mut cfg = config.lock().await;
+            let mut to_save = None;
+            if let Some(app) = cfg.apps.iter_mut().find(|a| a.id == id) {
+                if app.path != new_path || app.thumbnail.is_some() {
+                    app.path = new_path;
+                    app.thumbnail = None;
+                    to_save = Some((*cfg).clone());
                 }
-                let _ = crate::config::save_config(&cfg);
             }
-        }
+            to_save
+        };
+
+        let id_for_cleanup = id.clone();
+        tokio::task::spawn_blocking(move || -> Result<(), String> {
+            super::app_config::remove_custom_covers(&id_for_cleanup);
+            if let Some(owned_cfg) = owned_cfg_to_save {
+                crate::config::save_config(&owned_cfg)?;
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|e| format!("清理并保存还原配置失败: {}", e))??;
+
         if let Some(main_win) = app_handle.get_webview_window("main") {
-            let _ = main_win.emit("thumbnail-updated", id.clone());
+            let _ = main_win.emit("thumbnail-updated", id);
         }
     }
 
@@ -404,6 +507,7 @@ pub async fn clear_app_backup(
     id: String,
     config: State<'_, Mutex<AppConfig>>,
 ) -> Result<(), String> {
+    validate_app_id(&id)?;
     let global_backup_dir = {
         let cfg = config.lock().await;
         cfg.global_backup_dir.clone()
@@ -458,9 +562,17 @@ mod tests {
         std::fs::create_dir_all(src.join("EBWebView/Default/Code Cache/js")).unwrap();
         std::fs::create_dir_all(src.join("EBWebView/Default/GPUCache")).unwrap();
 
-        std::fs::write(src.join("EBWebView/Default/Local Storage/leveldb/0001.ldb"), b"quiz").unwrap();
+        std::fs::write(
+            src.join("EBWebView/Default/Local Storage/leveldb/0001.ldb"),
+            b"quiz",
+        )
+        .unwrap();
         std::fs::write(src.join("EBWebView/Default/IndexedDB/data.db"), b"idb").unwrap();
-        std::fs::write(src.join("EBWebView/Default/Cache/Cache_Data/f_001"), b"junk").unwrap();
+        std::fs::write(
+            src.join("EBWebView/Default/Cache/Cache_Data/f_001"),
+            b"junk",
+        )
+        .unwrap();
         std::fs::write(src.join("EBWebView/Default/Code Cache/js/001"), b"junk").unwrap();
         std::fs::write(src.join("EBWebView/Default/GPUCache/data_0"), b"junk").unwrap();
 

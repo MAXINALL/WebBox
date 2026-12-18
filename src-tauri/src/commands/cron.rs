@@ -1,4 +1,4 @@
-use chrono::{DateTime, Local, Datelike, Timelike};
+use chrono::{DateTime, Datelike, Local, Timelike};
 
 /// 判断指定的 standard 5-part cron 表达式是否在特定时间 match
 pub fn matches_cron(cron: &str, time: DateTime<Local>) -> bool {
@@ -21,40 +21,68 @@ pub fn matches_cron(cron: &str, time: DateTime<Local>) -> bool {
         && field_matches(parts[4], wday, 0, 7)
 }
 
-fn field_matches(field: &str, value: i32, min_val: i32, max_val: i32) -> bool {
+fn normalize_value(val: i32, max_val: i32) -> i32 {
+    if max_val == 7 && val == 7 {
+        0
+    } else {
+        val
+    }
+}
+
+fn field_matches(field: &str, raw_value: i32, min_val: i32, max_val: i32) -> bool {
     if field == "*" {
         return true;
     }
 
     // 处理列表（逗号分隔）
     if field.contains(',') {
-        return field.split(',').any(|part| field_matches(part.trim(), value, min_val, max_val));
+        return field
+            .split(',')
+            .any(|part| field_matches(part.trim(), raw_value, min_val, max_val));
     }
 
-    // 处理步长如 */5 或 1-30/5
+    let value = normalize_value(raw_value, max_val);
+
+    // 处理步长如 */5、1-30/5 或 5/15
     if field.contains('/') {
         let parts: Vec<&str> = field.split('/').collect();
-        if parts.len() == 2 {
-            let step: i32 = match parts[1].parse() {
-                Ok(s) => s,
-                Err(_) => return false,
-            };
-            if step <= 0 {
+        if parts.len() != 2 {
+            return false;
+        }
+        let step: i32 = match parts[1].parse() {
+            Ok(s) if s > 0 => s,
+            _ => return false,
+        };
+
+        if parts[0] == "*" {
+            return (value - min_val) >= 0 && (value - min_val) % step == 0;
+        } else if parts[0].contains('-') {
+            let range: Vec<&str> = parts[0].split('-').collect();
+            if range.len() != 2 {
                 return false;
             }
-
-            if parts[0] == "*" {
-                return (value - min_val) % step == 0;
-            } else if parts[0].contains('-') {
-                let range: Vec<&str> = parts[0].split('-').collect();
-                if range.len() == 2 {
-                    let start: i32 = range[0].parse().unwrap_or(min_val);
-                    let end: i32 = range[1].parse().unwrap_or(max_val);
-                    if value >= start && value <= end {
-                        return (value - start) % step == 0;
-                    }
-                }
+            let Ok(start) = range[0].parse::<i32>() else {
+                return false;
+            };
+            let Ok(end) = range[1].parse::<i32>() else {
+                return false;
+            };
+            if start < min_val || end > max_val || start > end {
+                return false;
             }
+            if raw_value >= start && raw_value <= end {
+                return (raw_value - start) % step == 0;
+            }
+            if max_val == 7 && raw_value == 0 && end == 7 {
+                return (7 - start) % step == 0;
+            }
+            return false;
+        } else if let Ok(start) = parts[0].parse::<i32>() {
+            if start < min_val || start > max_val {
+                return false;
+            }
+            let norm_start = normalize_value(start, max_val);
+            return value >= norm_start && (value - norm_start) % step == 0;
         }
         return false;
     }
@@ -62,32 +90,56 @@ fn field_matches(field: &str, value: i32, min_val: i32, max_val: i32) -> bool {
     // 处理范围如 1-5
     if field.contains('-') {
         let range: Vec<&str> = field.split('-').collect();
-        if range.len() == 2 {
-            let start: i32 = match range[0].parse() {
-                Ok(s) => s,
-                Err(_) => return false,
-            };
-            let end: i32 = match range[1].parse() {
-                Ok(e) => e,
-                Err(_) => return false,
-            };
-            
-            // 解决周日 0 和 7 的边界等价关系
-            if max_val == 7 && value == 0 && end == 7 {
-                return true;
-            }
-            return value >= start && value <= end;
+        if range.len() != 2 {
+            return false;
         }
-        return false;
+        let Ok(start) = range[0].parse::<i32>() else {
+            return false;
+        };
+        let Ok(end) = range[1].parse::<i32>() else {
+            return false;
+        };
+        if start < min_val || end > max_val || start > end {
+            return false;
+        }
+        if max_val == 7 && raw_value == 0 && end == 7 {
+            return true;
+        }
+        return raw_value >= start && raw_value <= end;
     }
 
     // 精确数值匹配
     if let Ok(target) = field.parse::<i32>() {
-        if max_val == 7 && value == 0 && target == 7 {
-            return true;
+        if target < min_val || target > max_val {
+            return false;
         }
-        return value == target;
+        return value == normalize_value(target, max_val);
     }
 
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    #[test]
+    fn cron_rejects_malformed_ranges() {
+        let dt = Local.with_ymd_and_hms(2026, 12, 20, 10, 30, 0).unwrap(); // 2026-12-20 is Sunday (wday=0)
+        assert!(!matches_cron("abc-def/5 * * * *", dt));
+        assert!(!matches_cron("10-5 * * * *", dt));
+        assert!(!matches_cron("*/0 * * * *", dt));
+        assert!(!matches_cron("* * *", dt));
+    }
+
+    #[test]
+    fn cron_matches_valid_expressions() {
+        let dt = Local.with_ymd_and_hms(2026, 12, 20, 10, 30, 0).unwrap();
+        assert!(matches_cron("30 10 * * 0", dt));
+        assert!(matches_cron("30 10 * * 7", dt));
+        assert!(matches_cron("*/15 8-12 20 12 0", dt));
+        assert!(matches_cron("15/15 * * * *", dt));
+        assert!(!matches_cron("31 10 * * *", dt));
+    }
 }

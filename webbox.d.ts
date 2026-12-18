@@ -142,7 +142,7 @@ interface WebBoxMediaInfo {
   appName: string;
   /** 是否开启随机播放 */
   shuffle: boolean;
-  /** 循环模式：0=关闭，1=列表循环，2=单曲循环 */
+  /** 循环模式：0=关闭，1=单曲循环，2=列表循环 */
   repeatMode: number;
   /** 当前播放速率（1.0 为正常速度） */
   playbackRate: number;
@@ -192,7 +192,7 @@ interface WebBoxMedia {
   setShuffle(on: boolean): Promise<void>;
   /**
    * 设置循环模式。
-   * @param mode 0=关闭，1=列表循环，2=单曲循环
+   * @param mode 0=关闭，1=单曲循环，2=列表循环
    */
   setRepeat(mode: number): Promise<void>;
 
@@ -207,23 +207,6 @@ interface WebBoxMedia {
    * @param value 部分动作需要的数值参数（seek 为秒，rate 为倍率，shuffle 为 0/1，repeat 为 0/1/2）
    */
   control(action: string, value?: number): Promise<void>;
-}
-
-interface WebBoxBus {
-  /**
-   * 注册监听特定的跨窗口/系统事件（如 "shared-data-updated" 或 "thumbnail-updated"）。
-   * @param event 事件名称
-   * @param callback 事件触发时的回调函数，参数为事件负载数据
-   * @returns 取消监听的函数，调用此函数可注销该监听器
-   */
-  on(event: string, callback: (payload: any) => void): () => void;
-
-  /**
-   * 发送跨窗口/系统事件。
-   * @param event 事件名称
-   * @param payload 要发送的事件负载数据
-   */
-  emit(event: string, payload: any): Promise<void>;
 }
 
 interface RecommendationCard {
@@ -331,8 +314,6 @@ interface WebBoxAPI {
    */
   getIconNames(): string[];
 
-  /** 事件总线服务（支持跨窗口事件收发） */
-  bus: WebBoxBus;
   /** 共享存储服务 */
   fs: WebBoxFs;
   /** 原生通知服务 */

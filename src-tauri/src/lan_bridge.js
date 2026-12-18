@@ -64,23 +64,17 @@
       }
     },
     app: {
-      // 局域网模式下无法直接拉起 Tauri 窗口，退化为在当前源下带参数跳转。
-      launch: async (appName, params) => {
-        const origin = window.location.origin;
-        let url = origin + '/?app=' + encodeURIComponent(appName);
-        if (params) {
-          const json = JSON.stringify(params);
-          const b64 = btoa(unescape(encodeURIComponent(json)));
-          url += '&_webbox_params=' + encodeURIComponent(b64);
-        }
-        window.location.href = url;
+      launch: async () => {
+        console.warn('[WebBox LAN] 局域网模式下不支持跨应用窗口拉起');
+        throw new Error('局域网模式下不支持跨应用窗口拉起');
       },
       getParams: () => {
         try {
           const urlParams = new URLSearchParams(window.location.search);
           const rawParams = urlParams.get('_webbox_params');
           if (!rawParams) return null;
-          const decoded = atob(rawParams);
+          const normalized = rawParams.replace(/ /g, '+');
+          const decoded = atob(normalized);
           const utf8Decoder = new TextDecoder('utf-8');
           const u8arr = new Uint8Array(decoded.split('').map(c => c.charCodeAt(0)));
           return JSON.parse(utf8Decoder.decode(u8arr));
@@ -177,7 +171,8 @@
           scriptEl.textContent = `(function(WebBox, exports){
 ${jsCode}
 })(window.createPluginSandbox(window.WebBox, ${pluginNameJson}), window.WebBoxPlugins[${pluginNameJson}] = {});`;
-          document.body.appendChild(scriptEl);
+          const hostEl = document.head || document.documentElement || document.body;
+          if (hostEl) hostEl.appendChild(scriptEl);
         } catch (e) {
           console.error('[WebBox LAN] 加载插件 ' + p.name + ' 失败:', e);
         }
