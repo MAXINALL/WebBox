@@ -13,6 +13,7 @@ export interface PluginCardData {
   title: string;
   subtitle?: string;
   stat?: string;
+  statUnit?: string;
   statLabel?: string;
   items?: PluginCardItem[];
 }
@@ -43,7 +44,7 @@ export function PluginCardBody({
     : [];
 
   return (
-    <div className={`flex h-full flex-col justify-between ${featured ? 'p-5' : 'p-4'}`}>
+    <div className={`flex h-full flex-col justify-between ${featured ? 'px-5 py-4' : 'p-4'}`}>
       <div className="flex items-center justify-between gap-2 pr-8">
         <div className="flex min-w-0 items-center gap-2">
           <AppEmblem name={appName} iconSrc={iconSrc} pluginSvg={pluginSvg} compact />
@@ -61,17 +62,17 @@ export function PluginCardBody({
         </div>
       </div>
 
-      <div className="my-auto flex items-end justify-between gap-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="my-auto flex items-end justify-between gap-6">
+        <div className="flex min-w-0 flex-1 flex-col">
           <span
-            className={`truncate leading-tight font-semibold tracking-[-0.03em] text-[var(--ink-primary)] ${
-              featured ? 'text-[22px]' : 'text-[17px]'
+            className={`truncate leading-none font-semibold tracking-[-0.03em] text-[var(--ink-primary)] ${
+              featured ? 'text-[26px]' : 'text-[18px]'
             }`}
           >
             {data.title}
           </span>
           {data.subtitle && (
-            <span className="truncate text-[12.5px] text-[var(--ink-secondary)]">
+            <span className="mt-2 truncate text-[13px] text-[var(--ink-secondary)]">
               {data.subtitle}
             </span>
           )}
@@ -80,12 +81,25 @@ export function PluginCardBody({
         {(data.stat || data.statLabel) && (
           <div className="shrink-0 text-right">
             {data.stat && (
-              <div className="text-[20px] leading-none font-semibold text-[var(--ink-primary)] tabular-nums">
-                {data.stat}
+              <div className="flex items-baseline justify-end gap-1">
+                <span
+                  className={`leading-none font-semibold tracking-[-0.04em] text-[var(--ink-primary)] tabular-nums ${
+                    featured ? 'text-[34px]' : 'text-[24px]'
+                  }`}
+                >
+                  {data.stat}
+                </span>
+                {data.statUnit && (
+                  <span className="text-[13px] font-medium text-[var(--text-muted)]">
+                    {data.statUnit}
+                  </span>
+                )}
               </div>
             )}
             {data.statLabel && (
-              <div className="mt-1 text-[11px] text-[var(--text-muted)]">{data.statLabel}</div>
+              <div className="mt-1.5 text-[12px] text-[var(--text-muted)] tabular-nums">
+                {data.statLabel}
+              </div>
             )}
           </div>
         )}
@@ -105,10 +119,8 @@ export function PluginCardBody({
 
             return (
               <div key={`${item.label}-${idx}`} className={`widget-mini-chip ${stateClass}`}>
-                <span className="truncate text-[11px] font-medium text-[var(--ink-primary)]">
-                  {item.label}
-                </span>
                 <span className="widget-mini-chip-bar" />
+                <span className="widget-mini-chip-label">{item.label}</span>
               </div>
             );
           })}

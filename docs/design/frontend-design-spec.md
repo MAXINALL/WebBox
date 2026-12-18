@@ -29,7 +29,7 @@
   - 焦点置顶应用附加 `.app-tile.is-featured`（`grid-column: 1 / -1`，`h-[188px]`），在主面板顶部通栏作为最大主卡片展示（默认卡片态采用 `p-5` 内边距与 `18px` 标题字号）；
   - `NativeClockCardBody`：左上单色徽标，左下紧致时间读数（`32px` `tabular-nums`）+ 应用名与右下日期星期；
   - `NativeMediaCardBody`：未播放媒体时保持与默认应用卡片一致的克制大卡片布局；播放或暂停且有曲目时采用上下双区排版——上方由 `54×54` `.widget-art-box` 封面容器与曲名/艺人副标题横排组成（右侧留出 `pr-8` 避让角标按钮），下方由 `3px` 圆角进度条、时间读数与一主两辅三键播控（`.widget-transport-ghost` 上一曲/下一曲 + `.widget-transport-primary` 播放/暂停）构成，并在播放期间做本地秒级进度步进；
-  - `PluginCardBody`：通用结构化插件卡片渲染器，消费插件 `card-preview` 槽位返回的 `type: 'card'` 数据，顶部展示应用标识、`.widget-phase-pill` 徽章与辅助元信息，中部展示主标题、副标题与统计读数，底部以 `.widget-mini-grid` 与 `.widget-mini-chip` / `.widget-mini-chip-bar` 渲染状态条（不内置具体业务文案与逻辑）；
+  - `PluginCardBody`：通用结构化插件卡片渲染器，消费插件 `card-preview` 槽位返回的 `type: 'card'` 数据，顶部展示应用标识与 `.widget-phase-pill` 徽章，中部展示主标题/副标题与右侧大号指标（`stat` / `statUnit` / `statLabel`），底部以 `.widget-mini-grid` 渲染无框极简分段刻线与轻文字标签（`.widget-mini-chip-bar` + `.widget-mini-chip-label`，不内置具体业务文案与逻辑）；
   - **直接原卡拖拽**：`usePointerDragSort` 通过同步回调 ref 写入 `--drag-x` / `--drag-y` 并为 `.drag-floating-card` 独立设置表面样式（不继承 `.app-tile` 的 `transform` 过渡），拖起真实卡片内容并由 `useFlipGrid` 在松手后平滑落回目标槽位。
 - **右键菜单与拖拽**：所有右键及弹出菜单经 `createPortal(..., document.body)` 渲染；顶栏与侧边栏空白区完整接入窗口拖拽及双击最大化。
 

@@ -279,6 +279,7 @@ interface CardPreviewCard {
   title: string;
   subtitle?: string;
   stat?: string;
+  statUnit?: string;
   statLabel?: string;
   items?: CardPreviewItem[];
 }
