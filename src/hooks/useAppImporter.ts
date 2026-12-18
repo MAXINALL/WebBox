@@ -67,16 +67,17 @@ export function useAppImporter({
   const askConflict = useCallback(
     (name: string): Promise<ConflictAction> =>
       new Promise((resolve) => {
-        setConflictQueue((prev) => [
-          ...prev,
-          {
-            name,
-            resolve: (action) => {
-              setConflictQueue((q) => q.slice(1));
-              resolve(action);
-            },
+        let settled = false;
+        const item: ConflictItem = {
+          name,
+          resolve: (action) => {
+            if (settled) return;
+            settled = true;
+            setConflictQueue((q) => q.filter((x) => x !== item));
+            resolve(action);
           },
-        ]);
+        };
+        setConflictQueue((prev) => [...prev, item]);
       }),
     [],
   );
@@ -156,7 +157,11 @@ export function useAppImporter({
           viewModeRef.current === 'settings' && activeSettingsTabRef.current === 'plugins';
         const batchKnownNames = new Set(appsRef.current.map((a) => a.name.toLowerCase()));
         for (const p of paths) {
-          if (p.toLowerCase().endsWith('.zip') && onPlugins) {
+          if (onPlugins) {
+            if (!p.toLowerCase().endsWith('.zip')) {
+              toast.warning('当前在插件页，请拖入 .zip 格式插件包');
+              continue;
+            }
             try {
               await api.installPluginFromZip(p);
               onPluginInstalledRef.current?.();

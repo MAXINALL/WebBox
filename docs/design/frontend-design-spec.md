@@ -26,7 +26,7 @@
 
 - **统一桌面小组件网格（`src/components/AppGrid.tsx`）**：
   - 普通应用采用 `h-[152px] rounded-[22px]` 卡片规格与通用单色应用标识；焦点置顶应用附加 `.app-tile.is-featured`（`grid-column: 1 / -1`，`h-[188px]`）在网格顶部通栏展示。
-  - **Shadow DOM 通用小组件宿主（`src/components/PluginWidgetHost.tsx`）**：当用户为某应用启用了插件 `card-preview` 展示模式时，卡片主体直接挂载 `PluginWidgetHost`，在独立 Shadow Root 中继承主壳主题 Token、传入 `app`、`iconSrc`、`featured`、`isPaused()` 与 `refresh()` 上下文，由插件全权自绘 DOM 与 scoped CSS；交互元素标记 `data-no-drag` 后通过 `composedPath()` 自动免于触发卡片拖拽与启动。
+  - **Shadow DOM 通用小组件宿主（`src/components/PluginWidgetHost.tsx`）**：当用户为某应用启用了插件 `card-preview` 展示模式时，卡片主体直接挂载 `PluginWidgetHost`，在独立 Shadow Root 中继承主壳主题 Token、传入 `app`、`iconSrc`、`featured`、`WebBox`、`isPaused()`、`refresh()` 与 `onRefresh(handler)` 上下文，由插件全权自绘 DOM 与 scoped CSS；窗口聚焦、可见性恢复或 `webbox://dashboard-updated` 触发时通过 `onRefresh` 就地刷新，不重建 Shadow DOM；交互元素标记 `data-no-drag` 后通过 `composedPath()` 自动免于触发卡片拖拽与启动。
   - **SVG 净化防护**：来自插件的图标 SVG 或旧式 `{ type: 'html' }` 片段统一经 `Icons.tsx` / `PluginWidgetHost.tsx` 的 DOMParser 白名单净化器剥离脚本、危险协议与事件属性后渲染。
   - **分组拖拽与直接原卡悬浮**：`AppGrid` 与 `usePointerDragSort` 按置顶区与常规区隔离拖拽排序区间，保证不跨区越界混排；拖拽层使用 `.drag-floating-card` 独立渲染并通过 `useFlipGrid`（每次测量前取消未完成的 WAAPI 动画）平滑落位。
 - **右键菜单与拖拽**：所有右键及弹出菜单经 `createPortal(..., document.body)` 渲染，打开时快照运行态与可用模式列表，关闭退场期间不跳变。

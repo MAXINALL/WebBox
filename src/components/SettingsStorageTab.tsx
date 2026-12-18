@@ -127,13 +127,28 @@ export function StorageSettingsTab({
   let segBackup = 0;
   if (totalBytes > 0) {
     segApp = totalApp > 0 ? Math.max(1, Math.round((totalApp / totalBytes) * 1000)) : 0;
+    segCache = totalCache > 0 ? Math.max(1, Math.round((totalCache / totalBytes) * 1000)) : 0;
     segBackup = totalBackup > 0 ? Math.max(1, Math.round((totalBackup / totalBytes) * 1000)) : 0;
-    if (totalCache > 0) {
-      segCache = Math.max(1, 1000 - segApp - segBackup);
-    } else if (segBackup > 0) {
-      segBackup = Math.max(1, 1000 - segApp);
-    } else {
-      segApp = Math.min(1000, segApp || 1000);
+    let sum = segApp + segCache + segBackup;
+    if (sum > 1000) {
+      const trimSegs: Array<[number, () => number, (v: number) => void]> = [
+        [totalApp, () => segApp, (v) => { segApp = v; }],
+        [totalCache, () => segCache, (v) => { segCache = v; }],
+        [totalBackup, () => segBackup, (v) => { segBackup = v; }],
+      ];
+      trimSegs.sort((a, b) => b[1]() - a[1]());
+      for (const [bytes, get, set] of trimSegs) {
+        if (sum <= 1000) break;
+        const minKeep = bytes > 0 ? 1 : 0;
+        const take = Math.min(sum - 1000, Math.max(0, get() - minKeep));
+        set(get() - take);
+        sum -= take;
+      }
+    } else if (sum < 1000) {
+      const rem = 1000 - sum;
+      if (totalBackup > 0 && totalCache === 0) segBackup += rem;
+      else if (totalCache > 0) segCache += rem;
+      else segApp += rem;
     }
   }
 

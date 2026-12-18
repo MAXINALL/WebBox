@@ -32,6 +32,7 @@ export function useAppLibrary({
   const appsRef = useRef(apps);
   const refreshSeqRef = useRef(0);
   const assetsSeqRef = useRef(0);
+  const reorderSeqRef = useRef(0);
   const lastAssetIdsKeyRef = useRef('');
 
   useEffect(() => {
@@ -216,7 +217,7 @@ export function useAppLibrary({
       }
       const res = await api.startApp(app.id);
       await api.setAppLanShare(app.id, true);
-      const latestRunning = await api.getRunning().catch(() => []);
+      const latestRunning = await api.getRunning();
       setRunningList(latestRunning);
       const lanUrl = latestRunning.find((r) => r.id === app.id)?.lan_url || res.lan_url;
       if (!lanUrl) {
@@ -252,7 +253,7 @@ export function useAppLibrary({
   };
 
   const handleReorderVisible = async (newFilteredIds: string[]) => {
-    const prevApps = apps;
+    const seq = ++reorderSeqRef.current;
     const filteredSet = new Set(newFilteredIds);
     const iter = newFilteredIds[Symbol.iterator]();
     const reordered = apps.map((a) => {
@@ -264,7 +265,9 @@ export function useAppLibrary({
     try {
       await api.reorderApps(reordered.map((a) => a.id));
     } catch (err) {
-      setApps(prevApps);
+      if (seq === reorderSeqRef.current) {
+        await refreshData({ reloadAssets: false });
+      }
       toast.error(`保存排序失败: ${err}`);
     }
   };

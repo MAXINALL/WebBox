@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { GlassButton } from '@/components/liquid-glass';
 import {
   GlassDialog,
   GlassDialogClose,
   GlassDialogContent,
-  GlassDialogDescription,
   GlassDialogFooter,
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog';
@@ -12,6 +11,8 @@ import { toast } from '@/components/liquid-glass/glass-toast';
 import { api } from '@/ipc';
 import type { AppMeta, BackupEntry } from '@/types';
 import { BackupSnapshotList } from './BackupSnapshotList';
+
+export { ConflictDialog, ConfirmDialog, LanShareDialog } from './CommonDialogs';
 
 export function AppSettingsDialog({
   app,
@@ -219,11 +220,11 @@ export function AppSettingsDialog({
                   <span className="pl-1 text-xs text-[var(--text-muted)]">未设置封面</span>
                 )}
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={handlePickCover} className="quiet-btn">
+                  <button type="button" disabled={busy} onClick={handlePickCover} className="quiet-btn">
                     选择图片
                   </button>
                   {coverUrl && (
-                    <button type="button" onClick={handleClearCover} className="quiet-btn">
+                    <button type="button" disabled={busy} onClick={handleClearCover} className="quiet-btn">
                       清除
                     </button>
                   )}
@@ -284,6 +285,7 @@ export function AppSettingsDialog({
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
+                    disabled={busy}
                     onClick={() => setRestoreOpen(false)}
                     className="quiet-btn"
                   >
@@ -317,158 +319,6 @@ export function AppSettingsDialog({
             </GlassButton>
           </GlassDialogFooter>
         </form>
-      </GlassDialogContent>
-    </GlassDialog>
-  );
-}
-
-export function LanShareDialog({
-  app,
-  lanUrl,
-  onClose,
-  onStopShare,
-}: {
-  app: AppMeta | null;
-  lanUrl: string;
-  onClose: () => void;
-  onStopShare: (app: AppMeta) => Promise<void>;
-}) {
-  const [copied, setCopied] = useState(false);
-  const copyTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = null;
-    }
-    setCopied(false);
-    return () => {
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-        copyTimerRef.current = null;
-      }
-    };
-  }, [app?.id, lanUrl]);
-
-  return (
-    <GlassDialog
-      open={Boolean(app)}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <GlassDialogContent>
-        <GlassDialogTitle>{app ? `局域网访问 · ${app.name}` : '局域网共享'}</GlassDialogTitle>
-        <GlassDialogDescription>同一局域网设备可通过下方地址直接访问。</GlassDialogDescription>
-        <div className="flex items-center gap-2">
-          <input readOnly value={lanUrl} className="native-field font-mono text-xs" />
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(lanUrl);
-                setCopied(true);
-                if (copyTimerRef.current !== null) {
-                  window.clearTimeout(copyTimerRef.current);
-                }
-                copyTimerRef.current = window.setTimeout(() => {
-                  copyTimerRef.current = null;
-                  setCopied(false);
-                }, 1500);
-              } catch {
-                toast.error('复制地址失败');
-              }
-            }}
-            className="quiet-btn shrink-0"
-          >
-            {copied ? '已复制' : '复制'}
-          </button>
-        </div>
-        <GlassDialogFooter>
-          <GlassDialogClose>关闭</GlassDialogClose>
-          <GlassDialogClose
-            variant="destructive"
-            onClick={() => {
-              if (app) void onStopShare(app);
-            }}
-          >
-            停止共享
-          </GlassDialogClose>
-        </GlassDialogFooter>
-      </GlassDialogContent>
-    </GlassDialog>
-  );
-}
-
-export function ConflictDialog({
-  pendingName,
-  onResolve,
-}: {
-  pendingName: string | null;
-  onResolve: (action: 'overwrite' | 'rename' | 'cancel') => void;
-}) {
-  return (
-    <GlassDialog
-      alert
-      open={Boolean(pendingName)}
-      onOpenChange={(open) => {
-        if (!open) onResolve('cancel');
-      }}
-    >
-      <GlassDialogContent>
-        <GlassDialogTitle>已存在同名应用</GlassDialogTitle>
-        <GlassDialogDescription>
-          {pendingName ? `列表中已有「${pendingName}」，请选择处理方式。` : ''}
-        </GlassDialogDescription>
-        <GlassDialogFooter stack>
-          <GlassDialogClose variant="solid" onClick={() => onResolve('overwrite')}>
-            覆盖原应用
-          </GlassDialogClose>
-          <GlassDialogClose onClick={() => onResolve('rename')}>保留两者并重命名</GlassDialogClose>
-          <GlassDialogClose onClick={() => onResolve('cancel')}>取消</GlassDialogClose>
-        </GlassDialogFooter>
-      </GlassDialogContent>
-    </GlassDialog>
-  );
-}
-
-export function ConfirmDialog({
-  open,
-  title,
-  description,
-  confirmLabel = '确定',
-  destructive = false,
-  onConfirm,
-  onCancel,
-}: {
-  open: boolean;
-  title: string;
-  description: string;
-  confirmLabel?: string;
-  destructive?: boolean;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  return (
-    <GlassDialog
-      alert
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onCancel();
-      }}
-    >
-      <GlassDialogContent>
-        <GlassDialogTitle>{title}</GlassDialogTitle>
-        <GlassDialogDescription>{description}</GlassDialogDescription>
-        <GlassDialogFooter>
-          <GlassDialogClose onClick={onCancel}>取消</GlassDialogClose>
-          <GlassDialogClose
-            variant={destructive ? 'destructive' : 'solid'}
-            onClick={onConfirm}
-          >
-            {confirmLabel}
-          </GlassDialogClose>
-        </GlassDialogFooter>
       </GlassDialogContent>
     </GlassDialog>
   );

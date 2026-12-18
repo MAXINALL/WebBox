@@ -175,7 +175,7 @@ export default function App() {
                   covers={library.covers}
                   icons={library.icons}
                   pluginIcons={pluginState.pluginIconsByAppId}
-                  badgesByAppName={pluginState.badgesByAppName}
+                  badgesByAppId={pluginState.badgesByAppId}
                   widgetsByAppId={pluginState.widgetsByAppId}
                   activeModeByAppId={pluginState.activeModeByAppId}
                   activePluginWidgetByAppId={pluginState.activePluginWidgetByAppId}
@@ -190,6 +190,7 @@ export default function App() {
                   onStopApp={(app) => void library.handleStopApp(app)}
                   onRemoveApp={(app) => setRemoveTarget(app)}
                   onSetDisplayMode={(id, mode) => void pluginState.setAppDisplayMode(id, mode)}
+                  onRequestWidgetRefresh={pluginState.triggerWidgetRefresh}
                   onReorder={(ids) => void library.handleReorderVisible(ids)}
                 />
               ) : activeSettingsTab === 'general' ? (

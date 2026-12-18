@@ -14,7 +14,7 @@ interface AppGridProps {
   covers: Record<string, string>;
   icons: Record<string, string>;
   pluginIcons: Record<string, string>;
-  badgesByAppName: Record<string, string>;
+  badgesByAppId: Record<string, string>;
   widgetsByAppId: Record<string, AppWidgetOption[]>;
   activeModeByAppId: Record<string, string>;
   activePluginWidgetByAppId: Record<string, PluginWidgetDescriptor>;
@@ -29,6 +29,7 @@ interface AppGridProps {
   onStopApp: (app: AppMeta) => void;
   onRemoveApp: (app: AppMeta) => void;
   onSetDisplayMode: (appId: string, mode: string) => void;
+  onRequestWidgetRefresh: () => void;
   onReorder: (orderedIds: string[]) => void;
 }
 
@@ -37,7 +38,7 @@ export function AppGrid({
   covers,
   icons,
   pluginIcons,
-  badgesByAppName,
+  badgesByAppId,
   widgetsByAppId,
   activeModeByAppId,
   activePluginWidgetByAppId,
@@ -52,6 +53,7 @@ export function AppGrid({
   onStopApp,
   onRemoveApp,
   onSetDisplayMode,
+  onRequestWidgetRefresh,
   onReorder,
 }: AppGridProps) {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -166,7 +168,7 @@ export function AppGrid({
 
   const renderBadges = (app: AppMeta) => {
     const running = runningMap.get(app.id);
-    const badgeText = badgesByAppName[app.name];
+    const badgeText = badgesByAppId[app.id];
     if (!badgeText && !running?.lan_shared) return null;
     return (
       <div className="flex shrink-0 items-center gap-1.5">
@@ -191,6 +193,7 @@ export function AppGrid({
           iconSrc={icons[app.id]}
           featured={Boolean(app.pinned)}
           refreshKey={pluginRefreshKey}
+          onRequestRefresh={onRequestWidgetRefresh}
         />
       );
     }

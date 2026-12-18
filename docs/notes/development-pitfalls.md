@@ -74,13 +74,12 @@
 
 ---
 
-## 7. 关于页私造孤立组件导致视觉割裂与 Doctor 检查盲区（真实事故）
+## 7. 关于页私造孤立组件导致视觉割裂与 Doctor 检查盲区（历史案例）
 
-- **现象**：新开发的“关于盒子”页面使用了异形 Hero 容器与私有类，导致边框、间距、标题层级与所有其他设置 Tab 严重割裂。
+- **现象**：早期版本中的“关于盒子”页面使用了异形 Hero 容器与私有类，导致边框、间距、标题层级与其他设置 Tab 割裂。
 - **根因**：
-  1. 未复用全站现成的 `.codex-settings-row` 与 `.codex-card-group` 基座，私自造了一套仅供单一页面使用的 `.about-hero-*` 类；
-  2. 遗漏了所有设置页标配的顶层 `<h2 class="settings-page-title">` 标题；
-  3. `code_doctor.cjs` 仅做语法与色彩 Token 检查（因私有类全走 Token 因而体检全绿），无法感知视觉层级与语义基座复用违和。
+  1. 未复用全局设置行与表面容器基座，自造了仅供单一页面使用的私有 `.about-hero-*` 类；
+  2. `code_doctor.cjs` 仅做静态扫描，无法替代人工对视觉层级与基座复用的审查。
 - **修法**：
-  1. 彻底删除全部私有类，100% 改造为标准 `<h2 class="settings-page-title">` + `.codex-card-group` + `.codex-settings-row`；
-  2. 在 `AGENTS.md` 和 `enforcement-notes.md` 明确设置页三段式结构铁律，并明令 AI 必须在思考链中执行人工视觉结构核对，严禁盲信 Doctor 静态检查。
+  1. 删除私有类，全部设置分组统一遵循 `.settings-section-title` + `.settings-surface` + `.settings-row` 骨架（见 `AGENTS.md` 与 `docs/design/frontend-design-spec.md`）；
+  2. 明确要求人工核对结构与组件复用，不盲信静态检查。

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import type {
   PluginWidgetDescriptor,
@@ -30,6 +30,12 @@ interface CardPreviewRawEntry {
   render?: PluginWidgetDescriptor['render'];
 }
 
+interface CardBadgeEntry {
+  appId?: string;
+  appName?: string;
+  badge: string;
+}
+
 interface WebBoxDashboardApi {
   fs?: {
     read: (filename: string) => Promise<string>;
@@ -44,12 +50,13 @@ interface WebBoxDashboardApi {
       }>;
       'card-badges'?: Array<{
         pluginName: string;
-        getBadges?: () => Promise<Array<{ appName: string; badge: string }>>;
+        getBadges?: () => Promise<CardBadgeEntry[]>;
       }>;
       'card-icons'?: Array<{
         pluginName: string;
         getIcon?: (
           appName: string,
+          app?: { id: string; name: string },
         ) => Promise<string | null | undefined> | string | null | undefined;
       }>;
       'sidebar-items'?: Array<{
@@ -58,8 +65,14 @@ interface WebBoxDashboardApi {
       }>;
       'card-preview'?: Array<{
         pluginName: string;
-        getPreviews?: (appName: string) => Promise<CardPreviewRawEntry[]>;
-        getPreview?: (appName: string) => Promise<PluginWidgetRenderResult | null>;
+        getPreviews?: (
+          appName: string,
+          app?: { id: string; name: string },
+        ) => Promise<CardPreviewRawEntry[]>;
+        getPreview?: (
+          appName: string,
+          app?: { id: string; name: string },
+        ) => Promise<PluginWidgetRenderResult | null>;
       }>;
     };
   };
@@ -73,55 +86,52 @@ export interface DashboardPluginState {
   widgetsByAppId: Record<string, AppWidgetOption[]>;
   activeModeByAppId: Record<string, string>;
   activePluginWidgetByAppId: Record<string, PluginWidgetDescriptor>;
-  badgesByAppName: Record<string, string>;
+  badgesByAppId: Record<string, string>;
   pluginIconsByAppId: Record<string, string>;
   recommendations: RecommendationItem[];
   sidebarItems: SidebarPluginItem[];
   refreshTick: number;
   setAppDisplayMode: (appId: string, mode: string) => Promise<void>;
   refreshPlugins: () => void;
+  triggerWidgetRefresh: () => void;
 }
 
 export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
   const [refreshTick, setRefreshTick] = useState(0);
-  const [previewSettings, setPreviewSettings] = useState<Record<string, string>>({});
   const [widgetsByAppId, setWidgetsByAppId] = useState<Record<string, AppWidgetOption[]>>({});
   const [activeModeByAppId, setActiveModeByAppId] = useState<Record<string, string>>({});
   const [activePluginWidgetByAppId, setActivePluginWidgetByAppId] = useState<
     Record<string, PluginWidgetDescriptor>
   >({});
-  const [badgesByAppName, setBadgesByAppName] = useState<Record<string, string>>({});
+  const [badgesByAppId, setBadgesByAppId] = useState<Record<string, string>>({});
   const [pluginIconsByAppId, setPluginIconsByAppId] = useState<Record<string, string>>({});
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([]);
   const [sidebarItems, setSidebarItems] = useState<SidebarPluginItem[]>([]);
+
+  const previewSettingsRef = useRef<Record<string, string>>({});
+  const appsRef = useRef(apps);
+  appsRef.current = apps;
 
   const refreshPlugins = useCallback(() => {
     setRefreshTick((t) => t + 1);
   }, []);
 
-  useEffect(() => {
-    let active = true;
+  const readDisabledPlugins = useCallback(async (): Promise<string[]> => {
     const wb = getWebBoxApi();
+    try {
+      const raw = await wb?.fs?.read('_disabled_plugins.json');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (err) {
+      console.warn('[useDashboardPlugins] 读取 _disabled_plugins.json 失败:', err);
+      return [];
+    }
+  }, []);
 
-    const loadAll = async () => {
-      let disabledList: string[] = [];
-      try {
-        const raw = await wb?.fs?.read('_disabled_plugins.json');
-        if (raw) disabledList = JSON.parse(raw);
-      } catch (err) {
-        console.warn('[useDashboardPlugins] 读取 _disabled_plugins.json 失败:', err);
-        disabledList = [];
-      }
-
-      let savedPrefs: Record<string, string> = {};
-      try {
-        const rawPrefs = await wb?.fs?.read('native_widget_settings.json');
-        if (rawPrefs) savedPrefs = JSON.parse(rawPrefs);
-      } catch (err) {
-        console.warn('[useDashboardPlugins] 读取 native_widget_settings.json 失败:', err);
-        savedPrefs = {};
-      }
-
+  const loadMetadataSlots = useCallback(
+    async (targetApps: AppMeta[], disabledList: string[], isCurrent: () => boolean) => {
+      const wb = getWebBoxApi();
       const slots = wb?.dashboard?.slots || {};
       const recSlots = (slots.recommendations || []).filter(
         (s) => !disabledList.includes(s.pluginName),
@@ -129,13 +139,7 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
       const badgeSlots = (slots['card-badges'] || []).filter(
         (s) => !disabledList.includes(s.pluginName),
       );
-      const iconSlots = (slots['card-icons'] || []).filter(
-        (s) => !disabledList.includes(s.pluginName),
-      );
       const sidebarSlots = (slots['sidebar-items'] || []).filter(
-        (s) => !disabledList.includes(s.pluginName),
-      );
-      const previewSlots = (slots['card-preview'] || []).filter(
         (s) => !disabledList.includes(s.pluginName),
       );
 
@@ -155,20 +159,27 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
         }
       }
 
-      const badgesMap: Record<string, string> = {};
+      const rawById: Record<string, string> = {};
+      const rawByName: Record<string, string> = {};
       for (const s of badgeSlots) {
         try {
           const list = await s.getBadges?.();
           if (Array.isArray(list)) {
             for (const item of list) {
-              if (item?.appName && item.badge) {
-                badgesMap[item.appName] = item.badge;
-              }
+              if (!item?.badge) continue;
+              if (item.appId) rawById[item.appId] = item.badge;
+              else if (item.appName) rawByName[item.appName] = item.badge;
             }
           }
         } catch (err) {
           console.warn(`[useDashboardPlugins] 插件 ${s.pluginName} card-badges 失败:`, err);
         }
+      }
+
+      const nextBadgesByAppId: Record<string, string> = {};
+      for (const app of targetApps) {
+        const badge = rawById[app.id] ?? rawByName[app.name];
+        if (badge) nextBadgesByAppId[app.id] = badge;
       }
 
       const extraItems: SidebarPluginItem[] = [];
@@ -181,6 +192,43 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
         }
       }
 
+      if (!isCurrent()) return recIconMap;
+      setBadgesByAppId(nextBadgesByAppId);
+      setRecommendations(recs.filter((r) => !r.completed));
+      setSidebarItems(extraItems);
+      return recIconMap;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    let active = true;
+    const wb = getWebBoxApi();
+
+    const loadAll = async () => {
+      const disabledList = await readDisabledPlugins();
+
+      let savedPrefs: Record<string, string> = {};
+      try {
+        const rawPrefs = await wb?.fs?.read('native_widget_settings.json');
+        if (rawPrefs) savedPrefs = JSON.parse(rawPrefs);
+      } catch (err) {
+        console.warn('[useDashboardPlugins] 读取 native_widget_settings.json 失败:', err);
+        savedPrefs = {};
+      }
+      if (!active) return;
+
+      const recIconMap = await loadMetadataSlots(apps, disabledList, () => active);
+      if (!active) return;
+
+      const slots = wb?.dashboard?.slots || {};
+      const iconSlots = (slots['card-icons'] || []).filter(
+        (s) => !disabledList.includes(s.pluginName),
+      );
+      const previewSlots = (slots['card-preview'] || []).filter(
+        (s) => !disabledList.includes(s.pluginName),
+      );
+
       const nextWidgets: Record<string, AppWidgetOption[]> = {};
       const nextModes: Record<string, string> = {};
       const nextPluginWidgets: Record<string, PluginWidgetDescriptor> = {};
@@ -188,10 +236,11 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
 
       await Promise.all(
         apps.map(async (app) => {
+          const appArg = { id: app.id, name: app.name };
           let customIcon: string | null = null;
           for (const s of iconSlots) {
             try {
-              const res = await s.getIcon?.(app.name);
+              const res = await s.getIcon?.(app.name, appArg);
               if (res) {
                 customIcon = res;
                 break;
@@ -219,7 +268,7 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
           for (const slot of previewSlots) {
             try {
               if (typeof slot.getPreviews === 'function') {
-                const previews = await slot.getPreviews(app.name);
+                const previews = await slot.getPreviews(app.name, appArg);
                 if (Array.isArray(previews)) {
                   for (const item of previews) {
                     if (
@@ -242,7 +291,7 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
                   }
                 }
               } else if (typeof slot.getPreview === 'function') {
-                const legacy = await slot.getPreview(app.name);
+                const legacy = await slot.getPreview(app.name, appArg);
                 if (legacy && typeof legacy.html === 'string' && legacy.html.trim()) {
                   const optionId = `${slot.pluginName}:default`;
                   if (!options.some((o) => o.id === optionId)) {
@@ -251,7 +300,7 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
                   descriptors.set(optionId, {
                     id: optionId,
                     name: slot.pluginName,
-                    render: async () => slot.getPreview!(app.name),
+                    render: async () => slot.getPreview!(app.name, appArg),
                   });
                 }
               }
@@ -280,28 +329,35 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
       );
 
       if (!active) return;
-      setPreviewSettings(savedPrefs);
+      previewSettingsRef.current = savedPrefs;
       setWidgetsByAppId(nextWidgets);
       setActiveModeByAppId(nextModes);
       setActivePluginWidgetByAppId(nextPluginWidgets);
-      setBadgesByAppName(badgesMap);
       setPluginIconsByAppId(nextIcons);
-      setRecommendations(recs.filter((r) => !r.completed));
-      setSidebarItems(extraItems);
     };
 
     void loadAll();
     return () => {
       active = false;
     };
-  }, [apps, refreshTick]);
+  }, [apps, loadMetadataSlots, readDisabledPlugins, refreshTick]);
+
+  const triggerWidgetRefresh = useCallback(() => {
+    window.dispatchEvent(new CustomEvent('webbox:widget-refresh'));
+    void (async () => {
+      const disabledList = await readDisabledPlugins();
+      await loadMetadataSlots(appsRef.current, disabledList, () => true);
+    })();
+  }, [loadMetadataSlots, readDisabledPlugins]);
 
   useEffect(() => {
     let timer: number | undefined;
     const schedule = () => {
       if (document.hidden) return;
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => setRefreshTick((t) => t + 1), 200);
+      timer = window.setTimeout(() => {
+        triggerWidgetRefresh();
+      }, 180);
     };
 
     const onVisibility = () => {
@@ -323,33 +379,31 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
         p.then((u) => u()).catch(() => {});
       });
     };
-  }, []);
+  }, [triggerWidgetRefresh]);
 
-  const setAppDisplayMode = useCallback(
-    async (appId: string, mode: string) => {
-      const next = { ...previewSettings, [appId]: mode };
-      setPreviewSettings(next);
-      const wb = getWebBoxApi();
-      try {
-        await wb?.fs?.write('native_widget_settings.json', JSON.stringify(next, null, 2));
-      } catch (err) {
-        console.warn('[useDashboardPlugins] 保存 native_widget_settings.json 失败:', err);
-      }
-      setRefreshTick((t) => t + 1);
-    },
-    [previewSettings],
-  );
+  const setAppDisplayMode = useCallback(async (appId: string, mode: string) => {
+    const next = { ...previewSettingsRef.current, [appId]: mode };
+    previewSettingsRef.current = next;
+    const wb = getWebBoxApi();
+    try {
+      await wb?.fs?.write('native_widget_settings.json', JSON.stringify(next, null, 2));
+    } catch (err) {
+      console.warn('[useDashboardPlugins] 保存 native_widget_settings.json 失败:', err);
+    }
+    setRefreshTick((t) => t + 1);
+  }, []);
 
   return {
     widgetsByAppId,
     activeModeByAppId,
     activePluginWidgetByAppId,
-    badgesByAppName,
+    badgesByAppId,
     pluginIconsByAppId,
     recommendations,
     sidebarItems,
     refreshTick,
     setAppDisplayMode,
     refreshPlugins,
+    triggerWidgetRefresh,
   };
 }

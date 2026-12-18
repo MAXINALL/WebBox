@@ -55,12 +55,12 @@ WebBox.fs.write("config.json", JSON.stringify({ enabled: true }));
 
 插件入口会被沙箱注入 `WebBox.pluginName` 专属对象后执行（请勿用 `(function(WebBox){...})(window.WebBox)` 重新遮蔽沙箱上下文）：
 
-*   **`card-preview`**：为应用卡片提供小组件自绘视图。推荐使用 `getPreviews(appName)` 返回 `{ id, name, mount(root, ctx) }`：
+*   **`card-preview`**：为应用卡片提供小组件自绘视图。推荐使用 `getPreviews(appName, app)` 返回 `{ id, name, mount(root, ctx) }`：
     *   `root` 为宿主创建的独立 `ShadowRoot`，插件可在内部自由注入 `<style>`（直接复用 `:root` 上的 `--ink-primary`、`--ink-secondary`、`--text-muted`、`--bg-subtle`、`--accent` 等主题变量）与交互 DOM；
     *   交互控件需添加 `data-no-drag` 属性，避免点击控件时误触卡片拖拽或打开应用窗口；
-    *   `ctx` 提供 `{ app, iconSrc, featured, isPaused(), refresh() }`，`mount` 可返回一个清理函数 `() => void`（支持异步返回清理函数），在卡片卸载或隐藏时销毁定时器；
+    *   `ctx` 提供 `{ app, iconSrc, featured, WebBox, isPaused(), refresh(), onRefresh(handler) }`：`ctx.onRefresh(handler)` 用于响应窗口重新聚焦或共享数据更新事件以就地刷新视图（返回取消订阅函数），`mount` 可返回清理函数 `() => void`（支持异步返回清理函数），在卡片卸载或隐藏时销毁定时器并取消订阅；
     *   同时兼容返回 `{ type: 'html', html, css }` 的旧式 `render` / `getPreview`。
-*   **`card-icons` / `card-badges` / `recommendations` / `sidebar-items` / `settings`**：分别用于提供定制 SVG 图标、状态徽章、侧边栏快捷入口以及插件配置表单 Schema。
+*   **`card-icons` / `card-badges` / `recommendations` / `sidebar-items` / `settings`**：分别用于提供定制 SVG 图标（`getIcon(appName, app)`）、状态徽章（支持 `appId` 优先或 `appName` 匹配）、侧边栏快捷入口以及插件配置表单 Schema。
 
 ---
 

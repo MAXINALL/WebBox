@@ -39,11 +39,12 @@ function stripCssComments(css) {
 }
 
 /**
- * Extract top-level CSS rule blocks matching any header predicate, returning
- * both the extracted token blocks and the remainder CSS outside those blocks.
+ * Extract top-level CSS rule blocks matching exact `:root`, `[data-theme='dark']`,
+ * `[data-theme="dark"]`, or `@theme` selectors so descendant rules inside those
+ * selectors cannot hide hardcoded colors.
  */
 function partitionThemeBlocks(css) {
-  const tokenBlockSelectors = [':root', "[data-theme='dark']", '[data-theme="dark"]', '@theme'];
+  const exactTokenSelectors = new Set([':root', "[data-theme='dark']", '[data-theme="dark"]', '@theme']);
   const tokenBlocks = [];
   let outsideCss = '';
   let i = 0;
@@ -55,7 +56,9 @@ function partitionThemeBlocks(css) {
       break;
     }
 
-    const header = css.slice(i, braceIdx).trim();
+    const rawHeader = css.slice(i, braceIdx);
+    const semiIdx = rawHeader.lastIndexOf(';');
+    const header = (semiIdx !== -1 ? rawHeader.slice(semiIdx + 1) : rawHeader).trim();
     let depth = 1;
     let j = braceIdx + 1;
     while (j < css.length && depth > 0) {
@@ -66,7 +69,9 @@ function partitionThemeBlocks(css) {
 
     const fullBlock = css.slice(i, j);
     const body = css.slice(braceIdx + 1, j - 1);
-    const isTokenBlock = tokenBlockSelectors.some((sel) => header.includes(sel));
+    const selectors = header.split(',').map((s) => s.trim()).filter(Boolean);
+    const isTokenBlock =
+      selectors.length > 0 && selectors.every((sel) => exactTokenSelectors.has(sel));
     if (isTokenBlock) {
       tokenBlocks.push(body);
     } else {
@@ -167,13 +172,13 @@ function analyzeCSS() {
   }
 
   const hexColorRegex = /#([0-9a-fA-F]{3,8})\b/g;
-  const rgbaRegex = /rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+/g;
+  const colorFnRegex = /\b(?:rgba?|hsla?|oklch|oklab)\s*\(/gi;
 
   while ((match = hexColorRegex.exec(outsideCss)) !== null) {
     stats.hardcodedColors.push(`styles.css:${match[0]}`);
   }
-  while ((match = rgbaRegex.exec(outsideCss)) !== null) {
-    stats.hardcodedColors.push(`styles.css:${match[0]}`);
+  while ((match = colorFnRegex.exec(outsideCss)) !== null) {
+    stats.hardcodedColors.push(`styles.css:${match[0].trim()}`);
   }
 
   console.log(`- 主题块定义 Token 数量: ${definedTokens.size}`);
@@ -206,12 +211,20 @@ function analyzeJS() {
       stats.largeFiles.push({ file: name, lines: lines.length });
     }
 
-    const inlineStyleRegex = /style\s*=\s*(?:["']([^"']+)["']|\{\{([^}]+)\}\})/g;
+    // 检查 HTML style="..." 以及 JSX style={...}（排除 TS 接口/对象类型注释如 { style?: ... }）
+    const inlineStyleRegex = /<[a-zA-Z][^>]*\sstyle\s*=\s*(?:"[^"]*"|'[^']*'|\{)/g;
     let match;
     let fileInlineStyles = 0;
     while ((match = inlineStyleRegex.exec(content)) !== null) {
       fileInlineStyles++;
-      stats.inlineStylesInJS.push({ file: name, snippet: (match[1] || match[2] || '').slice(0, 50) });
+      stats.inlineStylesInJS.push({ file: name, snippet: match[0].slice(0, 60) });
+    }
+
+    // 检查模板字符串中拼接 style="..."
+    const tplStyleRegex = /\sstyle\s*=\s*["']([^"']+)["']/g;
+    while ((match = tplStyleRegex.exec(content)) !== null) {
+      fileInlineStyles++;
+      stats.inlineStylesInJS.push({ file: name, snippet: match[0].slice(0, 60) });
     }
 
     const domStylePropRegex = /\.style\.([a-zA-Z]+)\s*=/g;
@@ -236,7 +249,7 @@ function analyzeJS() {
     }
 
     if (fileInlineStyles > 0 || domStyleCount > 0 || globals.length > 0 || lines.length > 500) {
-      console.log(`- [${name}] 行数: ${lines.length}, style="...": ${fileInlineStyles}, .style.*: ${domStyleCount}, window.*: ${globals.join(', ') || '无'}`);
+      console.log(`- [${name}] 行数: ${lines.length}, style: ${fileInlineStyles}, .style.*: ${domStyleCount}, window.*: ${globals.join(', ') || '无'}`);
     }
   }
 }
@@ -265,20 +278,25 @@ function analyzeComments() {
     '修复之前', '血的教训', '此前', '踩坑', '事故', '极其',
   ];
 
+  function extractLineComment(line) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*') || trimmed.startsWith('<!--')) {
+      return trimmed;
+    }
+    const strippedUrls = line.replace(/(?:https?|webbox):\/\/\S+/g, '');
+    const slashIdx = strippedUrls.indexOf('//');
+    return slashIdx !== -1 ? strippedUrls.slice(slashIdx) : '';
+  }
+
   function scanFileComments(filePath) {
     const relPath = path.relative(ROOT, filePath).replace(/\\/g, '/');
     const lines = fs.readFileSync(filePath, 'utf8').split('\n');
     lines.forEach((line, idx) => {
-      const trimmed = line.trim();
-      const isComment =
-        trimmed.startsWith('//') ||
-        trimmed.startsWith('/*') ||
-        trimmed.startsWith('*') ||
-        trimmed.startsWith('<!--');
-      if (!isComment) return;
+      const comment = extractLineComment(line);
+      if (!comment) return;
       for (const kw of sentimentKeywords) {
-        if (trimmed.includes(kw)) {
-          stats.commentSmells.push({ file: relPath, line: idx + 1, keyword: kw, text: trimmed.slice(0, 80) });
+        if (comment.includes(kw)) {
+          stats.commentSmells.push({ file: relPath, line: idx + 1, keyword: kw, text: comment.slice(0, 80) });
           break;
         }
       }
@@ -303,6 +321,30 @@ function parseQuotedList(body, commentPrefix) {
   }
   return items;
 }
+
+const ADMIN_ONLY_COMMANDS = new Set([
+  'add_app',
+  'remove_app',
+  'update_app',
+  'reorder_apps',
+  'start_app',
+  'stop_app',
+  'set_app_lan_share',
+  'pick_folder',
+  'export_app',
+  'backup_app',
+  'clear_app_cache',
+  'clear_app_backup',
+  'update_global_config',
+  'restore_backup',
+  'create_desktop_shortcut',
+  'install_plugin_from_zip',
+  'open_plugins_folder',
+  'open_logs_folder',
+  'open_config_folder',
+  'update_log_settings',
+  'clear_logs',
+]);
 
 // 4. 扫描 Rust 后端命令、ACL、局域网白名单与前端 ipc.ts 一致性
 function analyzeBackendAndIpc() {
@@ -354,15 +396,19 @@ function analyzeBackendAndIpc() {
   const extraInAcl = tomlAllCommands.filter((c) => !registeredCommands.includes(c));
   const invalidAppWin = tomlAppWinCommands.filter((c) => !registeredCommands.includes(c));
   const invalidLan = lanCommands.filter((c) => !registeredCommands.includes(c));
+  const forbiddenInAppWin = tomlAppWinCommands.filter((c) => ADMIN_ONLY_COMMANDS.has(c));
+  const forbiddenInLan = lanCommands.filter((c) => ADMIN_ONLY_COMMANDS.has(c));
 
   if (missingInAcl.length) stats.aclDiscrepancies.push(`generate_handler 未同步到 allow-all-commands: ${missingInAcl.join(', ')}`);
   if (extraInAcl.length) stats.aclDiscrepancies.push(`allow-all-commands 存在冗余无效命令: ${extraInAcl.join(', ')}`);
   if (invalidAppWin.length) stats.aclDiscrepancies.push(`allow-app-window-commands 存在无效命令: ${invalidAppWin.join(', ')}`);
   if (invalidLan.length) stats.aclDiscrepancies.push(`LAN_ALLOWED_COMMANDS 存在未注册命令: ${invalidLan.join(', ')}`);
+  if (forbiddenInAppWin.length) stats.aclDiscrepancies.push(`allow-app-window-commands 越权包含管理命令: ${forbiddenInAppWin.join(', ')}`);
+  if (forbiddenInLan.length) stats.aclDiscrepancies.push(`LAN_ALLOWED_COMMANDS 越权包含管理命令: ${forbiddenInLan.join(', ')}`);
 
   if (fs.existsSync(ipcTsPath)) {
     const ipcContent = fs.readFileSync(ipcTsPath, 'utf8');
-    const ipcCmdRegex = /\bcall(?:<[^>]+>)?\(\s*'([^']+)'/g;
+    const ipcCmdRegex = /\bcall(?:<[^()]+>)?\(\s*'([^']+)'/g;
     const ipcCmds = [];
     let m;
     while ((m = ipcCmdRegex.exec(ipcContent)) !== null) {

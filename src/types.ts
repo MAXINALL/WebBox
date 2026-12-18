@@ -77,11 +77,15 @@ export interface MediaInfo {
 
 export interface PluginSettingField {
   key: string;
-  type: 'toggle' | 'select' | 'textarea' | 'number' | 'text';
+  type: 'toggle' | 'select' | 'textarea' | 'number' | 'text' | 'button';
   label: string;
   description?: string;
   default?: unknown;
+  min?: number;
+  max?: number;
   options?: Array<string | { label: string; value: string }>;
   rows?: number;
   placeholder?: string;
+  buttonText?: string;
+  onClick?: (currentValues: Record<string, unknown>) => void;
 }

@@ -201,6 +201,11 @@ interface WebBoxMedia {
   /** 系统音量 -1（发送系统音量键，非媒体会话音量） */
   volumeDown(): Promise<void>;
 
+  /** 列出当前系统活跃媒体会话 [appId, appName] */
+  getSessions(): Promise<Array<[string, string]>>;
+  /** 切换优先锁定的目标媒体会话（传 null 恢复自动跟随） */
+  setActiveSession(appId: string | null): Promise<void>;
+
   /**
    * 通用控制入口，直接透传 action 与可选 value。
    * @param action 控制动作名，如 'play' | 'pause' | 'next' | 'seek' | 'rate' | 'shuffle' | 'repeat' | 'volume_up' | 'volume_down' 等
@@ -214,40 +219,45 @@ interface RecommendationCard {
   appName: string;
   /** 打卡状态：false 为未打卡（正常呈现），true 为已完成（自动浅灰淡化展示） */
   completed?: boolean;
+  /** 可选图标 SVG 或内置图标名 */
+  icon?: string;
 }
 
 interface CardBadge {
-  appName: string; // 匹配的应用名称
-  badge: string;   // 气泡文本
-  color?: string;  // 背景颜色 CSS 值 (可选，默认主题色)
+  /** 优先按应用 ID 匹配（可选） */
+  appId?: string;
+  /** 匹配的应用名称 */
+  appName?: string;
+  /** 气泡文本 */
+  badge: string;
 }
 
 interface SidebarItem {
-  /** 侧边栏图标 (SVG 字符串或图标名称) */
-  icon?: string;
   /** 侧边栏项文本 (推荐长度为 6 ~ 8 个汉字，超出部分在 UI 上会被自动截断为 ...) */
   label: string;
   /** 点击回调函数 */
-  onClick: () => void;
+  onClick?: () => void;
 }
 
 interface SettingField {
   key: string;
-  type: 'toggle' | 'number' | 'select' | 'text' | 'button';
+  type: 'toggle' | 'number' | 'select' | 'text' | 'textarea' | 'button';
   label: string;
-  default?: any;
+  description?: string;
+  default?: unknown;
   min?: number;
   max?: number;
-  options?: string[];
+  rows?: number;
+  options?: Array<string | { label: string; value: string }>;
   placeholder?: string;
   buttonText?: string;
-  onClick?: (currentValues: Record<string, any>) => void;
+  onClick?: (currentValues: Record<string, unknown>) => void;
 }
 
 interface PluginSettingsSlot {
-  pluginName: string;                               // 必须与插件 manifest 中的 name 一致
-  getSchema: () => SettingField[];                  // 注册表单定义项
-  onSettingsChanged?: (values: Record<string, any>) => void; // 保存成功后的回调函数
+  pluginName: string;
+  getSchema: () => SettingField[];
+  onSettingsChanged?: (values: Record<string, unknown>) => void;
 }
 
 interface CardPreviewMountContext {
@@ -256,6 +266,8 @@ interface CardPreviewMountContext {
   iconSrc?: string | null;
   WebBox: WebBoxAPI;
   isPaused: () => boolean;
+  refresh: () => void;
+  onRefresh: (handler: () => void) => () => void;
 }
 
 interface CardPreviewEntry {
@@ -279,11 +291,20 @@ interface DashboardSlots {
     getItems: () => Promise<SidebarItem[]>;
   };
   'card-icons'?: {
-    getIcons?: () => Promise<Record<string, string>>;
+    getIcon?: (
+      appName: string,
+      app?: { id: string; name: string },
+    ) => Promise<string | null | undefined> | string | null | undefined;
   };
   'card-preview'?: {
-    getPreviews?: (appName: string) => Promise<CardPreviewEntry[]>;
-    getPreview?: (appName: string) => Promise<{ type?: string; html: string; css?: string } | null>;
+    getPreviews?: (
+      appName: string,
+      app?: { id: string; name: string },
+    ) => Promise<CardPreviewEntry[]>;
+    getPreview?: (
+      appName: string,
+      app?: { id: string; name: string },
+    ) => Promise<{ type?: string; html: string; css?: string } | null>;
   };
   settings: PluginSettingsSlot;
 }

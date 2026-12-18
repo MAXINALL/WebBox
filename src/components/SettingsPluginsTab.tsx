@@ -17,7 +17,7 @@ interface WebBoxWindowApi {
     write: (path: string, content: string) => Promise<void>;
   };
   dashboard?: {
-    slots?: {
+    slots?: Record<string, Array<{ pluginName: string }>> & {
       settings?: Array<{
         pluginName: string;
         getSchema?: () => PluginSettingField[];
@@ -31,18 +31,42 @@ function getWebBoxGlobal(): WebBoxWindowApi | undefined {
   return (globalThis as unknown as { WebBox?: WebBoxWindowApi }).WebBox;
 }
 
-async function ensurePluginScriptLoaded(name: string): Promise<boolean> {
+function clearPluginRegistrations(name: string) {
+  const slots = getWebBoxGlobal()?.dashboard?.slots;
+  if (slots) {
+    for (const key of Object.keys(slots)) {
+      const list = slots[key];
+      if (Array.isArray(list)) {
+        slots[key] = list.filter((entry) => entry?.pluginName !== name);
+      }
+    }
+  }
+  const win = globalThis as unknown as { WebBoxPlugins?: Record<string, unknown> };
+  if (win.WebBoxPlugins && Object.prototype.hasOwnProperty.call(win.WebBoxPlugins, name)) {
+    delete win.WebBoxPlugins[name];
+  }
+  const existingEl = document.querySelector(`script[data-plugin-name="${CSS.escape(name)}"]`);
+  if (existingEl) {
+    existingEl.remove();
+  }
+}
+
+async function ensurePluginScriptLoaded(name: string, forceReload = false): Promise<boolean> {
   const win = globalThis as unknown as {
     createPluginSandbox?: (w: unknown, n: string) => unknown;
     WebBox?: unknown;
     WebBoxPlugins?: Record<string, unknown>;
   };
-  if (win.WebBoxPlugins && Object.prototype.hasOwnProperty.call(win.WebBoxPlugins, name)) {
-    return false;
-  }
-  const selector = `script[data-plugin-name="${CSS.escape(name)}"]`;
-  if (document.querySelector(selector)) {
-    return false;
+  if (forceReload) {
+    clearPluginRegistrations(name);
+  } else {
+    if (win.WebBoxPlugins && Object.prototype.hasOwnProperty.call(win.WebBoxPlugins, name)) {
+      return false;
+    }
+    const selector = `script[data-plugin-name="${CSS.escape(name)}"]`;
+    if (document.querySelector(selector)) {
+      return false;
+    }
   }
   const jsCode = await api.getPluginScript(name);
   if (!jsCode || !win.createPluginSandbox || !win.WebBox) {
@@ -75,6 +99,7 @@ export function PluginsSettingsTab({
   const [pluginValues, setPluginValues] = useState<Record<string, unknown>>({});
 
   const loadSeqRef = useRef(0);
+  const prevReloadNonceRef = useRef(reloadNonce);
   const pluginValuesRef = useRef<Record<string, unknown>>({});
   const pendingSaveRef = useRef<{ timer: number; flush: () => Promise<void> } | null>(null);
 
@@ -86,7 +111,7 @@ export function PluginsSettingsTab({
     await pending.flush();
   }, []);
 
-  const loadPlugins = useCallback(async () => {
+  const loadPlugins = useCallback(async (forceReload = false) => {
     const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
@@ -108,7 +133,7 @@ export function PluginsSettingsTab({
       for (const plugin of list) {
         if (disabledList.includes(plugin.name)) continue;
         try {
-          const loaded = await ensurePluginScriptLoaded(plugin.name);
+          const loaded = await ensurePluginScriptLoaded(plugin.name, forceReload);
           if (loaded) loadedAnyNew = true;
         } catch (err) {
           console.warn(`[SettingsPluginsTab] 动态加载插件 ${plugin.name} 失败:`, err);
@@ -129,7 +154,9 @@ export function PluginsSettingsTab({
   }, [onPluginSettingsChanged]);
 
   useEffect(() => {
-    void loadPlugins();
+    const nonceChanged = prevReloadNonceRef.current !== reloadNonce;
+    prevReloadNonceRef.current = reloadNonce;
+    void loadPlugins(nonceChanged);
   }, [loadPlugins, reloadNonce]);
 
   useEffect(() => {
@@ -177,10 +204,10 @@ export function PluginsSettingsTab({
       if (!fsApi) {
         throw new Error('运行时文件桥接未就绪');
       }
-      await fsApi.write('_disabled_plugins.json', JSON.stringify(nextDisabled, null, 2));
       if (nextEnabled) {
-        await ensurePluginScriptLoaded(name);
+        await ensurePluginScriptLoaded(name, false);
       }
+      await fsApi.write('_disabled_plugins.json', JSON.stringify(nextDisabled, null, 2));
       onPluginsChanged();
     } catch (err) {
       setDisabled(prevDisabled);
@@ -320,10 +347,20 @@ export function PluginsSettingsTab({
                       onChange={(e) => savePluginField(editingPlugin, field.key, e.target.value, true)}
                       className="native-textarea mt-1"
                     />
+                  ) : field.type === 'button' ? (
+                    <button
+                      type="button"
+                      onClick={() => field.onClick?.(pluginValuesRef.current)}
+                      className="quiet-btn"
+                    >
+                      {field.buttonText || field.label}
+                    </button>
                   ) : (
                     <input
                       type={field.type === 'number' ? 'number' : 'text'}
                       value={String(val)}
+                      min={field.type === 'number' ? field.min : undefined}
+                      max={field.type === 'number' ? field.max : undefined}
                       placeholder={field.placeholder}
                       onChange={(e) => {
                         if (field.type === 'number') {

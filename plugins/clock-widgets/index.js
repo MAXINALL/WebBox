@@ -82,10 +82,12 @@
               if (!document.hidden) paint();
             };
             document.addEventListener('visibilitychange', onVis);
+            var unsubRefresh = typeof ctx.onRefresh === 'function' ? ctx.onRefresh(paint) : null;
 
             return function () {
               window.clearInterval(timer);
               document.removeEventListener('visibilitychange', onVis);
+              if (typeof unsubRefresh === 'function') unsubRefresh();
             };
           }
         }
