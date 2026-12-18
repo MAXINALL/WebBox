@@ -47,7 +47,7 @@
    - `default.json` capability 仅绑定主窗口 `"main"`；子应用窗口 `app_win_*` 通过 `capabilities/app-window.json` 仅授予 `allow-app-window-commands` 最小运行时子集，禁止向子窗口开放应用管理、目录打开或任意安装命令。
 2. **异步非阻塞铁律**：后端执行外部进程（PowerShell 或可执行文件）及媒体控制（GSMTC）时，严禁在 `async fn` 中直接调用阻塞的 `Command::output()` 或同步文件系统遍历，必须统一使用 `tokio::task::spawn_blocking` 派发。
 3. **宿主命令安全边界**：禁止暴露动态任意代码执行原语，外部系统命令必须由插件在 `manifest.json` 中声明式注册，参数必须结构化校验并通过 stdin / 环境变量传递。
-4. **存储路径沙箱隔离与系统文件保护**：所有文件读写必须通过 `get_shared_data_path` 进行相对路径/符号链接防穿越检查，严格限制在 `{config_dir}/shared_data/` 内；`_` 前缀系统保留文件仅允许主窗口写入与删除，局域网完全禁止读、写、列举 `_` 前缀文件。
+4. **存储路径沙箱隔离与系统文件保护**：所有文件读写必须通过 `get_shared_data_path` 进行相对路径/符号链接防穿越检查，严格限制在 `{config_dir}/shared_data/` 内；`_` 前缀系统保留文件仅允许主窗口（`"main"`）读写、删除、列举与探测，子应用窗口与局域网均严格禁止访问及过滤隐藏。
 5. **局域网网络隔离与白名单单源查表**：每个托管应用默认仅绑定 `127.0.0.1`，仅在显式开启 `lan_shared` 时切换绑定 `0.0.0.0`；`server.rs` 中的 `LAN_ALLOWED_COMMANDS` 是局域网暴露命令的唯一可信源，严禁在此列表之外放行高危管理命令。
 
 ---

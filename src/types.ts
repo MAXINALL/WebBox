@@ -73,6 +73,10 @@ export interface MediaInfo {
   status: string;
   thumbnail?: string | null;
   appName: string;
+  shuffle?: boolean;
+  repeatMode?: number;
+  playbackRate?: number;
+  controls?: Record<string, boolean>;
 }
 
 export interface PluginSettingField {

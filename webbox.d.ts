@@ -255,7 +255,7 @@ interface SettingField {
 }
 
 interface PluginSettingsSlot {
-  pluginName: string;
+  pluginName?: string;
   getSchema: () => SettingField[];
   onSettingsChanged?: (values: Record<string, unknown>) => void;
 }

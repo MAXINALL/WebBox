@@ -189,6 +189,60 @@ function analyzeCSS() {
   console.log(`- styles.css 总体积: ${rawCss.split('\n').length} 行 (${(rawCss.length / 1024).toFixed(1)} KB)`);
 }
 
+function findJsxInlineStyles(content) {
+  const hits = [];
+  const len = content.length;
+  for (let i = 0; i < len; i++) {
+    if (content[i] !== '<') continue;
+    const next = content[i + 1];
+    if (!next || !/[a-zA-Z]/.test(next)) continue;
+    // Skip TypeScript generic annotations like Foo<Bar> or Array<Record<...>>
+    const prev = i > 0 ? content[i - 1] : '';
+    if (/[a-zA-Z0-9_$)]/.test(prev)) continue;
+
+    let j = i + 1;
+    let braceDepth = 0;
+    let quote = null;
+    while (j < len) {
+      const ch = content[j];
+      if (quote) {
+        if (ch === '\\') {
+          j += 2;
+          continue;
+        }
+        if (ch === quote) quote = null;
+        j++;
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === '`') {
+        quote = ch;
+        j++;
+        continue;
+      }
+      if (ch === '{') {
+        braceDepth++;
+        j++;
+        continue;
+      }
+      if (ch === '}') {
+        if (braceDepth > 0) braceDepth--;
+        j++;
+        continue;
+      }
+      if (ch === '>' && braceDepth === 0) {
+        break;
+      }
+      if (braceDepth === 0 && /\sstyle\s*=\s*(?:"|'|\{)/.test(content.slice(j, j + 16))) {
+        hits.push(content.slice(i, Math.min(len, j + 28)).replace(/\s+/g, ' '));
+        break;
+      }
+      j++;
+    }
+    i = j;
+  }
+  return hits;
+}
+
 // 2. 扫描前端业务模块架构与异味
 function analyzeJS() {
   logSection('2. TypeScript / React 架构、单文件体量与内联样式检查');
@@ -211,17 +265,15 @@ function analyzeJS() {
       stats.largeFiles.push({ file: name, lines: lines.length });
     }
 
-    // 检查 HTML style="..." 以及 JSX style={...}（排除 TS 接口/对象类型注释如 { style?: ... }）
-    const inlineStyleRegex = /<[a-zA-Z][^>]*\sstyle\s*=\s*(?:"[^"]*"|'[^']*'|\{)/g;
-    let match;
-    let fileInlineStyles = 0;
-    while ((match = inlineStyleRegex.exec(content)) !== null) {
-      fileInlineStyles++;
-      stats.inlineStylesInJS.push({ file: name, snippet: match[0].slice(0, 60) });
+    const jsxHits = findJsxInlineStyles(content);
+    let fileInlineStyles = jsxHits.length;
+    for (const snippet of jsxHits) {
+      stats.inlineStylesInJS.push({ file: name, snippet });
     }
 
     // 检查模板字符串中拼接 style="..."
     const tplStyleRegex = /\sstyle\s*=\s*["']([^"']+)["']/g;
+    let match;
     while ((match = tplStyleRegex.exec(content)) !== null) {
       fileInlineStyles++;
       stats.inlineStylesInJS.push({ file: name, snippet: match[0].slice(0, 60) });

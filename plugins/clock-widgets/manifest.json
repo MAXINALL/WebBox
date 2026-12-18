@@ -2,6 +2,6 @@
   "name": "clock-widgets",
   "displayName": "3D 时钟小组件",
   "version": "1.0.0",
-  "description": "为「全屏3D时钟」卡片提供主面板实时微缩走动时钟小组件预览（包含3D翻牌/极简表盘/荧光数码），在主面板一瞥即看时间。",
+  "description": "为「全屏3D时钟」卡片提供主面板实时数字时钟与日期星期小组件预览。",
   "main": "index.js"
 }

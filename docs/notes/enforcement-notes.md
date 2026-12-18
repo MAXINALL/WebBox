@@ -23,7 +23,7 @@
 
 ## 三、局域网服务与文件安全规范（来源：docs/design/system-architecture.md）
 
-1. **存储路径沙箱隔离与 `_` 系统文件门禁**：所有文件读写必须通过 `get_shared_data_path` 执行分量与符号链接防穿越检查，严格限制在 `{config_dir}/shared_data/` 内；`_` 前缀系统保留文件仅允许主窗口写入/删除，局域网端全面拦截读写与列举。
+1. **存储路径沙箱隔离与 `_` 系统文件门禁**：所有文件读写必须通过 `get_shared_data_path` 执行分量与符号链接防穿越检查，严格限制在 `{config_dir}/shared_data/` 内；`_` 前缀系统保留文件仅允许主窗口（`"main"`）访问，子应用窗口与局域网端全面拦截读/写/删/探测并过滤列举。
 2. **默认本地绑定与局域网白名单**：应用 HTTP 服务默认仅绑定 `127.0.0.1`，仅在显式开启 `lan_shared` 时重启并绑定 `0.0.0.0`；`server.rs` 中的 `LAN_ALLOWED_COMMANDS` 是局域网暴露命令的唯一可信源，且 `/api/invoke` 在 `lan_shared == false` 时一律拒绝。
 
 ## 四、系统日志与错误监控规范（来源：src-tauri/src/logger.rs）

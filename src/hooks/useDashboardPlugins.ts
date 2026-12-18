@@ -111,6 +111,7 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
   const previewSettingsRef = useRef<Record<string, string>>({});
   const appsRef = useRef(apps);
   appsRef.current = apps;
+  const metaSeqRef = useRef(0);
 
   const refreshPlugins = useCallback(() => {
     setRefreshTick((t) => t + 1);
@@ -131,6 +132,7 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
 
   const loadMetadataSlots = useCallback(
     async (targetApps: AppMeta[], disabledList: string[], isCurrent: () => boolean) => {
+      const seq = ++metaSeqRef.current;
       const wb = getWebBoxApi();
       const slots = wb?.dashboard?.slots || {};
       const recSlots = (slots.recommendations || []).filter(
@@ -192,7 +194,7 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
         }
       }
 
-      if (!isCurrent()) return recIconMap;
+      if (!isCurrent() || seq !== metaSeqRef.current) return recIconMap;
       setBadgesByAppId(nextBadgesByAppId);
       setRecommendations(recs.filter((r) => !r.completed));
       setSidebarItems(extraItems);

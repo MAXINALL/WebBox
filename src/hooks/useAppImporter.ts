@@ -7,6 +7,7 @@ import type { AppMeta, SettingsTab } from '@/types';
 type ConflictAction = 'overwrite' | 'rename' | 'cancel';
 
 interface ConflictItem {
+  id: number;
   name: string;
   resolve: (action: ConflictAction) => void;
 }
@@ -63,12 +64,14 @@ export function useAppImporter({
 }) {
   const [dragHover, setDragHover] = useState(false);
   const [conflictQueue, setConflictQueue] = useState<ConflictItem[]>([]);
+  const conflictSeqRef = useRef(0);
 
   const askConflict = useCallback(
     (name: string): Promise<ConflictAction> =>
       new Promise((resolve) => {
         let settled = false;
         const item: ConflictItem = {
+          id: ++conflictSeqRef.current,
           name,
           resolve: (action) => {
             if (settled) return;

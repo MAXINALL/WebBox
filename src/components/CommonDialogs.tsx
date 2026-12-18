@@ -89,9 +89,11 @@ export function LanShareDialog({
 }
 
 export function ConflictDialog({
+  pendingKey,
   pendingName,
   onResolve,
 }: {
+  pendingKey?: number | null;
   pendingName: string | null;
   onResolve: (action: 'overwrite' | 'rename' | 'cancel') => void;
 }) {
@@ -99,7 +101,7 @@ export function ConflictDialog({
 
   useEffect(() => {
     didActRef.current = false;
-  }, [pendingName]);
+  }, [pendingKey, pendingName]);
 
   const act = (action: 'overwrite' | 'rename' | 'cancel') => {
     if (didActRef.current) return;

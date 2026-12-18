@@ -282,6 +282,7 @@ export default function App() {
       />
 
       <ConflictDialog
+        pendingKey={conflictState?.id ?? null}
         pendingName={conflictState?.name || null}
         onResolve={(action) => conflictState?.resolve(action)}
       />
