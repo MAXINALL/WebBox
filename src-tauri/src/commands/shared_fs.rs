@@ -11,14 +11,15 @@ const MAX_SHARED_DATA_BYTES: usize = 10 * 1024 * 1024;
 pub fn get_shared_data_path(filename: &str) -> Result<PathBuf, String> {
     let trimmed = filename.trim();
     if trimmed.is_empty()
+        || filename != trimmed
         || trimmed == "."
-        || filename.contains("..")
-        || filename.contains(':')
-        || filename.starts_with('/')
-        || filename.starts_with('\\')
+        || trimmed.contains("..")
+        || trimmed.contains(':')
+        || trimmed.starts_with('/')
+        || trimmed.starts_with('\\')
         || trimmed.split(['/', '\\']).any(|seg| seg == "." || seg == "..")
     {
-        return Err("非法文件名：禁止空路径、点目录、路径穿越或根目录访问".to_string());
+        return Err("非法文件名：禁止空路径、首尾空白、点目录、路径穿越或根目录访问".to_string());
     }
 
     let rel = Path::new(trimmed);
@@ -65,8 +66,12 @@ pub fn get_shared_data_path(filename: &str) -> Result<PathBuf, String> {
 /// 判断相对路径是否命中下划线开头的系统保留文件或目录（如 `_schedules.json`、`_plugin_settings/...`）
 pub fn is_system_reserved_file(filename: &str) -> bool {
     filename
+        .trim()
         .split(['/', '\\'])
-        .any(|part| !part.is_empty() && part.starts_with('_'))
+        .any(|part| {
+            let p = part.trim();
+            !p.is_empty() && p.starts_with('_')
+        })
 }
 
 fn write_shared_data_sync(filename: &str, content: &str) -> Result<(), String> {
@@ -253,8 +258,16 @@ pub async fn shared_data_exists_lan(filename: String) -> Result<bool, String> {
 
 #[tauri::command]
 pub async fn get_shared_data_base_path() -> Result<String, String> {
-    let base_dir = crate::config::config_dir().join("shared_data");
-    Ok(base_dir.to_string_lossy().to_string())
+    tokio::task::spawn_blocking(|| {
+        let base_dir = crate::config::config_dir().join("shared_data");
+        if !base_dir.exists() {
+            std::fs::create_dir_all(&base_dir)
+                .map_err(|e| format!("创建共享目录失败: {}", e))?;
+        }
+        Ok(base_dir.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| format!("读取共享目录路径任务失败: {}", e))?
 }
 
 #[cfg(test)]
@@ -264,6 +277,9 @@ mod tests {
     #[test]
     fn system_reserved_file_detection() {
         assert!(is_system_reserved_file("_schedules.json"));
+        assert!(is_system_reserved_file(" _schedules.json"));
+        assert!(is_system_reserved_file("\t_disabled_plugins.json"));
+        assert!(is_system_reserved_file("sub/ _secret.json"));
         assert!(is_system_reserved_file("_disabled_plugins.json"));
         assert!(is_system_reserved_file("_plugin_settings/clock.json"));
         assert!(is_system_reserved_file(r"sub\_hidden.json"));
@@ -275,6 +291,9 @@ mod tests {
     fn shared_data_path_blocks_traversal_and_dot() {
         assert!(get_shared_data_path("").is_err());
         assert!(get_shared_data_path("   ").is_err());
+        assert!(get_shared_data_path(" _schedules.json").is_err());
+        assert!(get_shared_data_path("\t_disabled_plugins.json").is_err());
+        assert!(get_shared_data_path("notes.json ").is_err());
         assert!(get_shared_data_path(".").is_err());
         assert!(get_shared_data_path("./foo.json").is_err());
         assert!(get_shared_data_path("sub/./foo.json").is_err());

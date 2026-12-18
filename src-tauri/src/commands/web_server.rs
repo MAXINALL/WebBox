@@ -39,20 +39,21 @@ pub async fn start_app(
 ) -> Result<StartResult, String> {
     validate_app_id(&id)?;
 
-    {
+    let existing = {
         let running = servers.running.lock().await;
-        if let Some(app) = running.get(&id) {
-            let lan_url = if app.lan_shared {
-                crate::server::get_local_ip().map(|ip| format!("http://{}:{}", ip, app.port))
-            } else {
-                None
-            };
-            return Ok(StartResult {
-                port: app.port,
-                url: app.url.clone(),
-                lan_url,
-            });
-        }
+        running.get(&id).map(|app| (app.port, app.url.clone(), app.lan_shared))
+    };
+    if let Some((port, url, lan_shared)) = existing {
+        let lan_url = if lan_shared {
+            tokio::task::spawn_blocking(crate::server::get_local_ip)
+                .await
+                .ok()
+                .flatten()
+                .map(|ip| format!("http://{}:{}", ip, port))
+        } else {
+            None
+        };
+        return Ok(StartResult { port, url, lan_url });
     }
 
     let (path, entry, requested_port) = {
@@ -65,15 +66,22 @@ pub async fn start_app(
         (app.path.clone(), app.entry.clone(), app.port.unwrap_or(0))
     };
 
-    let fs_path = std::path::Path::new(&path);
-    if !fs_path.exists() {
-        return Err(format!("应用目录不存在: {}", path));
-    }
-    if !fs_path.join(&entry).exists() {
-        return Err(format!("应用入口文件不存在: {}", entry));
-    }
+    let check_path = path.clone();
+    let check_entry = entry.clone();
+    tokio::task::spawn_blocking(move || -> Result<(), String> {
+        let fs_path = std::path::Path::new(&check_path);
+        if !fs_path.exists() {
+            return Err(format!("应用目录不存在: {}", check_path));
+        }
+        if !fs_path.join(&check_entry).exists() {
+            return Err(format!("应用入口文件不存在: {}", check_entry));
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("校验应用路径任务失败: {}", e))??;
 
-    let (port, handle) = crate::server::spawn_server(
+    let (port, handle, shutdown_tx) = crate::server::spawn_server(
         &path,
         &entry,
         requested_port,
@@ -94,32 +102,55 @@ pub async fn start_app(
 
     let url = format!("http://127.0.0.1:{}", port);
 
-    {
+    let (duplicate_running, extra_server) = {
         let mut running = servers.running.lock().await;
         if let Some(app) = running.get(&id) {
-            handle.abort();
-            let lan_url = if app.lan_shared {
-                crate::server::get_local_ip().map(|ip| format!("http://{}:{}", ip, app.port))
-            } else {
-                None
-            };
-            return Ok(StartResult {
-                port: app.port,
-                url: app.url.clone(),
-                lan_url,
-            });
+            (
+                Some((app.port, app.url.clone(), app.lan_shared)),
+                Some(crate::server::RunningApp {
+                    id: id.clone(),
+                    port,
+                    url: url.clone(),
+                    handle,
+                    shutdown_tx: Some(shutdown_tx),
+                    lan_shared: false,
+                }),
+            )
+        } else {
+            running.insert(
+                id.clone(),
+                crate::server::RunningApp {
+                    id: id.clone(),
+                    port,
+                    url: url.clone(),
+                    handle,
+                    shutdown_tx: Some(shutdown_tx),
+                    lan_shared: false,
+                },
+            );
+            (None, None)
         }
+    };
 
-        running.insert(
-            id.clone(),
-            crate::server::RunningApp {
-                id: id.clone(),
-                port,
-                url: url.clone(),
-                handle,
-                lan_shared: false,
-            },
-        );
+    if let Some(extra) = extra_server {
+        crate::server::stop_running_app(extra).await;
+    }
+
+    if let Some((existing_port, existing_url, existing_lan)) = duplicate_running {
+        let lan_url = if existing_lan {
+            tokio::task::spawn_blocking(crate::server::get_local_ip)
+                .await
+                .ok()
+                .flatten()
+                .map(|ip| format!("http://{}:{}", ip, existing_port))
+        } else {
+            None
+        };
+        return Ok(StartResult {
+            port: existing_port,
+            url: existing_url,
+            lan_url,
+        });
     }
 
     let owned_cfg_to_save = {
@@ -165,19 +196,18 @@ pub async fn stop_app(
     app_handle: AppHandle,
 ) -> Result<(), String> {
     validate_app_id(&id)?;
-    let stopped_port = {
+    let removed = {
         let mut running = servers.running.lock().await;
-        running.remove(&id).map(|app| {
-            app.handle.abort();
-            app.port
-        })
+        running.remove(&id)
     };
 
-    if let Some(port) = stopped_port {
+    if let Some(app) = removed {
+        let stopped_port = app.port;
+        crate::server::stop_running_app(app).await;
         crate::logger::log_message(
             "info",
             "APP_SERVER",
-            &format!("应用服务已停止: ID={}, 原端口={}", id, port),
+            &format!("应用服务已停止: ID={}, 原端口={}", id, stopped_port),
         );
         emit_running_changed(&app_handle);
     }
@@ -193,27 +223,38 @@ pub async fn stop_app(
 pub async fn get_running_apps(
     servers: State<'_, ServerManager>,
 ) -> Result<Vec<RunningInfo>, String> {
-    let running = servers.running.lock().await;
-    let has_lan = running.values().any(|a| a.lan_shared);
+    let snapshot: Vec<(String, u16, String, bool)> = {
+        let running = servers.running.lock().await;
+        running
+            .values()
+            .map(|app| (app.id.clone(), app.port, app.url.clone(), app.lan_shared))
+            .collect()
+    };
+
+    let has_lan = snapshot.iter().any(|(_, _, _, shared)| *shared);
     let local_ip = if has_lan {
-        crate::server::get_local_ip()
+        tokio::task::spawn_blocking(crate::server::get_local_ip)
+            .await
+            .ok()
+            .flatten()
     } else {
         None
     };
-    let list = running
-        .values()
-        .map(|app| {
-            let lan_url = if app.lan_shared {
-                local_ip.as_ref().map(|ip| format!("http://{}:{}", ip, app.port))
+
+    let list = snapshot
+        .into_iter()
+        .map(|(id, port, url, lan_shared)| {
+            let lan_url = if lan_shared {
+                local_ip.as_ref().map(|ip| format!("http://{}:{}", ip, port))
             } else {
                 None
             };
             RunningInfo {
-                id: app.id.clone(),
-                port: app.port,
-                url: app.url.clone(),
+                id,
+                port,
+                url,
                 lan_url,
-                lan_shared: app.lan_shared,
+                lan_shared,
             }
         })
         .collect();
@@ -238,58 +279,67 @@ pub async fn set_app_lan_share(
             running.remove(&id)
         };
         if let Some(app) = removed {
-            app.handle.abort();
+            let port = app.port;
+            crate::server::stop_running_app(app).await;
             crate::logger::log_message(
                 "info",
                 "APP_SERVER",
-                &format!("局域网共享已关闭，回收应用服务: ID={}, 端口={}", id, app.port),
+                &format!("局域网共享已关闭，回收应用服务: ID={}, 端口={}", id, port),
             );
             emit_running_changed(&app_handle);
         }
         return Ok(());
     }
 
-    let current = {
-        let running = servers.running.lock().await;
-        running.get(&id).map(|a| (a.port, a.lan_shared))
+    let old_app = {
+        let mut running = servers.running.lock().await;
+        match running.get(&id) {
+            None => return Ok(()),
+            Some(app) if app.lan_shared == shared => return Ok(()),
+            _ => running.remove(&id),
+        }
     };
 
-    let Some((port, prev_shared)) = current else {
+    let Some(old_app) = old_app else {
         return Ok(());
     };
-    if prev_shared == shared {
-        return Ok(());
-    }
+    let port = old_app.port;
+    let prev_shared = old_app.lan_shared;
 
-    let (path, entry) = {
+    let (path, entry) = match {
         let cfg = config.lock().await;
-        let app = cfg
-            .apps
+        cfg.apps
             .iter()
             .find(|a| a.id == id)
-            .ok_or_else(|| format!("找不到应用: {}", id))?;
-        (app.path.clone(), app.entry.clone())
+            .map(|a| (a.path.clone(), a.entry.clone()))
+            .ok_or_else(|| format!("找不到应用: {}", id))
+    } {
+        Ok(pair) => pair,
+        Err(e) => {
+            let mut running = servers.running.lock().await;
+            running.insert(id.clone(), old_app);
+            return Err(e);
+        }
     };
 
-    // 先停止旧监听再以同端口按新绑定地址（127.0.0.1 / 0.0.0.0）重建，保证网络隔离开关真实生效
-    {
-        let running = servers.running.lock().await;
-        if let Some(app) = running.get(&id) {
-            app.handle.abort();
-        }
-    }
+    // 先彻底停止并等待旧 TcpListener 释放，再以目标绑定地址（127.0.0.1 / 0.0.0.0）重建
+    crate::server::stop_running_app(old_app).await;
 
     match crate::server::spawn_server(&path, &entry, port, shared, app_handle.clone()).await {
-        Ok((bound_port, new_handle)) => {
+        Ok((bound_port, new_handle, shutdown_tx)) => {
             let mut running = servers.running.lock().await;
-            if let Some(app) = running.get_mut(&id) {
-                app.handle = new_handle;
-                app.port = bound_port;
-                app.url = format!("http://127.0.0.1:{}", bound_port);
-                app.lan_shared = shared;
-            } else {
-                new_handle.abort();
-            }
+            running.insert(
+                id.clone(),
+                crate::server::RunningApp {
+                    id: id.clone(),
+                    port: bound_port,
+                    url: format!("http://127.0.0.1:{}", bound_port),
+                    handle: new_handle,
+                    shutdown_tx: Some(shutdown_tx),
+                    lan_shared: shared,
+                },
+            );
+            drop(running);
             emit_running_changed(&app_handle);
             crate::logger::log_message(
                 "info",
@@ -299,16 +349,23 @@ pub async fn set_app_lan_share(
             Ok(())
         }
         Err(e) => {
-            // 绑定失败时尝试恢复原模式监听，避免服务意外掉线
-            if let Ok((fallback_port, fallback_handle)) =
+            if let Ok((fallback_port, fallback_handle, fallback_tx)) =
                 crate::server::spawn_server(&path, &entry, port, prev_shared, app_handle.clone()).await
             {
                 let mut running = servers.running.lock().await;
-                if let Some(app) = running.get_mut(&id) {
-                    app.handle = fallback_handle;
-                    app.port = fallback_port;
-                }
+                running.insert(
+                    id.clone(),
+                    crate::server::RunningApp {
+                        id: id.clone(),
+                        port: fallback_port,
+                        url: format!("http://127.0.0.1:{}", fallback_port),
+                        handle: fallback_handle,
+                        shutdown_tx: Some(fallback_tx),
+                        lan_shared: prev_shared,
+                    },
+                );
             }
+            emit_running_changed(&app_handle);
             Err(format!("切换局域网监听地址失败: {}", e))
         }
     }
@@ -528,24 +585,21 @@ pub async fn open_app_window(
                     lbl != &closed_label && (lbl == "main" || lbl.starts_with("app_win_"))
                 });
 
-                let should_stop = {
+                let removed_app = {
                     let servers = app_handle.state::<ServerManager>();
                     let mut running = servers.running.lock().await;
                     let stop_it = is_shortcut
                         || running.get(&id).map(|a| !a.lan_shared).unwrap_or(false);
                     if stop_it {
-                        if let Some(app) = running.remove(&id) {
-                            app.handle.abort();
-                            Some(app.port)
-                        } else {
-                            None
-                        }
+                        running.remove(&id)
                     } else {
                         None
                     }
                 };
 
-                if let Some(port) = should_stop {
+                if let Some(app) = removed_app {
+                    let port = app.port;
+                    crate::server::stop_running_app(app).await;
                     crate::logger::log_message(
                         "info",
                         "APP_SERVER",

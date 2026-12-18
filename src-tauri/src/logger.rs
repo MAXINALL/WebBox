@@ -176,7 +176,9 @@ pub async fn clear_logs() -> Result<(), String> {
 
 #[tauri::command]
 pub async fn open_logs_folder(app_handle: tauri::AppHandle) -> Result<(), String> {
-    let log_dir = get_log_dir();
+    let log_dir = tokio::task::spawn_blocking(get_log_dir)
+        .await
+        .map_err(|e| format!("准备日志目录任务失败: {}", e))?;
     if let Some(path_str) = log_dir.to_str() {
         app_handle
             .opener()

@@ -136,8 +136,12 @@ pub async fn add_app(
         let mut cfg = config.lock().await;
         cfg.apps.retain(|a| a.id != id);
         drop(cfg);
-        let target_dir = crate::config::config_dir().join("imported_apps").join(&id);
-        let _ = std::fs::remove_dir_all(&target_dir);
+        let rollback_id = id.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            let target_dir = crate::config::config_dir().join("imported_apps").join(&rollback_id);
+            let _ = std::fs::remove_dir_all(&target_dir);
+        })
+        .await;
         return Err(err);
     }
 
@@ -319,12 +323,13 @@ pub async fn update_app(
         registered_entry = Some(r_entry);
     }
 
-    let (app_result, owned_cfg_opt) = {
+    let (app_result, owned_cfg_opt, prev_app_opt) = {
         let mut cfg = config.lock().await;
         let pos = cfg.apps.iter().position(|a| a.id == id)
             .ok_or_else(|| format!("找不到应用: {}", id))?;
 
-        let mut app = cfg.apps[pos].clone();
+        let prev_app = cfg.apps[pos].clone();
+        let mut app = prev_app.clone();
         let mut changed = false;
         if let Some(n) = name {
             if app.name != n {
@@ -373,13 +378,23 @@ pub async fn update_app(
         } else {
             None
         };
-        (app, owned)
+        (app, owned, if changed { Some(prev_app) } else { None })
     };
 
     if let Some(owned_cfg) = owned_cfg_opt {
-        tokio::task::spawn_blocking(move || crate::config::save_config(&owned_cfg))
+        let save_res = tokio::task::spawn_blocking(move || crate::config::save_config(&owned_cfg))
             .await
-            .map_err(|e| format!("保存应用配置任务失败: {}", e))??;
+            .map_err(|e| format!("保存应用配置任务失败: {}", e))
+            .and_then(|r| r);
+        if let Err(err) = save_res {
+            if let Some(prev_app) = prev_app_opt {
+                let mut cfg = config.lock().await;
+                if let Some(slot) = cfg.apps.iter_mut().find(|a| a.id == id) {
+                    *slot = prev_app;
+                }
+            }
+            return Err(err);
+        }
     }
 
     Ok(app_result)

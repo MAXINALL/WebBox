@@ -16,9 +16,23 @@ use tokio::task::JoinHandle;
 pub struct RunningApp {
     pub id: String,
     pub port: u16,
-    pub url: String,            // "http://127.0.0.1:{port}"
-    pub handle: JoinHandle<()>, // Tokio 任务句柄，用于精确销毁
-    pub lan_shared: bool,       // 局域网共享开启时绑定 0.0.0.0 并保持后台常驻
+    pub url: String,                                       // "http://127.0.0.1:{port}"
+    pub handle: JoinHandle<()>,                            // Tokio 任务句柄，用于等待与回收
+    pub shutdown_tx: Option<tokio::sync::oneshot::Sender<()>>, // 优雅停机通知通道，确保 TcpListener 释放
+    pub lan_shared: bool,                                  // 局域网共享开启时绑定 0.0.0.0 并保持后台常驻
+}
+
+pub async fn stop_running_app(mut app: RunningApp) {
+    if let Some(tx) = app.shutdown_tx.take() {
+        let _ = tx.send(());
+    }
+    if tokio::time::timeout(std::time::Duration::from_millis(500), &mut app.handle)
+        .await
+        .is_err()
+    {
+        app.handle.abort();
+        let _ = (&mut app.handle).await;
+    }
 }
 
 #[derive(Clone)]
@@ -46,7 +60,7 @@ pub async fn spawn_server(
     requested_port: u16,
     lan_shared: bool,
     app_handle: tauri::AppHandle,
-) -> Result<(u16, JoinHandle<()>), String> {
+) -> Result<(u16, JoinHandle<()>, tokio::sync::oneshot::Sender<()>), String> {
     use std::net::SocketAddr;
 
     let host = if lan_shared { "0.0.0.0" } else { "127.0.0.1" };
@@ -84,13 +98,17 @@ pub async fn spawn_server(
         .layer(axum::middleware::from_fn(inject_bridge))
         .layer(axum::middleware::from_fn(print_request_log));
 
+    let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
     let handle = tokio::spawn(async move {
-        if let Err(e) = axum::serve(listener, router).await {
+        let server = axum::serve(listener, router).with_graceful_shutdown(async move {
+            let _ = shutdown_rx.await;
+        });
+        if let Err(e) = server.await {
             crate::logger::log_message("error", "APP_SERVER", &format!("Axum 服务异常退出: {:?}", e));
         }
     });
 
-    Ok((port, handle))
+    Ok((port, handle, shutdown_tx))
 }
 
 pub fn get_local_ip() -> Option<String> {
@@ -405,7 +423,7 @@ async fn handle_http_invoke(
                 params: serde_json::Value,
             }
             match serde_json::from_value::<Args>(payload.args) {
-                Ok(a) => crate::commands::run_plugin_host_command(a.plugin, a.command, a.params).await,
+                Ok(a) => crate::commands::invoke_plugin_command(a.plugin, a.command, a.params).await,
                 Err(e) => Err(format!("参数解析失败: {}", e)),
             }
         }

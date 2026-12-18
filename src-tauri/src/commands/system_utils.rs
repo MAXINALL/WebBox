@@ -190,7 +190,13 @@ pub fn get_initialization_script() -> String {
       },
       read: async (filename) => invoke('read_shared_data', { filename }),
       list: async (subdir) => invoke('list_shared_data', { subdir }),
-      remove: async (filename) => invoke('remove_shared_data', { filename }),
+      remove: async (filename) => {
+        const res = await invoke('remove_shared_data', { filename });
+        try {
+          invoke('notify_dashboard_updated').catch(function() {});
+        } catch (e) {}
+        return res;
+      },
       exists: async (filename) => invoke('shared_data_exists', { filename }),
       getBasePath: async () => invoke('get_shared_data_base_path')
     },
@@ -201,7 +207,7 @@ pub fn get_initialization_script() -> String {
           const urlParams = new URLSearchParams(window.location.search);
           const rawParams = urlParams.get('_webbox_params');
           if (!rawParams) return null;
-          const decoded = atob(rawParams);
+          const decoded = atob(rawParams.replace(/ /g, '+'));
           const utf8Decoder = new TextDecoder('utf-8');
           const u8arr = new Uint8Array(decoded.split('').map(c => c.charCodeAt(0)));
           return JSON.parse(utf8Decoder.decode(u8arr));
@@ -767,7 +773,9 @@ pub async fn set_active_media_session(app_id: Option<String>) -> Result<(), Stri
 #[tauri::command]
 pub async fn open_config_folder(app_handle: tauri::AppHandle) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    let config_dir = crate::config::config_dir();
+    let config_dir = tokio::task::spawn_blocking(crate::config::config_dir)
+        .await
+        .map_err(|e| format!("获取配置目录任务失败: {}", e))?;
     if let Some(path_str) = config_dir.to_str() {
         app_handle
             .opener()

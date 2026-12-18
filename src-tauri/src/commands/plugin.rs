@@ -184,11 +184,16 @@ pub async fn list_plugins() -> Result<Vec<serde_json::Value>, String> {
 #[tauri::command]
 pub async fn open_plugins_folder(app_handle: tauri::AppHandle) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    let plugins_dir = crate::config::config_dir().join("plugins");
-    if !plugins_dir.exists() {
-        std::fs::create_dir_all(&plugins_dir)
-            .map_err(|e| format!("无法创建插件目录: {}", e))?;
-    }
+    let plugins_dir = tokio::task::spawn_blocking(|| -> Result<std::path::PathBuf, String> {
+        let dir = crate::config::config_dir().join("plugins");
+        if !dir.exists() {
+            std::fs::create_dir_all(&dir)
+                .map_err(|e| format!("无法创建插件目录: {}", e))?;
+        }
+        Ok(dir)
+    })
+    .await
+    .map_err(|e| format!("准备插件目录任务失败: {}", e))??;
 
     if let Some(path_str) = plugins_dir.to_str() {
         app_handle
