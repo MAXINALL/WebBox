@@ -25,7 +25,7 @@ function detectSemanticKind(appName: string): SemanticKind {
   if (/(锻炼|运动|健康|健身|跑步|训练|workout|fit|health)/.test(n)) return 'activity';
   if (/(刷题|题库|客观题|试题|习题|考试|代码|开发|编程|code|quiz)/.test(n)) return 'code';
   if (/(专注|番茄|时钟|计时|倒计时|timer|clock)/.test(n)) return 'clock';
-  if (/(阅读|图书|小说|日记|英语|词汇|词|书|复习|学习|轮习|看板|book|note|study)/.test(n)) return 'book';
+  if (/(阅读|图书|小说|日记|英语|词汇|词|书|复习|学习|看板|book|note|study)/.test(n)) return 'book';
   if (/(账本|记账|财富|钱包|理财|money|budget)/.test(n)) return 'finance';
   if (/(工具|计算|转换|设置|配置|tool|calc)/.test(n)) return 'tool';
 

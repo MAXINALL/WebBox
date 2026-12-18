@@ -7,12 +7,8 @@ import { usePointerDragSort } from '@/hooks/usePointerDragSort';
 import type { AppMeta, RunningInfo } from '@/types';
 import { CardContextMenu, type ContextMenuState } from './CardContextMenu';
 import { AppEmblem, DotsGlyph, FolderGlyph, PlusGlyph } from './Icons';
-import {
-  NativeClockCardBody,
-  NativeMediaCardBody,
-  NativeStudyCardBody,
-  type NativeWidgetKind,
-} from './NativeWidgets';
+import { NativeClockCardBody, NativeMediaCardBody, type NativeWidgetKind } from './NativeWidgets';
+import { PluginCardBody, type PluginCardData } from './PluginCardWidget';
 
 interface AppGridProps {
   apps: AppMeta[];
@@ -23,6 +19,7 @@ interface AppGridProps {
   widgetsByAppId: Record<string, AppWidgetOption[]>;
   activeModeByAppId: Record<string, string>;
   activeNativeWidgetByAppId: Record<string, NativeWidgetKind>;
+  activePluginCardByAppId: Record<string, PluginCardData>;
   runningMap: Map<string, RunningInfo>;
   onLaunch: (app: AppMeta) => void;
   onImport: () => void;
@@ -45,6 +42,7 @@ export function AppGrid({
   widgetsByAppId,
   activeModeByAppId,
   activeNativeWidgetByAppId,
+  activePluginCardByAppId,
   runningMap,
   onLaunch,
   onImport,
@@ -161,13 +159,16 @@ export function AppGrid({
       );
     }
 
-    if (widgetKind === 'study') {
+    const pluginCard = activePluginCardByAppId[app.id];
+    if (pluginCard) {
       return (
-        <NativeStudyCardBody
+        <PluginCardBody
+          data={pluginCard}
           appName={app.name}
           iconSrc={icons[app.id]}
           pluginSvg={pluginIcons[app.id]}
           badges={badges}
+          featured={Boolean(app.pinned)}
         />
       );
     }

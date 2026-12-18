@@ -9,15 +9,12 @@ import {
   PrevTrackGlyph,
 } from './Icons';
 
-export { NativeStudyCardBody } from './StudyWidget';
-
-export type NativeWidgetKind = 'media' | 'clock' | 'study';
+export type NativeWidgetKind = 'media' | 'clock';
 
 export function detectNativeWidgetKind(appName: string): NativeWidgetKind | null {
   const n = (appName || '').toLowerCase();
   if (/(音乐|歌曲|歌单|音频|遥控|music|audio|player|spotify)/.test(n)) return 'media';
   if (/(时钟|番茄|专注|计时|倒计时|clock|timer)/.test(n)) return 'clock';
-  if (/(复习|轮习|学习看板|studyloop)/.test(n)) return 'study';
   return null;
 }
 

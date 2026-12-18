@@ -267,6 +267,28 @@ interface PluginSettingsSlot {
   onSettingsChanged?: (values: Record<string, any>) => void; // 保存成功后的回调函数
 }
 
+interface CardPreviewItem {
+  label: string;
+  state?: 'current' | 'done' | 'active' | 'idle';
+}
+
+interface CardPreviewCard {
+  type: 'card';
+  badge?: string;
+  meta?: string;
+  title: string;
+  subtitle?: string;
+  stat?: string;
+  statLabel?: string;
+  items?: CardPreviewItem[];
+}
+
+interface CardPreviewEntry {
+  id: string;
+  name: string;
+  render: () => Promise<CardPreviewCard | { type?: string; html: string } | null>;
+}
+
 interface DashboardSlots {
   recommendations: {
     getCards: () => Promise<RecommendationCard[]>;
@@ -281,6 +303,7 @@ interface DashboardSlots {
     getIcons?: () => Promise<Record<string, string>>;
   };
   'card-preview'?: {
+    getPreviews?: (appName: string) => Promise<CardPreviewEntry[]>;
     getPreview?: (appName: string) => Promise<{ html: string } | null>;
   };
   settings: PluginSettingsSlot;

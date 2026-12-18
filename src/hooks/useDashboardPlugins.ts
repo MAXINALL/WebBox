@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { detectNativeWidgetKind, type NativeWidgetKind } from '@/components/NativeWidgets';
+import { isPluginCardData, type PluginCardData } from '@/components/PluginCardWidget';
 import { isTauriRuntime } from '@/ipc';
 import type { AppMeta } from '@/types';
 
@@ -44,6 +45,16 @@ interface WebBoxDashboardApi {
         pluginName: string;
         getItems?: () => Promise<SidebarPluginItem[]>;
       }>;
+      'card-preview'?: Array<{
+        pluginName: string;
+        getPreviews?: (appName: string) => Promise<
+          Array<{
+            id: string;
+            name: string;
+            render?: () => Promise<unknown>;
+          }>
+        >;
+      }>;
     };
   };
 }
@@ -56,6 +67,7 @@ export interface DashboardPluginState {
   widgetsByAppId: Record<string, AppWidgetOption[]>;
   activeModeByAppId: Record<string, string>;
   activeNativeWidgetByAppId: Record<string, NativeWidgetKind>;
+  activePluginCardByAppId: Record<string, PluginCardData>;
   badgesByAppName: Record<string, string>;
   pluginIconsByAppId: Record<string, string>;
   recommendations: RecommendationItem[];
@@ -71,6 +83,9 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
   const [activeModeByAppId, setActiveModeByAppId] = useState<Record<string, string>>({});
   const [activeNativeWidgetByAppId, setActiveNativeWidgetByAppId] = useState<
     Record<string, NativeWidgetKind>
+  >({});
+  const [activePluginCardByAppId, setActivePluginCardByAppId] = useState<
+    Record<string, PluginCardData>
   >({});
   const [badgesByAppName, setBadgesByAppName] = useState<Record<string, string>>({});
   const [pluginIconsByAppId, setPluginIconsByAppId] = useState<Record<string, string>>({});
@@ -113,6 +128,9 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
         (s) => !disabledList.includes(s.pluginName),
       );
       const sidebarSlots = (slots['sidebar-items'] || []).filter(
+        (s) => !disabledList.includes(s.pluginName),
+      );
+      const previewSlots = (slots['card-preview'] || []).filter(
         (s) => !disabledList.includes(s.pluginName),
       );
 
@@ -161,6 +179,7 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
       const nextWidgets: Record<string, AppWidgetOption[]> = {};
       const nextModes: Record<string, string> = {};
       const nextNativeWidgets: Record<string, NativeWidgetKind> = {};
+      const nextPluginCards: Record<string, PluginCardData> = {};
       const nextIcons: Record<string, string> = {};
 
       await Promise.all(
@@ -190,25 +209,58 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
             }
           }
 
+          const options: AppWidgetOption[] = [];
+          const pluginRenderers = new Map<string, () => Promise<unknown>>();
+
           const nativeKind = detectNativeWidgetKind(app.name);
           const pluginEnabled =
-            nativeKind === 'study' ||
             (nativeKind === 'media' && !disabledList.includes('music-widgets')) ||
             (nativeKind === 'clock' && !disabledList.includes('clock-widgets'));
 
           if (nativeKind && pluginEnabled) {
-            const label =
-              nativeKind === 'media'
-                ? '媒体控制小组件'
-                : nativeKind === 'clock'
-                  ? '实时时钟小组件'
-                  : '复习看板小组件';
-            nextWidgets[app.id] = [{ id: nativeKind, name: label }];
+            const label = nativeKind === 'media' ? '媒体控制小组件' : '实时时钟小组件';
+            options.push({ id: nativeKind, name: label });
+          }
+
+          for (const slot of previewSlots) {
+            try {
+              const previews = await slot.getPreviews?.(app.name);
+              if (!Array.isArray(previews)) continue;
+              for (const item of previews) {
+                if (!item?.id || !item?.name || typeof item.render !== 'function') continue;
+                const optionId = `${slot.pluginName}:${item.id}`;
+                if (!options.some((o) => o.id === optionId)) {
+                  options.push({ id: optionId, name: item.name });
+                }
+                pluginRenderers.set(optionId, item.render);
+              }
+            } catch {
+              // ignore failing preview slot
+            }
+          }
+
+          if (options.length > 0) {
+            nextWidgets[app.id] = options;
             const preferred = savedPrefs[app.id];
-            const mode = preferred === 'icon' ? 'icon' : nativeKind;
+            const mode =
+              preferred === 'icon'
+                ? 'icon'
+                : preferred && options.some((o) => o.id === preferred)
+                  ? preferred
+                  : options[0].id;
             nextModes[app.id] = mode;
-            if (mode !== 'icon') {
-              nextNativeWidgets[app.id] = nativeKind;
+
+            if (mode === 'media' || mode === 'clock') {
+              nextNativeWidgets[app.id] = mode;
+            } else if (pluginRenderers.has(mode)) {
+              try {
+                const res = await pluginRenderers.get(mode)?.();
+                if (isPluginCardData(res)) {
+                  nextPluginCards[app.id] = res;
+                }
+              } catch {
+                // ignore failing plugin preview render
+              }
             }
           }
         }),
@@ -219,6 +271,7 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
       setWidgetsByAppId(nextWidgets);
       setActiveModeByAppId(nextModes);
       setActiveNativeWidgetByAppId(nextNativeWidgets);
+      setActivePluginCardByAppId(nextPluginCards);
       setBadgesByAppName(badgesMap);
       setPluginIconsByAppId(nextIcons);
       setRecommendations(recs.filter((r) => !r.completed));
@@ -242,6 +295,7 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
     const onVisibility = () => {
       if (!document.hidden) schedule();
     };
+    window.addEventListener('focus', schedule);
     document.addEventListener('visibilitychange', onVisibility);
 
     const unlisteners: Array<Promise<() => void>> = [];
@@ -252,6 +306,7 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
 
     return () => {
       window.clearTimeout(timer);
+      window.removeEventListener('focus', schedule);
       document.removeEventListener('visibilitychange', onVisibility);
       unlisteners.forEach((p) => {
         p.then((u) => u()).catch(() => {});
@@ -278,6 +333,7 @@ export function useDashboardPlugins(apps: AppMeta[]): DashboardPluginState {
     widgetsByAppId,
     activeModeByAppId,
     activeNativeWidgetByAppId,
+    activePluginCardByAppId,
     badgesByAppName,
     pluginIconsByAppId,
     recommendations,

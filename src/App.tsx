@@ -351,6 +351,7 @@ export default function App() {
                   widgetsByAppId={pluginState.widgetsByAppId}
                   activeModeByAppId={pluginState.activeModeByAppId}
                   activeNativeWidgetByAppId={pluginState.activeNativeWidgetByAppId}
+                  activePluginCardByAppId={pluginState.activePluginCardByAppId}
                   runningMap={runningMap}
                   onLaunch={(app) => void handleLaunchApp(app)}
                   onImport={() => void handleImportPicker()}
