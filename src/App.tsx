@@ -227,9 +227,7 @@ export default function App() {
                     pluginState.refreshPlugins();
                     void library.refreshData({ reloadAssets: false });
                   }}
-                  onPluginSettingsChanged={() => {
-                    pluginState.refreshPlugins();
-                  }}
+                  onPluginSettingsChanged={pluginState.refreshPlugins}
                 />
               ) : (
                 <DiagnosticsAboutTab onHeaderActionsChange={setSettingsHeaderActions} />

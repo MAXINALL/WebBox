@@ -232,7 +232,7 @@ function findJsxInlineStyles(content) {
       if (ch === '>' && braceDepth === 0) {
         break;
       }
-      if (braceDepth === 0 && /\sstyle\s*=\s*(?:"|'|\{)/.test(content.slice(j, j + 16))) {
+      if (braceDepth === 0 && /^\sstyle\s*=\s*(?:"|'|\{)/.test(content.slice(j, j + 16))) {
         hits.push(content.slice(i, Math.min(len, j + 28)).replace(/\s+/g, ' '));
         break;
       }

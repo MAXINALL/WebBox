@@ -102,6 +102,10 @@ export function PluginsSettingsTab({
   const prevReloadNonceRef = useRef(reloadNonce);
   const pluginValuesRef = useRef<Record<string, unknown>>({});
   const pendingSaveRef = useRef<{ timer: number; flush: () => Promise<void> } | null>(null);
+  const onPluginSettingsChangedRef = useRef(onPluginSettingsChanged);
+  onPluginSettingsChangedRef.current = onPluginSettingsChanged;
+  const onHeaderActionsChangeRef = useRef(onHeaderActionsChange);
+  onHeaderActionsChangeRef.current = onHeaderActionsChange;
 
   const flushPendingSave = useCallback(async () => {
     const pending = pendingSaveRef.current;
@@ -140,7 +144,7 @@ export function PluginsSettingsTab({
         }
       }
       if (loadedAnyNew && seq === loadSeqRef.current) {
-        onPluginSettingsChanged();
+        onPluginSettingsChangedRef.current();
       }
     } catch (err) {
       if (seq === loadSeqRef.current) {
@@ -151,7 +155,7 @@ export function PluginsSettingsTab({
         setLoading(false);
       }
     }
-  }, [onPluginSettingsChanged]);
+  }, []);
 
   useEffect(() => {
     const nonceChanged = prevReloadNonceRef.current !== reloadNonce;
@@ -166,7 +170,7 @@ export function PluginsSettingsTab({
   }, [flushPendingSave]);
 
   useEffect(() => {
-    onHeaderActionsChange?.(
+    onHeaderActionsChangeRef.current?.(
       <GlassButtonGroup
         size="sm"
         material="tinted"
@@ -187,9 +191,9 @@ export function PluginsSettingsTab({
       </GlassButtonGroup>,
     );
     return () => {
-      onHeaderActionsChange?.(null);
+      onHeaderActionsChangeRef.current?.(null);
     };
-  }, [loadPlugins, onHeaderActionsChange]);
+  }, [loadPlugins]);
 
   const togglePlugin = async (name: string, nextEnabled: boolean) => {
     const prevDisabled = disabled;
@@ -241,12 +245,12 @@ export function PluginsSettingsTab({
           (s) => s.pluginName === pluginName,
         );
         slot?.onSettingsChanged?.(values);
-        onPluginSettingsChanged();
+        onPluginSettingsChangedRef.current();
       } catch (err) {
         toast.error(`保存插件配置失败: ${err}`);
       }
     },
-    [onPluginSettingsChanged],
+    [],
   );
 
   const savePluginField = (pluginName: string, key: string, value: unknown, debounce: boolean) => {

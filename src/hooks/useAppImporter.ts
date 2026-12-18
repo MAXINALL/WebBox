@@ -85,6 +85,9 @@ export function useAppImporter({
     [],
   );
 
+  const refreshDataRef = useRef(refreshData);
+  refreshDataRef.current = refreshData;
+
   const addAppFromPath = useCallback(
     async (path: string, batchKnownNames?: Set<string>) => {
       try {
@@ -114,7 +117,7 @@ export function useAppImporter({
               const res = await api.startApp(existing.id);
               await api.openAppWindow(existing.id, res.url, existing.name);
             }
-            await refreshData();
+            await refreshDataRef.current();
             toast.success(`已覆盖更新「${existing.name}」`);
             return;
           }
@@ -127,7 +130,7 @@ export function useAppImporter({
           const entry = await api.detectEntry(path);
           await api.addApp(newName, path, entry);
           knownNames.add(newName.toLowerCase());
-          await refreshData();
+          await refreshDataRef.current();
           toast.success(`已添加「${newName}」`);
           return;
         }
@@ -135,13 +138,13 @@ export function useAppImporter({
         const entry = await api.detectEntry(path);
         await api.addApp(baseName, path, entry);
         knownNames.add(baseName.toLowerCase());
-        await refreshData();
+        await refreshDataRef.current();
         toast.success(`已添加「${baseName}」`);
       } catch (err) {
         toast.error(`导入失败: ${err}`);
       }
     },
-    [appsRef, askConflict, refreshData],
+    [appsRef, askConflict],
   );
 
   const onPluginInstalledRef = useRef(onPluginInstalled);
