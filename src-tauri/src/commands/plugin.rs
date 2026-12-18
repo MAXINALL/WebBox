@@ -255,6 +255,16 @@ pub fn resolve_plugin_entry_in(plugins_dir: &Path, name: &str) -> Result<PathBuf
     Ok(js_path)
 }
 
+pub fn read_disabled_plugins_sync() -> Vec<String> {
+    let disabled_path = crate::config::config_dir()
+        .join("shared_data")
+        .join("_disabled_plugins.json");
+    std::fs::read_to_string(disabled_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
+        .unwrap_or_default()
+}
+
 #[tauri::command]
 pub async fn get_plugin_script(name: String) -> Result<String, String> {
     tokio::task::spawn_blocking(move || {

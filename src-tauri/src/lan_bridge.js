@@ -153,17 +153,12 @@
   }
   window.createPluginSandbox = createPluginSandbox;
 
-  // 局域网模式下动态加载已启用插件（与 Tauri init 脚本中的插件注入逻辑对齐）。
+  // 局域网模式下动态加载已启用插件（list_plugins 已在服务端按禁用列表过滤）。
   (async function loadPluginsOverLan() {
     try {
       const plugins = await invoke('list_plugins');
-      let disabled = [];
-      try {
-        const raw = await WebBox.fs.read('_disabled_plugins.json');
-        disabled = raw ? JSON.parse(raw) : [];
-      } catch (e) {}
       for (const p of plugins) {
-        if (!p || disabled.includes(p.name)) continue;
+        if (!p || !p.name) continue;
         try {
           const jsCode = await invoke('get_plugin_script', { name: p.name });
           const pluginNameJson = JSON.stringify(p.name);

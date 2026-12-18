@@ -44,12 +44,14 @@ struct ServerState {
 /// 全局运行状态，用 Mutex 包装后注入 Tauri State
 pub struct ServerManager {
     pub running: tokio::sync::Mutex<HashMap<String, RunningApp>>,
+    pub window_epochs: tokio::sync::Mutex<HashMap<String, u64>>,
 }
 
 impl ServerManager {
     pub fn new() -> Self {
         Self {
             running: tokio::sync::Mutex::new(HashMap::new()),
+            window_epochs: tokio::sync::Mutex::new(HashMap::new()),
         }
     }
 }
@@ -293,27 +295,45 @@ async fn handle_http_invoke(
     }
 
     let result: Result<serde_json::Value, String> = match payload.cmd.as_str() {
-        "list_plugins" => crate::commands::list_plugins().await.map(|list| {
-            let sanitized = list
-                .into_iter()
-                .map(|mut item| {
-                    if let Some(obj) = item.as_object_mut() {
-                        obj.remove("_dir");
-                    }
-                    item
-                })
-                .collect();
-            serde_json::Value::Array(sanitized)
-        }),
+        "list_plugins" => {
+            let disabled = tokio::task::spawn_blocking(crate::commands::read_disabled_plugins_sync)
+                .await
+                .unwrap_or_default();
+            crate::commands::list_plugins().await.map(|list| {
+                let sanitized = list
+                    .into_iter()
+                    .filter(|item| {
+                        let name = item.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                        !disabled.iter().any(|d| d == name)
+                    })
+                    .map(|mut item| {
+                        if let Some(obj) = item.as_object_mut() {
+                            obj.remove("_dir");
+                        }
+                        item
+                    })
+                    .collect();
+                serde_json::Value::Array(sanitized)
+            })
+        }
         "get_plugin_script" => {
             #[derive(Deserialize)]
             struct Args {
                 name: String,
             }
             match serde_json::from_value::<Args>(payload.args) {
-                Ok(args) => crate::commands::get_plugin_script(args.name)
-                    .await
-                    .map(serde_json::Value::String),
+                Ok(args) => {
+                    let disabled = tokio::task::spawn_blocking(crate::commands::read_disabled_plugins_sync)
+                        .await
+                        .unwrap_or_default();
+                    if disabled.iter().any(|d| d == &args.name) {
+                        Err("该插件已禁用".to_string())
+                    } else {
+                        crate::commands::get_plugin_script(args.name)
+                            .await
+                            .map(serde_json::Value::String)
+                    }
+                }
                 Err(e) => Err(format!("参数解析失败: {}", e)),
             }
         }

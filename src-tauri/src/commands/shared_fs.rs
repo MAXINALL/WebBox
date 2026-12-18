@@ -188,8 +188,17 @@ pub async fn write_shared_data_lan(filename: String, content: String) -> Result<
         .map_err(|e| format!("写入任务失败: {}", e))?
 }
 
+fn shared_data_exists_sync(filename: &str) -> Result<bool, String> {
+    let _lock = SHARED_DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let path = get_shared_data_path(filename)?;
+    Ok(path.exists())
+}
+
 #[tauri::command]
-pub async fn read_shared_data(filename: String) -> Result<Option<String>, String> {
+pub async fn read_shared_data(filename: String, window: tauri::Window) -> Result<Option<String>, String> {
+    if window.label() != "main" && is_system_reserved_file(&filename) {
+        return Err("子应用窗口禁止读取系统保留文件".to_string());
+    }
     tokio::task::spawn_blocking(move || read_shared_data_sync(&filename))
         .await
         .map_err(|e| format!("读取任务失败: {}", e))?
@@ -200,12 +209,18 @@ pub async fn read_shared_data_lan(filename: String) -> Result<Option<String>, St
     if is_system_reserved_file(&filename) {
         return Err("局域网禁止读取系统保留文件".to_string());
     }
-    read_shared_data(filename).await
+    tokio::task::spawn_blocking(move || read_shared_data_sync(&filename))
+        .await
+        .map_err(|e| format!("读取任务失败: {}", e))?
 }
 
 #[tauri::command]
-pub async fn list_shared_data(subdir: Option<String>) -> Result<Vec<String>, String> {
-    tokio::task::spawn_blocking(move || list_shared_data_sync(subdir, false))
+pub async fn list_shared_data(
+    subdir: Option<String>,
+    window: tauri::Window,
+) -> Result<Vec<String>, String> {
+    let exclude_reserved = window.label() != "main";
+    tokio::task::spawn_blocking(move || list_shared_data_sync(subdir, exclude_reserved))
         .await
         .map_err(|e| format!("列举目录任务失败: {}", e))?
 }
@@ -238,14 +253,13 @@ pub async fn remove_shared_data_lan(filename: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn shared_data_exists(filename: String) -> Result<bool, String> {
-    tokio::task::spawn_blocking(move || {
-        let _lock = SHARED_DATA_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let path = get_shared_data_path(&filename)?;
-        Ok(path.exists())
-    })
-    .await
-    .map_err(|e| format!("检查文件存在任务失败: {}", e))?
+pub async fn shared_data_exists(filename: String, window: tauri::Window) -> Result<bool, String> {
+    if window.label() != "main" && is_system_reserved_file(&filename) {
+        return Err("子应用窗口禁止访问系统保留文件".to_string());
+    }
+    tokio::task::spawn_blocking(move || shared_data_exists_sync(&filename))
+        .await
+        .map_err(|e| format!("检查文件存在任务失败: {}", e))?
 }
 
 /// 局域网存在性检查入口：禁止探测系统保留文件
@@ -253,7 +267,9 @@ pub async fn shared_data_exists_lan(filename: String) -> Result<bool, String> {
     if is_system_reserved_file(&filename) {
         return Err("局域网禁止访问系统保留文件".to_string());
     }
-    shared_data_exists(filename).await
+    tokio::task::spawn_blocking(move || shared_data_exists_sync(&filename))
+        .await
+        .map_err(|e| format!("检查文件存在任务失败: {}", e))?
 }
 
 #[tauri::command]

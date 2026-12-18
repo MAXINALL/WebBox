@@ -433,8 +433,9 @@ pub async fn update_global_config(
     theme: Option<String>,
     config: State<'_, Mutex<AppConfig>>,
 ) -> Result<(), String> {
-    let owned_cfg = {
+    let (prev_cfg, owned_cfg) = {
         let mut cfg = config.lock().await;
+        let prev = (*cfg).clone();
         if let Some(cats) = custom_categories {
             cfg.custom_categories = cats;
         }
@@ -456,12 +457,19 @@ pub async fn update_global_config(
                 cfg.theme = Some(trimmed);
             }
         }
-        (*cfg).clone()
+        let next = (*cfg).clone();
+        (prev, next)
     };
 
-    tokio::task::spawn_blocking(move || crate::config::save_config(&owned_cfg))
+    let save_res = tokio::task::spawn_blocking(move || crate::config::save_config(&owned_cfg))
         .await
-        .map_err(|e| format!("保存全局配置任务失败: {}", e))??;
+        .map_err(|e| format!("保存全局配置任务失败: {}", e))
+        .and_then(|r| r);
+    if let Err(err) = save_res {
+        let mut cfg = config.lock().await;
+        *cfg = prev_cfg;
+        return Err(err);
+    }
     Ok(())
 }
 
@@ -470,33 +478,42 @@ pub async fn reorder_apps(
     ordered_ids: Vec<String>,
     config: State<'_, Mutex<AppConfig>>,
 ) -> Result<(), String> {
-    let mut cfg = config.lock().await;
+    let (prev_apps, owned_cfg) = {
+        let mut cfg = config.lock().await;
+        let prev_apps = cfg.apps.clone();
 
-    let map: std::collections::HashMap<String, AppMeta> =
-        cfg.apps.iter().map(|a| (a.id.clone(), a.clone())).collect();
+        let map: std::collections::HashMap<String, AppMeta> =
+            cfg.apps.iter().map(|a| (a.id.clone(), a.clone())).collect();
 
-    let mut seen = HashSet::with_capacity(cfg.apps.len());
-    let mut new_apps: Vec<AppMeta> = Vec::with_capacity(cfg.apps.len());
-    for id in ordered_ids.iter() {
-        if seen.insert(id.clone()) {
-            if let Some(app) = map.get(id) {
+        let mut seen = HashSet::with_capacity(cfg.apps.len());
+        let mut new_apps: Vec<AppMeta> = Vec::with_capacity(cfg.apps.len());
+        for id in ordered_ids.iter() {
+            if seen.insert(id.clone()) {
+                if let Some(app) = map.get(id) {
+                    new_apps.push(app.clone());
+                }
+            }
+        }
+        for app in cfg.apps.iter() {
+            if seen.insert(app.id.clone()) {
                 new_apps.push(app.clone());
             }
         }
-    }
-    for app in cfg.apps.iter() {
-        if seen.insert(app.id.clone()) {
-            new_apps.push(app.clone());
-        }
-    }
 
-    cfg.apps = new_apps;
-    let owned_cfg = (*cfg).clone();
-    drop(cfg);
+        cfg.apps = new_apps;
+        let next = (*cfg).clone();
+        (prev_apps, next)
+    };
 
-    tokio::task::spawn_blocking(move || crate::config::save_config(&owned_cfg))
+    let save_res = tokio::task::spawn_blocking(move || crate::config::save_config(&owned_cfg))
         .await
-        .map_err(|e| format!("保存排序任务失败: {}", e))??;
+        .map_err(|e| format!("保存排序任务失败: {}", e))
+        .and_then(|r| r);
+    if let Err(err) = save_res {
+        let mut cfg = config.lock().await;
+        cfg.apps = prev_apps;
+        return Err(err);
+    }
 
     Ok(())
 }

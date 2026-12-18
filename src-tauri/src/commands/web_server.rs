@@ -1,7 +1,10 @@
 use crate::config::{validate_app_id, AppConfig};
 use crate::server::ServerManager;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Mutex;
+
+static APP_WINDOW_SEQ: AtomicU64 = AtomicU64::new(1);
 
 #[derive(serde::Serialize, Clone)]
 pub struct StartResult {
@@ -436,6 +439,12 @@ pub async fn open_app_window(
 ) -> Result<(), String> {
     validate_app_id(&id)?;
     let window_label = format!("app_win_{}", id);
+    let win_seq = APP_WINDOW_SEQ.fetch_add(1, Ordering::Relaxed);
+    {
+        let servers = app_handle.state::<ServerManager>();
+        let mut epochs = servers.window_epochs.lock().await;
+        epochs.insert(id.clone(), win_seq);
+    }
 
     if let Some(win) = app_handle.get_webview_window(&window_label) {
         if url.contains("_webbox_params=") {
@@ -578,6 +587,20 @@ pub async fn open_app_window(
                             }
                         }
                     }
+                }
+
+                let is_latest_window_close = {
+                    let servers = app_handle.state::<ServerManager>();
+                    let mut epochs = servers.window_epochs.lock().await;
+                    if epochs.get(&id).copied() == Some(win_seq) {
+                        epochs.remove(&id);
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if !is_latest_window_close {
+                    return;
                 }
 
                 let is_shortcut = std::env::args().any(|x| x == "--open-app");

@@ -470,21 +470,23 @@ pub async fn restore_backup(
     if body_restored {
         let target_dir = crate::config::config_dir().join("imported_apps").join(&id);
         let new_path = target_dir.to_string_lossy().to_string();
-        let owned_cfg_to_save = {
+        let (owned_cfg_to_save, prev_app_opt) = {
             let mut cfg = config.lock().await;
             let mut to_save = None;
+            let mut prev_app = None;
             if let Some(app) = cfg.apps.iter_mut().find(|a| a.id == id) {
                 if app.path != new_path || app.thumbnail.is_some() {
+                    prev_app = Some(app.clone());
                     app.path = new_path;
                     app.thumbnail = None;
                     to_save = Some((*cfg).clone());
                 }
             }
-            to_save
+            (to_save, prev_app)
         };
 
         let id_for_cleanup = id.clone();
-        tokio::task::spawn_blocking(move || -> Result<(), String> {
+        let save_res = tokio::task::spawn_blocking(move || -> Result<(), String> {
             super::app_config::remove_custom_covers(&id_for_cleanup);
             if let Some(owned_cfg) = owned_cfg_to_save {
                 crate::config::save_config(&owned_cfg)?;
@@ -492,7 +494,18 @@ pub async fn restore_backup(
             Ok(())
         })
         .await
-        .map_err(|e| format!("清理并保存还原配置失败: {}", e))??;
+        .map_err(|e| format!("清理并保存还原配置失败: {}", e))
+        .and_then(|r| r);
+
+        if let Err(err) = save_res {
+            if let Some(prev_app) = prev_app_opt {
+                let mut cfg = config.lock().await;
+                if let Some(slot) = cfg.apps.iter_mut().find(|a| a.id == id) {
+                    *slot = prev_app;
+                }
+            }
+            return Err(err);
+        }
 
         if let Some(main_win) = app_handle.get_webview_window("main") {
             let _ = main_win.emit("thumbnail-updated", id);
