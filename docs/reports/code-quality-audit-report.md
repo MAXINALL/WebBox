@@ -23,8 +23,8 @@
 
 #### 问题 1.1：前端“上帝模块 (God Object)”巨石单文件
 *   **现象**：
-    - [src/main.js](file:///d:/Temp/Demo/WebAppBox/src/main.js) 行数达 **1790 行**。将“系统全局设置、插件管理、动态表单生成器、媒体播放器小组件、托盘菜单与生命周期、主界面插槽引擎、快捷键监听、拖拽导入”全部揉在同一个文件中。
-    - [src/apps.js](file:///d:/Temp/Demo/WebAppBox/src/apps.js) 行数达 **1051 行**。卡片 DOM 拼装、拖拽手势位移计算、右键菜单定位、冲突弹窗 Promise 处理混杂在一起。
+    - [src/main.js](../../src/main.js) 行数达 **1790 行**。将“系统全局设置、插件管理、动态表单生成器、媒体播放器小组件、托盘菜单与生命周期、主界面插槽引擎、快捷键监听、拖拽导入”全部揉在同一个文件中。
+    - [src/apps.js](../../src/apps.js) 行数达 **1051 行**。卡片 DOM 拼装、拖拽手势位移计算、右键菜单定位、冲突弹窗 Promise 处理混杂在一起。
 *   **影响**：严重违背单一职责原则（SRP），代码难以阅读、维护和进行单元测试，极易产生牵一发而动全身的隐蔽 Regression。
 
 #### 问题 1.2：跨模块依靠 `window.*` 全局污染“隔空喊话”
@@ -44,7 +44,7 @@
 ### 维度二：样式系统、Token 管理与内联样式违规
 
 #### 问题 2.1：Design Tokens 存在未引用死变量
-*   **现象**：[src/styles.css](file:///d:/Temp/Demo/WebAppBox/src/styles.css) 在 `:root` 中声明了 49 个 CSS 变量，其中以下 **7 个 Token 从未在任何地方使用**：
+*   **现象**：[src/styles.css](../../src/styles.css) 在 `:root` 中声明了 49 个 CSS 变量，其中以下 **7 个 Token 从未在任何地方使用**：
     - `--bg-active`
     - `--bg-overlay`
     - `--text-inverse`
@@ -83,7 +83,7 @@
 ### 维度四：死代码、冗余逻辑与配置脱节
 
 #### 问题 4.1：Tauri ACL 权限列表遗漏
-*   **现象**：`src-tauri/src/lib.rs` 的 `generate_handler!` 宏中注册了 `commands::notify_dashboard_updated`，但在 [src-tauri/permissions/default.toml](file:///d:/Temp/Demo/WebAppBox/src-tauri/permissions/default.toml) 的 `commands.allow` 列表中漏加了该命令。
+*   **现象**：`src-tauri/src/lib.rs` 的 `generate_handler!` 宏中注册了 `commands::notify_dashboard_updated`，但在 [src-tauri/permissions/default.toml](../../src-tauri/permissions/default.toml) 的 `commands.allow` 列表中漏加了该命令。
 
 #### 问题 4.2：图标兜底逻辑冗余
 *   **现象**：`src/apps.js` 中的 `getAppIcon` 函数在接入统一的 Feather SVG 图标库后，依然保留了多处老旧的历史硬编码 SVG fallback 分支。
@@ -93,7 +93,7 @@
 ### 维度五：安全暴露面与潜在风险
 
 #### 问题 5.1：局域网服务缺乏身份鉴权 (Zero-Auth API)
-*   **现象**：[server.rs](file:///d:/Temp/Demo/WebAppBox/src-tauri/src/server.rs) 监听 `0.0.0.0` 时，`POST /api/invoke` 端点对局域网内任意客户端开放，无需任何密码、Token 或握手认证。
+*   **现象**：[server.rs](../../src-tauri/src/server.rs) 监听 `0.0.0.0` 时，`POST /api/invoke` 端点对局域网内任意客户端开放，无需任何密码、Token 或握手认证。
 *   **影响**：同局域网设备可随意发送系统通知（钓鱼风险）、控制媒体播放/系统音量，或通过 `write_shared_data` 修改后台定时任务。
 
 #### 问题 5.2：共享存储缺乏关键配置文件隔离 (Storage Poisoning)
@@ -101,7 +101,7 @@
 *   **影响**：任何 Web App 或局域网客户端可通过 `write_shared_data` 覆写调度器配置，造成强制弹窗或插件启用劫持。
 
 #### 问题 5.3：`tauri-plugin-mcp-bridge` 监听 `0.0.0.0`
-*   **现象**：[src-tauri/src/lib.rs:29](file:///d:/Temp/Demo/WebAppBox/src-tauri/src/lib.rs#L29) 将 MCP 插件绑定到全网卡 `0.0.0.0`，在公共网络下可能暴露 MCP 控制端点。
+*   **现象**：[src-tauri/src/lib.rs:29](../../src-tauri/src/lib.rs#L29) 将 MCP 插件绑定到全网卡 `0.0.0.0`，在公共网络下可能暴露 MCP 控制端点。
 
 ---
 

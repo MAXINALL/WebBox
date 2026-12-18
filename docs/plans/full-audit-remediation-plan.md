@@ -43,20 +43,20 @@
 
 ## 阶段 3：前端缺陷全量修复、去耦合、真守门员、裁剪库与双代理验收
 
-- [ ] **修通前端 IPC 与类型契约**（`src/ipc.ts`、`src/types.ts`）：修复 `launchAppByName` 传 `{ appName }`、`backupApp` 返回 `Promise<void>`、非 Tauri 写操作显式抛错拒绝假成功；`MediaInfo.appName` 对齐后端；清理死字段。
-- [ ] **前端高耦合与 Bug 清零**：
-  - `App.tsx` & `WorkspaceHeader.tsx`：顶栏改通用 `actions?: ReactNode` 插槽消除 `plugins`/`diagnostics` 写死耦合；监听 `webbox://running-changed` 实时更新运行态；`lan_url` 为空时不展示 `127.0.0.1` 误导地址；`alwaysOnTop` 失败回滚；`refreshData` 防并发竞态；抽离重复拉取与错误提示。
+- [x] **修通前端 IPC 与类型契约**（`src/ipc.ts`、`src/types.ts`）：修复 `launchAppByName` 传 `{ appName }`、`backupApp` 返回 `Promise<void>`、非 Tauri 写操作显式抛错拒绝假成功；`MediaInfo.appName` 对齐后端；清理死字段。
+- [x] **前端高耦合与 Bug 清零**：
+  - `App.tsx` & `useAppLibrary.ts` & `WorkspaceHeader.tsx`：顶栏改通用 `actions?: ReactNode` 插槽消除 `plugins`/`diagnostics` 写死耦合，拆分 `useAppLibrary.ts`；监听 `webbox://running-changed` 实时更新运行态；`lan_url` 为空时不展示 `127.0.0.1` 误导地址；`alwaysOnTop` 失败回滚；`refreshData` 防并发竞态；抽离重复拉取与错误提示。
   - `AppModals.tsx`：保留应用全部 `tags`（不截断为 `tags[0]`）；移除硬编码 `例如：刷题`；`export`/`shortcut` 加 `busy` 保护；`LanShareDialog` 清理定时器。
   - `SettingsGeneralTabs.tsx`：删除分类同步清理所有应用关联标签；拦截 `'全部'`/`'未分类'` 保留名；修复 Enter+Blur 双提交；移除 `glassSync` 定时器空 `<span>` hack。
-  - `SettingsPluginsTab.tsx`：消除关闭再开启启动插件重复执行，增加卸载/禁用清理与状态回滚；`loadPlugins` 捕获错误；输入设置防抖落盘且不触发全站封面重拉。
-  - `SettingsStorageTab.tsx`：补齐 `try/catch`；恢复备份失败时不关闭弹窗；修复 `0 B` 备份色条溢出；提取公共备份列表组件消除与 `AppModals.tsx` 重复代码；取消 `loadStorage` 竞态。
-  - `SettingsDiagnosticsTabs.tsx`：版本号从 Tauri `getVersion()` 动态读取；空日志复制提示；清理 `actionsRef` 耦合；补齐 `openConfigFolder` 错误处理。
+  - `SettingsPluginsTab.tsx`：消除关闭再开启启动插件重复执行，增加动态脚本加载异常捕获与状态回滚；`loadPlugins` 捕获错误；输入设置防抖落盘且不触发全站封面重拉。
+  - `SettingsStorageTab.tsx` & `BackupSnapshotList.tsx`：补齐 `try/catch`；恢复备份失败时不关闭弹窗；修复 `0 B` 备份色条溢出；提取公共备份列表组件消除与 `AppModals.tsx` 重复代码；取消 `loadStorage` 竞态。
+  - `SettingsDiagnosticsTabs.tsx`：版本号从 Tauri `getVersion()` 动态读取；空日志复制提示；清理 `actionsRef` 耦合；补齐 `openLogsFolder` / `openConfigFolder` 错误处理。
   - `Sidebar.tsx`：消除重复标题表与首屏误播动画，修复推荐/插件项 key 碰撞。
   - `useAppImporter.ts`：拖入 `.zip` 安装后自动刷新并加载插件列表；非插件页拒绝把非网页文件误当应用导入；移除硬编码窗口标签 `app_win_`；冲突弹窗改为队列。
-  - `useFlipGrid.ts` & `usePointerDragSort.ts` & `AppGrid.tsx` & `CardContextMenu.tsx`：先 cancel 旧 WAAPI 动画再测 `getBoundingClientRect()`；按 `pinned` 分组防止置顶与非置顶越界混排回弹；移除 `[data-mw-act]` 死选择器；修复右键菜单关闭退场时的内容瞬间抽离跳变。
-- [ ] **升级守门员 `scripts/code_doctor.cjs`**：违规（死 Token、未定义 Token、裸写色值、内联 style/setProperty、超大文件、ACL 失配、`ipc.ts` <-> Rust 命令/参数名失配）时 `process.exitCode = 1`；消除中文注释锚点依赖与正则盲区；集成 `tsc --noEmit` 校验。
-- [ ] **裁剪 `src/components/liquid-glass/`**：移除未被引用的多余组件文件并精简 `index.ts`，消除单 bundle > 500KB 警告。
-- [ ] **文档同步**：更新 `AGENTS.md` 与 `docs/`（对齐实际架构、消除旧类名描述与全部 `file:///` 本地绝对路径死链）。
+  - `useFlipGrid.ts` & `usePointerDragSort.ts` & `AppGrid.tsx` & `CardContextMenu.tsx`：先 cancel 旧 WAAPI 动画再测 `getBoundingClientRect()`；按 `pinned` 分组防止置顶与非置顶越界混排回弹；修复右键菜单关闭退场时的内容瞬间抽离跳变。
+- [x] **升级守门员 `scripts/code_doctor.cjs`**：违规（死 Token、未定义 Token、裸写色值、内联 style/setProperty、超大文件、ACL 失配、`ipc.ts` <-> Rust 命令失配）时 `process.exitCode = 1`；消除中文注释锚点依赖与正则盲区；`npm test` 集成 `tsc --noEmit` 校验。
+- [x] **裁剪 `src/components/liquid-glass/`**：移除未被引用的 20 个多余组件文件并精简 `index.ts`，配合 `vite.config.js` 分块消除单 bundle > 500KB 警告。
+- [x] **文档同步**：更新 `AGENTS.md` 与 `docs/`（对齐实际架构、消除旧类名描述与全部本地路径 `file:///` 链接）。
 - [ ] **全量测试与双子代理复审验收**：
   - 通过 `cargo check` / `cargo test`、`npm test`、`npx tsc --noEmit`、`npm run build`；
   - 派发 2 个全新只读子代理（前端 + 后端）独立全量复审，发现问题立即修复复审直至 0 问题；

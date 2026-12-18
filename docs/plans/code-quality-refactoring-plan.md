@@ -1,7 +1,7 @@
 # WebBox 全栈代码质量重构与规范化治理实施计划
 
 > 状态：已实现 · 最后核对：2026-08-22
-> 关联报告：[docs/reports/code-quality-audit-report.md](file:///d:/Temp/Demo/WebAppBox/docs/reports/code-quality-audit-report.md)  
+> 关联报告：[docs/reports/code-quality-audit-report.md](../reports/code-quality-audit-report.md)  
 > 治理原则：**渐进式重构、零外部重依赖引入、功能 100% 保持、每步均可单独验证**  
 > 实施周期建议：分为 4 个独立阶段（Phase 1 ~ Phase 4）
 
@@ -63,12 +63,12 @@ src/
 ### 详细实施步骤
 
 #### 步骤 1.1：Tauri ACL 权限列表补齐
-- **修改文件**：[src-tauri/permissions/default.toml](file:///d:/Temp/Demo/WebAppBox/src-tauri/permissions/default.toml)
+- **修改文件**：[src-tauri/permissions/default.toml](../../src-tauri/permissions/default.toml)
 - **改动说明**：在 `commands.allow` 数组末尾追加 `"notify_dashboard_updated"`，确保桌面 WebView 调用该命令时 100% 通过 ACL 校验。
 - **校验方式**：运行 `node scripts/code_doctor.cjs`，确认 `generate_handler 与 default.toml 权限配置 100% 同步`。
 
 #### 步骤 1.2：清除未引用的 7 个死 CSS Token
-- **修改文件**：[src/styles.css](file:///d:/Temp/Demo/WebAppBox/src/styles.css)
+- **修改文件**：[src/styles.css](../../src/styles.css)
 - **改动说明**：从 `:root` 中移除未被引用的 7 个变量：
   - `--bg-active`
   - `--bg-overlay`
@@ -195,7 +195,7 @@ flowchart TD
 ### 详细实施步骤
 
 #### 步骤 4.1：系统关键配置文件保护 (Storage Poisoning 防御)
-- **修改文件**：[src-tauri/src/commands/shared_fs.rs](file:///d:/Temp/Demo/WebAppBox/src-tauri/src/commands/shared_fs.rs)
+- **修改文件**：[src-tauri/src/commands/shared_fs.rs](../../src-tauri/src/commands/shared_fs.rs)
 - **改动说明**：在 `write_shared_data` 与 `remove_shared_data` 中，加入针对下划线开头系统保留文件（如 `_schedules.json`, `_disabled_plugins.json`）的来源门禁校验，防止局域网直接篡改定时任务或恶意启用插件。
 
 #### 步骤 4.2：体检脚本进入 `npm test` 流程

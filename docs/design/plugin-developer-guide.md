@@ -1,19 +1,18 @@
 # WebBox 插件与 API 开发者开发指南
 
-> 状态：已实现 · 最后核对：2026-08-22
+> 状态：已实现 · 最后核对：2026-12-18
 
-本指南旨在向开发者（包括人类开发者与 AI 开发代理）介绍如何为“网页盒子 (WebBox)”编写功能扩展插件，以及如何在普通网页中调用插件提供的自定义接口和底层系统能力。
+本指南介绍如何为“网页盒子 (WebBox)”编写插件，以及如何在本地网页和插件中调用 `window.WebBox` 注入接口与受控宿主命令。
 
 ---
 
 ## 插件包文件目录结构
 
-每一个 WebBox 插件都是一个独立文件夹，存放于 `{app_data_dir}/plugins/`（在 Windows 上通常为 `C:\Users\<Username>\AppData\Roaming\local-web-manager\plugins\`）目录下。
+每一个 WebBox 插件都是一个独立文件夹，存放于 `{app_data_dir}/plugins/`（Windows 上通常为 `C:\Users\<Username>\AppData\Roaming\local-web-manager\plugins\`）目录下：
 
-插件包的最小目录结构如下：
 ```text
 plugins/
-└── <plugin-id>/                # 插件主文件夹（英文小写，短横线命名，如 sample-plugin）
+└── <plugin-id>/                # 插件主文件夹（与 manifest.json 中的 name 一致）
     ├── manifest.json           # 插件清单描述文件 (必须)
     └── index.js                # 插件入口 JavaScript 逻辑代码 (必须)
 ```
@@ -22,15 +21,11 @@ plugins/
 
 ## TypeScript 类型声明与自动补全
 
-为提高开发效率并防止 API 调用错误，平台在项目根目录中提供了完整的类型声明文件 [webbox.d.ts](file:///D:/Temp/Demo/WebAppBox/webbox.d.ts)。
-
-### 如何在开发中使用类型提示
-在编写插件 `index.js` 或网页的 `js` 逻辑时，您（或负责编写插件的 AI 代理）可以在文件最顶部增加以下三斜杠指令：
+项目根目录提供了完整的类型声明文件 [webbox.d.ts](../../webbox.d.ts)。在插件或网页 JS 顶部引用后即可获得类型提示：
 
 ```javascript
 /// <reference path="../../webbox.d.ts" />
 
-// 之后即可享受完备的 API 自动补全与静态参数校验：
 WebBox.fs.write("config.json", JSON.stringify({ enabled: true }));
 ```
 
@@ -38,48 +33,58 @@ WebBox.fs.write("config.json", JSON.stringify({ enabled: true }));
 
 ## 清单文件配置 (`manifest.json`)
 
-清单文件是一个标准的 JSON 文件，用来定义插件的基本属性：
-
 ```json
 {
   "name": "sample-plugin",
   "displayName": "功能演示插件",
   "version": "1.0.0",
-  "description": "演示扩展栏插槽、卡片角标、自定义侧边栏项目以及平台核心API的演示插件。",
+  "description": "演示插槽扩展与平台核心 API 的插件。",
   "main": "index.js"
 }
 ```
 
-*   **`name`**: 唯一标识 ID。必须与文件夹名称一致，网页端在调用该插件接口时，需要通过此名称定位：`window.WebBoxPlugins['<name>']`。
-*   **`displayName`**: 插件在主面板“插件管理”列表中显示的友好名称。
-*   **`version`**: 插件的版本号。
-*   **`description`**: 插件的功能简介。
+*   **`name`**: 唯一标识 ID。使用 `.zip` 拖入安装时，后端也会以此校验并作为目标文件夹名称。
+*   **`displayName`**: 插件在“设置 -> 插件”列表中显示的友好名称。
+*   **`version`**: 插件版本号。
+*   **`description`**: 插件功能简介。
 *   **`main`**: 插件入口 JS 文件的相对路径（默认为 `index.js`）。
+
+---
+
+## 主界面扩展插槽 (`WebBox.dashboard`)
+
+插件入口会被沙箱注入 `WebBox.pluginName` 专属对象后执行（请勿用 `(function(WebBox){...})(window.WebBox)` 重新遮蔽沙箱上下文）：
+
+*   **`card-preview`**：为应用卡片提供小组件自绘视图。推荐使用 `getPreviews(appName)` 返回 `{ id, name, mount(root, ctx) }`：
+    *   `root` 为宿主创建的独立 `ShadowRoot`，插件可在内部自由注入 `<style>`（直接复用 `:root` 上的 `--ink-primary`、`--ink-secondary`、`--text-muted`、`--bg-subtle`、`--accent` 等主题变量）与交互 DOM；
+    *   交互控件需添加 `data-no-drag` 属性，避免点击控件时误触卡片拖拽或打开应用窗口；
+    *   `ctx` 提供 `{ app, iconSrc, featured, isPaused(), refresh() }`，`mount` 可返回一个清理函数 `() => void`（支持异步返回清理函数），在卡片卸载或隐藏时销毁定时器；
+    *   同时兼容返回 `{ type: 'html', html, css }` 的旧式 `render` / `getPreview`。
+*   **`card-icons` / `card-badges` / `recommendations` / `sidebar-items` / `settings`**：分别用于提供定制 SVG 图标、状态徽章、侧边栏快捷入口以及插件配置表单 Schema。
 
 ---
 
 ## `WebBox` 全局 API 参考手册
 
-在任何网页和插件中，均可调用全局的 `WebBox` 底层对象（注入机制保障，无需引入外部 js）：
-
-### 1. `WebBox.fs` (共享存储服务)
-所有网页在同源策略下共享 localStorage，同时通过底层 Rust 模块 (`commands/shared_fs.rs`) 读写统一的应用配置根目录 `{config_dir}/shared_data/`。
-*   **`write(filename: String, content: String): Promise<void>`** - 写入共享数据文件。
-*   **`read(filename: String): Promise<String|null>`** - 读取共享文件内容。
-*   **`list(subdir: String): Promise<Vec<String>>`** - 列出指定子文件夹下的文件名列表。
-*   **`remove(filename: String): Promise<void>`** - 删除指定文件。
-*   **`exists(filename: String): Promise<Boolean>`** - 检查文件是否存在。
-*   **`getBasePath(): Promise<String>`** - 获取共享存储的绝对物理路径。
+### 1. `WebBox.fs` (沙箱共享存储)
+通过 Rust 模块 `commands/shared_fs.rs` 读写 `{config_dir}/shared_data/`：
+*   **`write(filename: string, content: string): Promise<void>`** - 原子写入共享文件（单文件上限 10MB）。
+*   **`read(filename: string): Promise<string | null>`** - 读取共享文件。
+*   **`list(subdir: string): Promise<string[]>`** - 列出子目录下文件。
+*   **`remove(filename: string): Promise<void>`** - 删除文件。
+*   **`exists(filename: string): Promise<boolean>`** - 检查文件是否存在。
+*   **`getBasePath(): Promise<string>`** - 获取共享存储目录路径（仅桌面客户端可用）。
+> 安全约定：`_` 开头的文件名（如 `_disabled_plugins.json`、`_schedules.json`）为系统保留配置，仅主窗口可写入，子应用窗口与局域网浏览器均无法修改或读取。
 
 ### 2. `WebBox.notify` (系统原生通知)
-*   **`send(title: String, body: String): Promise<void>`** - 发起系统原生通知。
+*   **`send(title: string, body: string): Promise<void>`** - 发起系统原生通知。
 
 ### 3. `WebBox.app` (应用与路由控制)
-*   **`launch(appName: String, params: Object): Promise<void>`** - 拉起或激活指定名称的应用。
-*   **`getParams(): Object`** - 获取传递进来的路由参数。
+*   **`launch(appName: string, params?: Record<string, unknown>): Promise<void>`** - 拉起指定名称的应用。
+*   **`getParams(): Record<string, unknown> | null`** - 解析 URL `_webbox_params` 传入的路由参数。
 
-### 4. `WebBox.media` (系统媒体控制)
-统一封装 Windows GSMTC 系统级媒体控制，直接读取正在播放的歌曲信息（标题、歌手、专辑、进度、封面 base64）并发送传输控制指令。
+### 4. `WebBox.media` (Windows GSMTC 系统媒体控制)
+直接读取当前播放曲目（标题、歌手、专辑、位置、总时长、播放状态、`thumbnail`、`appName`、`shuffle`、`repeatMode`：`0=关闭 / 1=单曲 / 2=列表`、`playbackRate`、`controls`）并发送播放/暂停/切歌/进度跳转/音量指令。
 
-### 5. `WebBox.plugin(name)` (宿主命令代理)
-凡是需要调用系统能力的插件，必须在 `manifest.json` 中配置 `hostCommands` 段进行声明式注册。网页端只能通过 `window.WebBox.plugin('<name>').<cmd>(params)` 触发受控命令。
+### 5. `WebBox.plugin(name)` (受控宿主命令)
+需要调用本地可执行文件或脚本的插件，必须在 `manifest.json` 的 `hostCommands` 中声明命令路径、工作目录和参数 Schema，由后端 `plugin_host.rs` 结构化校验参数后通过 stdin/环境变量异步执行。

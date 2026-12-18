@@ -4,43 +4,41 @@
 
 ---
 
-## 1. 技术栈与两层玻璃秩序
+## 1. 技术栈、纯壳架构与两层玻璃秩序
 
-- **技术栈**：React 19 + TypeScript + Tailwind CSS v4 + `bilalgursen/liquid-glass`（WebGL2 光学控件与浮层）。`src/components/liquid-glass/` 按上游原样拷贝，业务层仅通过 Props、语义 Class 与 `:root` Token 调用，禁止修改组件库内部文件。
+- **技术栈**：React 19 + TypeScript + Tailwind CSS v4 + `bilalgursen/liquid-glass`（已按实际使用裁剪保留 20 个核心源文件）。业务层通过 Props、语义 Class 与 `:root` / `[data-theme='dark']` Token 调用，禁止修改组件库内部实现。
+- **主壳纯粹性**：桌面主壳只包含通用应用网格（`AppGrid.tsx`）、通用数据/状态 hook（`useAppLibrary.ts`、`useDashboardPlugins.ts`、`usePointerDragSort.ts`、`useFlipGrid.ts`）、通用容器（`PluginWidgetHost.tsx`）、顶栏/侧栏骨架及弹窗/设置页，不包含任何业务特定小组件或应用专属正则。
 - **三层明度对比**：
   - **外层底色（`--shell-bg`）**：浅色 `#e4e8f0` / 深色 `#090b10`；
   - **主工作区（`.workspace-pane`）**：浅色 `#f2f4f8` / 深色 `#11141c`（不挂 `backdrop-filter`，避免改写 `position: fixed` 包含块）；
   - **分组与卡片浮面（`.settings-surface`、`.app-tile`）**：浅色 `#ffffff` / 深色 `#1b1f2b`，配 `1px solid var(--card-edge)` 轮廓与轻影。
 - **两层控件统一法则**：
-  - **顶栏与浮层控制层**：页面级操作工具栏统一集成至 `.workspace-header` 右侧（主页 `+ 添加`、插件页 `刷新 | 打开目录`、诊断页 `刷新 | 复制 | 打开目录 | 清空`），与 `GlassDialog` / `GlassToaster` / Portal 菜单共同承担液体玻璃表现。
-  - **内容表单内部**：仅保留交互态触发玻璃透镜的 `Switch size="sm"`、`GlassTabs size="sm"`，所有行内次级按钮与 `CompactSelect` 触发器统一使用 `.quiet-btn` / `.quiet-group`。
-- **现代细滚动条**：全站定制 `6px` 无箭头圆角滚动条（`--scrollbar-thumb`）。
-- **零硬编码色值与零内联样式**：`src/styles.css` 在 `/* ===== 全局重置与基础样式 ===== */` 之后禁止裸写 `#hex`、`rgb()` / `rgba()`；业务 `.ts`/`.tsx` 与 `src/index.html` 禁止出现 `style="..."` 或 JSX `style={{...}}`。
-- **原版标志保留**：`BrandMark` 必须原样保留项目原有 `viewBox="0 0 1024 1024"` 开口盒子双路径 SVG。
+  - **顶栏与浮层控制层**：`WorkspaceHeader` 通过通用 `actions?: ReactNode` 插槽渲染各页面操作条（主页 `+ 添加`、插件页 `刷新 | 打开目录`、诊断页 `刷新 | 复制 | 打开目录 | 清空`），与 `GlassDialog` / `GlassToaster` / Portal 菜单共同承担液体玻璃表现。
+  - **内容表单与复用基座**：表单内部保留 `Switch size="sm"` 与 `GlassTabs size="sm"`，所有行内次级按钮、`CompactSelect` 与历史快照列表（`BackupSnapshotList`）统一复用 `.quiet-btn` / `.quiet-group` / `.snapshot-option`。
+- **零硬编码色值与零内联样式**：`src/styles.css` 在 `:root`、`[data-theme='dark']`、`@theme` 之外禁止裸写 `#hex`、`rgb()` / `rgba()`；业务 `.ts`/`.tsx` 与 `src/index.html` 禁止出现 `style="..."`、JSX `style={{...}}` 或直接赋值 `.style.<prop>`。
+- **原版标志保留**：`BrandMark` 保留项目原有 `viewBox="0 0 1024 1024"` 开口盒子双路径 SVG。
 
-详见 [src/styles.css](file:///d:/Temp/Demo/WebAppBox/src/styles.css#L1-L165) 中的 `:root` 与 `[data-theme='dark']` 语义 Token 清单。
+详见 [src/styles.css](../../src/styles.css#L1-L155) 中的 `:root` 与 `[data-theme='dark']` 语义 Token 清单。
 
 ---
 
 ## 2. 统一大卡式桌面小组件与直接拖拽
 
-- **统一桌面小组件网格（`src/components/AppGrid.tsx`、`src/components/NativeWidgets.tsx`）**：
-  - 全站应用统一归入同一网格，统一为 `h-[152px] rounded-[22px]` 手机小组件大卡片比例与单色矢量图标系统（`.app-emblem` 直接落于卡片表面，不加灰底与边框嵌套）；
-  - 焦点置顶应用附加 `.app-tile.is-featured`（`grid-column: 1 / -1`，`h-[188px]`），在主面板顶部通栏作为最大主卡片展示（默认卡片态采用 `p-5` 内边距与 `18px` 标题字号）；
-  - `NativeClockCardBody`：左上单色徽标，左下紧致时间读数（`32px` `tabular-nums`）+ 应用名与右下日期星期；
-  - `NativeMediaCardBody`：未播放媒体时保持与默认应用卡片一致的克制大卡片布局；播放或暂停且有曲目时采用上下双区排版——上方由 `54×54` `.widget-art-box` 封面容器与曲名/艺人副标题横排组成（右侧留出 `pr-8` 避让角标按钮），下方由 `3px` 圆角进度条、时间读数与一主两辅三键播控（`.widget-transport-ghost` 上一曲/下一曲 + `.widget-transport-primary` 播放/暂停）构成，并在播放期间做本地秒级进度步进；
-  - `PluginCardBody`：通用结构化插件卡片渲染器，消费插件 `card-preview` 槽位返回的 `type: 'card'` 数据，顶部展示应用标识与 `.widget-phase-pill` 徽章，中部展示主标题/副标题与右侧大号指标（`stat` / `statUnit` / `statLabel`），底部以 `.widget-mini-grid` 渲染无框极简分段刻线与轻文字标签（`.widget-mini-chip-bar` + `.widget-mini-chip-label`，不内置具体业务文案与逻辑）；
-  - **直接原卡拖拽**：`usePointerDragSort` 通过同步回调 ref 写入 `--drag-x` / `--drag-y` 并为 `.drag-floating-card` 独立设置表面样式（不继承 `.app-tile` 的 `transform` 过渡），拖起真实卡片内容并由 `useFlipGrid` 在松手后平滑落回目标槽位。
-- **右键菜单与拖拽**：所有右键及弹出菜单经 `createPortal(..., document.body)` 渲染；顶栏与侧边栏空白区完整接入窗口拖拽及双击最大化。
+- **统一桌面小组件网格（`src/components/AppGrid.tsx`）**：
+  - 普通应用采用 `h-[152px] rounded-[22px]` 卡片规格与通用单色应用标识；焦点置顶应用附加 `.app-tile.is-featured`（`grid-column: 1 / -1`，`h-[188px]`）在网格顶部通栏展示。
+  - **Shadow DOM 通用小组件宿主（`src/components/PluginWidgetHost.tsx`）**：当用户为某应用启用了插件 `card-preview` 展示模式时，卡片主体直接挂载 `PluginWidgetHost`，在独立 Shadow Root 中继承主壳主题 Token、传入 `app`、`iconSrc`、`featured`、`isPaused()` 与 `refresh()` 上下文，由插件全权自绘 DOM 与 scoped CSS；交互元素标记 `data-no-drag` 后通过 `composedPath()` 自动免于触发卡片拖拽与启动。
+  - **SVG 净化防护**：来自插件的图标 SVG 或旧式 `{ type: 'html' }` 片段统一经 `Icons.tsx` / `PluginWidgetHost.tsx` 的 DOMParser 白名单净化器剥离脚本、危险协议与事件属性后渲染。
+  - **分组拖拽与直接原卡悬浮**：`AppGrid` 与 `usePointerDragSort` 按置顶区与常规区隔离拖拽排序区间，保证不跨区越界混排；拖拽层使用 `.drag-floating-card` 独立渲染并通过 `useFlipGrid`（每次测量前取消未完成的 WAAPI 动画）平滑落位。
+- **右键菜单与拖拽**：所有右键及弹出菜单经 `createPortal(..., document.body)` 渲染，打开时快照运行态与可用模式列表，关闭退场期间不跳变。
 
 ---
 
 ## 3. 设置页（4 大分组页）
 
-- **通用**：外观与窗口 + 分类标签；
-- **数据与存储**：自动备份 + 存储占用与清理；
-- **插件**：插件列表与配置子页（顶部操作条上移至顶栏）；
-- **诊断与关于**：运行日志（开关 + `GlassTabs` 日志级别 + 预览盒，顶部操作条上移至顶栏）+ 关于与配置目录。
+- **通用（`SettingsGeneralTabs.tsx`）**：外观与窗口（深色外观、窗口置顶、默认启动分类）+ 分类标签管理（保留系统名拦截与删除分类联动清理应用标签）。
+- **数据与存储（`SettingsStorageTab.tsx`）**：自动备份开关与目录 + SVG 存储占用比例条 + 各应用清缓存与 `BackupSnapshotList` 历史还原。
+- **插件（`SettingsPluginsTab.tsx`）**：启用/禁用（含 `_disabled_plugins.json` 回滚与动态脚本加载）、表单配置子页（文本输入防抖写入）与 `.zip` 拖入安装。
+- **诊断与关于（`SettingsDiagnosticsTabs.tsx`）**：运行日志级别切换、日志预览、顶栏动作与 Tauri 运行时动态版本号展示。
 
 ---
 
@@ -48,8 +46,6 @@
 
 - **Compositor 优先**：视图转场、卡片位移、菜单弹收与按钮微交互统一围绕 `transform` / `scale` / `opacity` 驱动，禁止动画触发布局重排属性。
 - **空间连续性**：
-  - 主界面与设置页切换、插件配置页下钻使用 `.view-stage` 与 `.sidebar-mode-enter`（`data-dir="forward | backward"`），分类/Tab 切换依索引方向使用 `data-dir="up | down"`，顶栏标题 `.header-title-enter` 同步响应方向。
-  - 深/浅色主题切换经 `runViewTransition(..., 'theme-switch')` 实现跨界面平滑淡入过渡，并在不支持环境中降级为即时切换。
-  - 卡片网格增删、置顶或重排由 `useFlipGrid`（WAAPI `translate3d` + `linear()` 轻量弹性缓动，降级为 `--ease-out-expo`）平滑过渡；悬浮拖拽卡通过 GPU `translate3d(var(--drag-x), var(--drag-y), 0)` 零延迟跟手。
-  - 卡片右键菜单、设置下拉菜单与备份菜单统一使用 `useAnimatedMenu`，根据触发位置计算 `data-origin` 并以 `linear()` 弹性展开，关闭时维持动画完成后卸载。
-- **无障碍与后台省电**：所有动画与过渡遵循 `prefers-reduced-motion: reduce`（收敛空间位移并保留温和透明度过渡）；窗口隐藏至托盘或页面不可见时挂载 `body.webbox-anims-paused`，全面暂停 CSS 动画、Web Animations FLIP 与轮询。
+  - 侧栏与内容舞台在真实模式切换后使用 `.sidebar-mode-enter` / `.view-stage`（`data-dir="forward | backward | up | down"`）响应导航方向；主题切换经 `runViewTransition(..., 'theme-switch')` 平滑过渡。
+  - 网格重排由 `useFlipGrid` 驱动；右键及下拉菜单统一使用 `useAnimatedMenu` 按触发角展开与退场卸载。
+- **无障碍与后台省电**：所有动画遵循 `prefers-reduced-motion: reduce`；窗口隐藏至托盘或页面不可见时挂载 `body.webbox-anims-paused`，暂停 CSS 动画、Web Animations 与后台轮询。
